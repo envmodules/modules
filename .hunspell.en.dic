@@ -1678,3 +1678,6 @@ withdrawPriorityDemands
 getPathWeightList
 0o0077
 o0700
+ENVI
+ENDEVAL
+EXITEVAL
