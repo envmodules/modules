@@ -131,6 +131,8 @@ Modules 5.8.0 (not yet released)
   on usage message and handled by shell completion. When set, the
   :envvar:`MODULES_SUBCMD_ALIAS` environment variable supersedes the option
   value. (fix issue #712)
+* Doc: add :ref:`subcmd-alias` design notes.
+* Doc: add :ref:`spack-like-sub-command-names` cookbook recipe.
 
 
 .. _5.7 release notes:

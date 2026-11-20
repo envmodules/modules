@@ -6535,7 +6535,9 @@ ENVIRONMENT
  They are not taken into account for the :mfcmd:`module` command evaluated in
  modulefiles, initialization rc files or sourced script files. Defined aliases
  are listed at the end of the usage message returned by the :subcmd:`help`
- sub-command and they are taken into account by shell completion.
+ sub-command and they are taken into account by shell completion. On *tcsh*
+ shell, aliases should be defined prior shell completion setup to be
+ completed.
 
  When an alias makes a sub-command unreachable, like :subcmd:`config`, unset
  this environment variable to get back to the default sub-command names.
