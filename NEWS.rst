@@ -125,6 +125,12 @@ Modules 5.8.0 (not yet released)
 * Install: fix build of Modules from a git linked worktree, a git submodule
   or any other repository whose :file:`.git` entry is a file pointing to a
   git directory located elsewhere.
+* Add the :mconfig:`subcmd_alias` configuration option to define aliases for
+  module sub-commands. An alias may shadow an existing sub-command and always
+  designates a sub-command, never another alias. Defined aliases are reported
+  on usage message and handled by shell completion. When set, the
+  :envvar:`MODULES_SUBCMD_ALIAS` environment variable supersedes the option
+  value. (fix issue #712)
 
 
 .. _5.7 release notes:
