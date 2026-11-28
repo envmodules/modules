@@ -1,0 +1,61 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.50-cmds/%M%
+#   Revision:		%I%
+#   First Edition:	2026/11/28
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load
+#   Modulefiles:    rbapp, rblib, rbdep
+#   Sub-Command:
+#
+#   Comment:	%C{
+#         Test requirement load after the rollback of a failed
+#         requirement load attempt
+#		}C%
+#
+##############################################################################
+
+# enable auto_handling with environment variable
+setenv_var MODULES_AUTO_HANDLING 1
+
+# ensure auto symbolic versions are not set for these tests
+setenv_var MODULES_ADVANCED_VERSION_SPEC 0
+
+set mp $modpath.5
+setenv_path_var MODULEPATH $mp
+
+setenv_loaded_module {} {}
+
+
+# first alternative of requirement list fails after loading a requirement
+# that is also needed by second alternative (issue #749)
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ rblib/2.0&rbdep:rbapp/1.0&rblib/1.0|rblib/2.0]
+lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/rblib/2.0:$mp/rbapp/1.0]
+lappend ans [list set LOADEDMODULES rbdep/1.0:rblib/2.0:rbapp/1.0]
+lappend ans [list set __MODULES_LMTAG rbdep/1.0&auto-loaded:rblib/2.0&auto-loaded]
+set tserr [msg_top_load rbapp/1.0 {} {rbdep/1.0 rblib/2.0} {}]
+testouterr_cmd bash {load rbapp/1.0} $ans $tserr
+
+# requirement loaded prior the failed attempt is not loaded again
+setenv_loaded_module [list rbdep/1.0] [list $mp/rbdep/1.0]
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ rblib/2.0&rbdep:rbapp/1.0&rblib/1.0|rblib/2.0]
+lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/rblib/2.0:$mp/rbapp/1.0]
+lappend ans [list set LOADEDMODULES rbdep/1.0:rblib/2.0:rbapp/1.0]
+lappend ans [list set __MODULES_LMTAG rblib/2.0&auto-loaded]
+set tserr [msg_top_load rbapp/1.0 {} rblib/2.0 {}]
+testouterr_cmd bash {load rbapp/1.0} $ans $tserr
+
+
+#
+#  Cleanup
+#
+
+reset_test_env

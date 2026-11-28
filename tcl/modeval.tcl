@@ -594,7 +594,7 @@ proc pushSettings {} {
       g_savedLoReqOfReloadMod g_savedLoReqOfUnloadMod g_savedPropsOfReloadMod\
       g_loadedModulePrereqPath g_tagHash g_loadedByModroot g_modrootByLoaded\
       g_loadedModulePosition g_modrootByLoadedConflict\
-      g_loadedConflictByModroot} {
+      g_loadedConflictByModroot g_loadRequirementModuleListMemCache} {
       ##nagelfar ignore Suspicious variable name
       lappend save_array $var [array get ::$var]
    }
