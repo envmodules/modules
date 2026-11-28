@@ -1,0 +1,3 @@
+#%Module
+prereq --tag=foo rbdep/1.0
+break
