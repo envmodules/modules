@@ -1,0 +1,7 @@
+#%Module
+if {[is-loaded rbdep]} {
+   source-sh sh testsuite/example/mini-sh-to-mod.sh
+} else {
+   source-sh sh testsuite/example/mini-sh-to-mod.sh arg
+   break
+}

@@ -109,6 +109,9 @@ Modules 5.8.0 (not yet released)
   list. Requirements loaded then withdrawn by the failed attempt were
   considered still loaded. (fix issue #749 with contribution from Alexis
   Couture)
+* Fix extra tags, enabled modulepaths and sourced shell scripts recorded for
+  a loaded module to exclude those set during a previous load attempt that
+  failed.
 
 
 .. _5.7 release notes:

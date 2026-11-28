@@ -1,0 +1,7 @@
+#%Module
+if {[is-loaded rbdep]} {
+   module use $env(TESTSUITEDIR)/modulefiles.path2
+} else {
+   module use $env(TESTSUITEDIR)/modulefiles.path1
+   break
+}
