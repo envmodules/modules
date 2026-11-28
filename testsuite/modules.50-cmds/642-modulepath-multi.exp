@@ -1,0 +1,103 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.50-cmds/%M%
+#   Revision:		%I%
+#   First Edition:	2026/11/28
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, unload
+#   Modulefiles:    pathdup, rbdep, rblib
+#   Sub-Command:
+#
+#   Comment:	%C{
+#         Test --modulepath option of prereq modulefile command when
+#         set on several requirements of the same modulefile
+#		}C%
+#
+##############################################################################
+
+# enable auto_handling with environment variable
+setenv_var MODULES_AUTO_HANDLING 1
+
+# ensure auto symbolic versions are not set for these tests
+setenv_var MODULES_ADVANCED_VERSION_SPEC 0
+
+set mp $modpath.5
+setenv_path_var MODULEPATH $mp $modpath.path1
+
+setenv_loaded_module {} {}
+
+
+# different requirements restricted to the same modulepath
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ rblib/2.0&rbdep/1.0:pathdup/1.0&rbdep/1.0&rblib/2.0]
+lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/rblib/2.0:$mp/pathdup/1.0]
+lappend ans [list set LOADEDMODULES rbdep/1.0:rblib/2.0:pathdup/1.0]
+lappend ans [list set __MODULES_LMPREREQPATH pathdup/1.0&rbdep/1.0&$mp&rblib/2.0&$mp]
+lappend ans [list set __MODULES_LMTAG rbdep/1.0&auto-loaded:rblib/2.0&auto-loaded]
+set tserr [msg_top_load pathdup/1.0 {} {rbdep/1.0 rblib/2.0} {}]
+testouterr_cmd bash {load pathdup/1.0} $ans $tserr
+
+setenv_loaded_module [list rbdep/1.0 rblib/2.0 pathdup/1.0] [list $mp/rbdep/1.0 $mp/rblib/2.0 $mp/pathdup/1.0] [list rbdep/1.0 rblib/2.0]
+setenv_var __MODULES_LMPREREQ rblib/2.0&rbdep/1.0:pathdup/1.0&rbdep/1.0&rblib/2.0
+setenv_var __MODULES_LMPREREQPATH pathdup/1.0&rbdep/1.0&$mp&rblib/2.0&$mp
+set ans [list]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list unset _LMFILES_]
+lappend ans [list unset LOADEDMODULES]
+lappend ans [list unset __MODULES_LMTAG]
+lappend ans [list unset __MODULES_LMPREREQPATH]
+set tserr [msg_top_unload pathdup/1.0 {} {rblib/2.0 rbdep/1.0} {}]
+testouterr_cmd bash {unload pathdup/1.0} $ans $tserr
+
+setenv_loaded_module {} {}
+unsetenv_var __MODULES_LMPREREQ
+unsetenv_var __MODULES_LMPREREQPATH
+
+# same requirement defined twice with different modulepath restrictions:
+# modulepaths common to both definitions are retained
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ pathdup/2.0&rbdep/1.0]
+lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/pathdup/2.0]
+lappend ans [list set LOADEDMODULES rbdep/1.0:pathdup/2.0]
+lappend ans [list set __MODULES_LMPREREQPATH pathdup/2.0&rbdep/1.0&$mp]
+lappend ans [list set __MODULES_LMTAG rbdep/1.0&auto-loaded]
+set tserr [msg_top_load pathdup/2.0 {} rbdep/1.0 {}]
+testouterr_cmd bash {load pathdup/2.0} $ans $tserr
+
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ pathdup/3.0&rbdep/1.0]
+lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/pathdup/3.0]
+lappend ans [list set LOADEDMODULES rbdep/1.0:pathdup/3.0]
+lappend ans [list set __MODULES_LMPREREQPATH pathdup/3.0&rbdep/1.0&$mp]
+lappend ans [list set __MODULES_LMTAG rbdep/1.0&auto-loaded]
+set tserr [msg_top_load pathdup/3.0 {} rbdep/1.0 {}]
+testouterr_cmd bash {load pathdup/3.0} $ans $tserr
+
+# no modulepath in common between both definitions: requirement cannot be
+# fulfilled
+set tserr [msg_load pathdup/4.0 $err_path'rbdep/1.0' [err_prereq_path rbdep/1.0]]
+testouterr_cmd bash {load pathdup/4.0} ERR $tserr
+
+# latest definition is recorded when load is forced
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ pathdup/4.0&rbdep/1.0]
+lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/pathdup/4.0]
+lappend ans [list set LOADEDMODULES rbdep/1.0:pathdup/4.0]
+lappend ans [list set __MODULES_LMPREREQPATH pathdup/4.0&rbdep/1.0&$modpath.path1]
+lappend ans [list set __MODULES_LMTAG rbdep/1.0&auto-loaded]
+lappend ans [list ERR]
+set tserr [msg_top_load pathdup/4.0 {} rbdep/1.0 {} $err_path'rbdep/1.0' [err_reqmisf_path rbdep/1.0]]
+testouterr_cmd bash {load --force pathdup/4.0} $ans $tserr
+
+
+#
+#  Cleanup
+#
+
+reset_test_env

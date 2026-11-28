@@ -1,0 +1,3 @@
+#%Module
+prereq --modulepath $env(TESTSUITEDIR)/modulefiles.path1:$env(TESTSUITEDIR)/modulefiles.5 rbdep/1.0
+prereq --modulepath $env(TESTSUITEDIR)/modulefiles.5 rbdep/1.0
