@@ -104,6 +104,11 @@ Modules 5.8.0 (not yet released)
 * Attribute the copyright of the files maintained by the project to the
   *Modules Contributors* in their header, like done for the documentation.
   Copyright years are no more mentioned on these collective notices.
+* Fix load of the requirements of a module tried after the failed load
+  attempt of another module, like the second alternative of a :mfcmd:`prereq`
+  list. Requirements loaded then withdrawn by the failed attempt were
+  considered still loaded. (fix issue #749 with contribution from Alexis
+  Couture)
 
 
 .. _5.7 release notes:
