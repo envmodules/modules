@@ -1864,8 +1864,23 @@ proc getLoadedPrereq {mod} {
    }
 }
 
+# Record the modulepaths each prereq of mod is restricted to. args is a list
+# of prereq and modulepath list pairs.
 proc setLoadedPrereqPath {mod args} {
-   lappendNoDup ::g_loadedModulePrereqPath($mod) {*}$args
+   foreach {prereq modulepath_list} $args {
+      # prereq defined several times has to comply with all its definitions.
+      # Without any modulepath in common it can never be fulfilled: latest
+      # definition is recorded to get it reported as unmet if load is forced.
+      if {[info exists ::g_loadedModulePrereqPath($mod)] && [dict exists\
+         $::g_loadedModulePrereqPath($mod) $prereq]} {
+         set common_list [getIntersectBetweenList [dict get\
+            $::g_loadedModulePrereqPath($mod) $prereq] $modulepath_list]
+         if {[llength $common_list]} {
+            set modulepath_list $common_list
+         }
+      }
+      dict set ::g_loadedModulePrereqPath($mod) $prereq $modulepath_list
+   }
 }
 
 proc unsetLoadedPrereqPath {mod} {

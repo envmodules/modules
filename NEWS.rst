@@ -118,6 +118,10 @@ Modules 5.8.0 (not yet released)
   when the sub-command it runs fails. This context was affecting the
   modulefiles evaluated afterward, for instance by keeping loaded the
   modules a ``module load --not-req`` command should unload.
+* Fix internal error raised when loading a modulefile that defines with
+  :mfcmd:`prereq` several requirements restricted to the same modulepath with
+  the ``--modulepath`` option, or that defines the same requirement several
+  times with different modulepath restrictions.
 
 
 .. _5.7 release notes:
