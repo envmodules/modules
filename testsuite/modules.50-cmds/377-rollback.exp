@@ -101,6 +101,21 @@ testouterr_cmd bash {load rbpath/1.0 rbpathok/1.0} ERR $tserr
 setenv_path_var MODULEPATH $mp
 
 
+# module command failing in a modulefile does not change the behavior of the
+# module commands evaluated afterward: requirement loaded with --not-req
+# option is unloaded with the module that has loaded it
+setenv_loaded_module [list rbdep/1.0 rbgood/1.0] [list $mp/rbdep/1.0 $mp/rbgood/1.0] [list rbdep/1.0]
+set ans [list]
+lappend ans [list set __MODULES_LMCONFLICT rbun/1.0&rbgood]
+lappend ans [list set _LMFILES_ $mp/rbun/1.0]
+lappend ans [list set LOADEDMODULES rbun/1.0]
+lappend ans [list unset __MODULES_LMTAG]
+lappend ans [list ERR]
+set tserr [msg_load rbnr/1.0 $err_path'rbunk' [err_reqlo rbunk]]\n\n
+append tserr [msg_top_load_conun rbun/1.0 {} rbgood/1.0 rbdep/1.0 {} {}]
+testouterr_cmd bash {load rbnr/1.0 rbun/1.0} $ans $tserr
+
+
 #
 #  Cleanup
 #

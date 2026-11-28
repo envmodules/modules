@@ -2803,6 +2803,24 @@ proc module {command args} {
       list avail aliases edit spider]}]
    lappendState commandname $command
 
+   # withdraw states even if command fails, as after a failed modulefile
+   # evaluation other modulefiles may still be evaluated
+   set inhibit_req_depth [depthState inhibit_req_record]
+   set ret_code [catch {runModuleCommandFromModulefile $command {*}$args}\
+      ret_val ret_opts]
+
+   lpopState commandname
+   lpopState always_read_full_file
+   if {[depthState inhibit_req_record] > $inhibit_req_depth} {
+      lpopState inhibit_req_record
+   }
+
+   return -options $ret_opts $ret_val
+}
+
+# States relative to command should be set prior calling this procedure and
+# withdrawn afterward by caller, as an error may be raised here.
+proc runModuleCommandFromModulefile {command args} {
    # parse options, do that globally to ignore options not related to a given
    # module sub-command (exclude them from arg list)
    lassign [parseModuleCommandArgs 0 $command 0 0 {*}$args] show_oneperline\
@@ -2837,9 +2855,6 @@ proc module {command args} {
    {*}[formatModuleCommand 0 $command [currentState mode] $tag_list\
       $addpath_pos $show_oneperline $show_mtime $show_filter $search_filter\
       $search_match $dump_state $parsed_args]
-
-   lpopState commandname
-   lpopState always_read_full_file
 
    if {$inhibit_req} {
       lpopState inhibit_req_record
