@@ -112,6 +112,8 @@ Modules 5.8.0 (not yet released)
 * Fix extra tags, enabled modulepaths and sourced shell scripts recorded for
   a loaded module to exclude those set during a previous load attempt that
   failed.
+* Fix check of the modulepath a loaded module comes from, when this module
+  was first loaded from another modulepath by a load attempt that failed.
 
 
 .. _5.7 release notes:

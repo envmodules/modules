@@ -1,0 +1,3 @@
+#%Module
+prereq --modulepath $env(TESTSUITEDIR)/modulefiles.path1 novercross
+break

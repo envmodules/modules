@@ -1,0 +1,3 @@
+#%Module
+module load --not-req --modulepath $env(TESTSUITEDIR)/modulefiles.path2 novercross
+prereq --modulepath $env(TESTSUITEDIR)/modulefiles.path1 novercross
