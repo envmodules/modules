@@ -1022,80 +1022,36 @@ proc getVariantList {mod {report 0} {excl_dflval 0} {from 0}} {
          3 {lappend ret $vrname [lindex $vrarr($vrname) 0] [lindex\
             $vrarr($vrname) 1]}
          2 {lappend ret [list $vrname 0 $vrisbool($vrname) $vrarr($vrname)]}
-         1 - 5 - 6 {
+         1 - 5 - 6 - 7 {
             if {$vrisbool($vrname)} {
-               if {$vrarr($vrname)} {
-                  lappend ret +$vrname
-                  # track if +var variant has been reported to build key
-                  # unless if key should not be updated (report mode '6')
-                  if {$report != 6 && ![info exists ::g_used_va(on)]} {
-                     set ::g_used_va(on) 1
-                  }
-               } else {
-                  lappend ret -$vrname
-                  # track if -var variant has been reported to build key
-                  # unless if key should not be updated (report mode '6')
-                  if {$report != 6 && ![info exists ::g_used_va(off)]} {
-                     set ::g_used_va(off) 1
-                  }
-               }
+               set vrset {}
+               lassign [expr {$vrarr($vrname) ? {+ on} : {- off}}] sign key
+               set vrval [list $sign$vrname]
+               set keyval 1
             # use defined shortcut to report if any set for this variant
             # ignore shortcut if report=5 (when saving collection)
             } elseif {$report != 5 && [info exists\
                ::g_variantShortcut($vrname)]} {
-               set sc $::g_variantShortcut($vrname)
-               lappend ret $sc$vrarr($vrname)
-               # track if variant shortcut has been reported to build key
-               # unless if key should not be updated (report mode '6')
-               if {$report != 6 && ![info exists ::g_used_va($sc)]} {
-                  set ::g_used_va($sc) $vrname
-               }
+               set vrset $::g_variantShortcut($vrname)
+               set vrval $vrarr($vrname)
+               set key $vrset
+               set keyval $vrname
             } else {
-               lappend ret $vrname=$vrarr($vrname)
-               # track if var=val variant has been reported to build key
-               # unless if key should not be updated (report mode '6')
-               if {$report != 6 && ![info exists ::g_used_va(val)]} {
-                  set ::g_used_va(val) 1
-               }
+               set vrset $vrname=
+               set vrval $vrarr($vrname)
+               set key val
+               set keyval 1
             }
-         }
-         7 {
-            if {$vrisbool($vrname)} {
-               if {$vrarr($vrname)} {
-                  lappend ret [list $vrname {} [list +$vrname]\
-                     $vrdflidxarr($vrname) $vrloidxarr($vrname) $loadedsgrkey]
-                  # track if +var variant has been reported to build key
-                  if {![info exists ::g_used_va(on)]} {
-                     set ::g_used_va(on) 1
-                  }
-               } else {
-                  lappend ret [list $vrname {} [list -$vrname]\
-                     $vrdflidxarr($vrname) $vrloidxarr($vrname) $loadedsgrkey]
-                  # track if -var variant has been reported to build key
-                  if {![info exists ::g_used_va(off)]} {
-                     set ::g_used_va(off) 1
-                  }
-               }
-            # use defined shortcut to report if any set for this variant
-            # ignore shortcut if report=5 (when saving collection)
-            } elseif {$report != 5 && [info exists\
-               ::g_variantShortcut($vrname)]} {
-               set sc $::g_variantShortcut($vrname)
-               lappend ret [list $vrname $sc $vrarr($vrname)\
-                  $vrdflidxarr($vrname) $vrloidxarr($vrname) $loadedsgrkey]
-               # track if variant shortcut has been reported to build key
-               # unless if key should not be updated (report mode '6')
-               if {$report != 6 && ![info exists ::g_used_va($sc)]} {
-                  set ::g_used_va($sc) $vrname
-               }
+            if {$report == 7} {
+               lappend ret [list $vrname $vrset $vrval $vrdflidxarr($vrname)\
+                  $vrloidxarr($vrname) $loadedsgrkey]
             } else {
-               lappend ret [list $vrname $vrname= $vrarr($vrname)\
-                  $vrdflidxarr($vrname) $vrloidxarr($vrname) $loadedsgrkey]
-               # track if var=val variant has been reported to build key
-               # unless if key should not be updated (report mode '6')
-               if {$report != 6 && ![info exists ::g_used_va(val)]} {
-                  set ::g_used_va(val) 1
-               }
+               lappend ret $vrset$vrval
+            }
+            # track kind of variant reported to build key unless if key
+            # should not be updated (report mode '6')
+            if {$report != 6 && ![info exists ::g_used_va($key)]} {
+               set ::g_used_va($key) $keyval
             }
          }
          0 {lappend ret $vrname $vrarr($vrname)}
