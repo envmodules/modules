@@ -114,6 +114,10 @@ Modules 5.8.0 (not yet released)
   failed.
 * Fix check of the modulepath a loaded module comes from, when this module
   was first loaded from another modulepath by a load attempt that failed.
+* Fix :mfcmd:`module` modulefile command to clear its evaluation context
+  when the sub-command it runs fails. This context was affecting the
+  modulefiles evaluated afterward, for instance by keeping loaded the
+  modules a ``module load --not-req`` command should unload.
 
 
 .. _5.7 release notes:
