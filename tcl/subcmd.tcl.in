@@ -701,14 +701,10 @@ proc cmdModuleSave {{coll default}} {
 }
 
 proc cmdModuleRestore {args} {
-   # distinguish between zero and one argument provided
-   if {![llength $args]} {
-      set arg_provided 0
-      set coll default
-   } else {
-      set arg_provided 1
-      set coll [lindex $args 0]
-   }
+   # distinguish between zero and one argument provided, default collection
+   # is targeted if no argument provided
+   set arg_provided [llength $args]
+   set coll [lindex [list {*}$args default] 0]
 
    # get corresponding collection, raise error if it does not exist unless
    # if no collection name has been provided or if __init__
@@ -821,14 +817,10 @@ proc cmdModuleSaverm {{coll default}} {
 }
 
 proc cmdModuleSaveshow {args} {
-   # distinguish between zero and one argument provided
-   if {![llength $args]} {
-      set arg_provided 0
-      set coll default
-   } else {
-      set arg_provided 1
-      set coll [lindex $args 0]
-   }
+   # distinguish between zero and one argument provided, default collection
+   # is targeted if no argument provided
+   set arg_provided [llength $args]
+   set coll [lindex [list {*}$args default] 0]
 
    # get corresponding collection, raise error if it does not exist unless
    # if no collection name has been provided or if __init__
