@@ -133,10 +133,12 @@ proc cmdModuleList {show_oneperline show_mtime search_match args} {
    }
 }
 
-proc cmdModuleDisplay {args} {
-   lappendState mode display
+# evaluate modules in specified mode and report result of each evaluation
+# under a title made of modulefile path
+proc displayModuleEvalList {evalmode title_prefix mod_list} {
+   lappendState mode $evalmode
    set first_report 1
-   foreach mod $args {
+   foreach mod $mod_list {
       lassign [getPathToModule $mod] modfile modname modnamevr
       if {$modfile ne {}} {
          # only one separator lines between 2 modules
@@ -144,12 +146,16 @@ proc cmdModuleDisplay {args} {
             displaySeparatorLine
             set first_report 0
          }
-         report [sgr hi $modfile]:\n
+         report "$title_prefix[sgr hi $modfile]:\n"
          execute-modulefile $modfile $modname modnamevr $mod 1
          displaySeparatorLine
       }
    }
    lpopState mode
+}
+
+proc cmdModuleDisplay {args} {
+   displayModuleEvalList display {} $args
 }
 
 proc cmdModulePaths {mod} {
@@ -2399,22 +2405,7 @@ proc cmdModuleResurface {cmd args} {
 }
 
 proc cmdModuleTest {args} {
-   lappendState mode test
-   set first_report 1
-   foreach mod $args {
-      lassign [getPathToModule $mod] modfile modname modnamevr
-      if {$modfile ne {}} {
-         # only one separator lines between 2 modules
-         if {$first_report} {
-            displaySeparatorLine
-            set first_report 0
-         }
-         report "Module Specific Test for [sgr hi $modfile]:\n"
-         execute-modulefile $modfile $modname modnamevr $mod 1
-         displaySeparatorLine
-      }
-   }
-   lpopState mode
+   displayModuleEvalList test {Module Specific Test for } $args
 }
 
 proc cmdModuleClear {args} {
