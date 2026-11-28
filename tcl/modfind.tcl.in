@@ -3261,20 +3261,14 @@ proc findModulesFromDirsAndFiles {dir full_list depthlvl fetch_mtime\
          }
       } else {
          switch -glob -- $tail {
-            .modulerc {
-               # rc file has normally been evaluated when its directory
-               # content was fetched: evaluate it here otherwise, when it
-               # is walked directly (limited access rc file from cache)
-               if {![info exists g_rcfilesSourced($element)]} {
-                  execute-modulerc $element $modulename $modulename
-                  set g_rcfilesSourced($element) 1
-               }
-               set mod_list($modulename) [list modulerc]
-            }
-            .version {
+            .modulerc - .version {
                # skip .version file from different depth level than search
-               # targets if no in depth mode is enabled
-               if {$depthlvl == 0 || $moddepthlvl == $depthlvl} {
+               # targets if no in depth mode is enabled. rc file has normally
+               # been evaluated when its directory content was fetched:
+               # evaluate it here otherwise, when it is walked directly
+               # (limited access rc file from cache)
+               if {$tail eq {.modulerc} || $depthlvl == 0 || $moddepthlvl ==\
+                  $depthlvl} {
                   if {![info exists g_rcfilesSourced($element)]} {
                      execute-modulerc $element $modulename $modulename
                      set g_rcfilesSourced($element) 1
