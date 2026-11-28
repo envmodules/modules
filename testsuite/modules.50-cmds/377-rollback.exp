@@ -91,6 +91,16 @@ set tserr [msg_load rbsh/1.0 $err_evalabort]
 testouterr_cmd bash {load rbsh/1.0 rbdep/1.0 rbsh/1.0} $ans $tserr
 
 
+# requirement loaded from a given modulepath by a failed load attempt, then
+# loaded from another modulepath
+setenv_path_var MODULEPATH $mp $modpath.path1 $modpath.path2
+set tserr [msg_load rbpath/1.0 $err_evalabort]\n\n
+append tserr [msg_load novercross $err_modfromdiffpathloaded]\n\n
+append tserr [msg_load rbpathok/1.0 [err_reqlo_path novercross]]
+testouterr_cmd bash {load rbpath/1.0 rbpathok/1.0} ERR $tserr
+setenv_path_var MODULEPATH $mp
+
+
 #
 #  Cleanup
 #
