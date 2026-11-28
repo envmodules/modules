@@ -1,2 +1,2 @@
 #%Module
-prereq rbdep
+prereq rbdep/1.0

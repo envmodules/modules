@@ -36,7 +36,7 @@ setenv_loaded_module {} {}
 # first alternative of requirement list fails after loading a requirement
 # that is also needed by second alternative (issue #749)
 set ans [list]
-lappend ans [list set __MODULES_LMPREREQ rblib/2.0&rbdep:rbapp/1.0&rblib/1.0|rblib/2.0]
+lappend ans [list set __MODULES_LMPREREQ rblib/2.0&rbdep/1.0:rbapp/1.0&rblib/1.0|rblib/2.0]
 lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/rblib/2.0:$mp/rbapp/1.0]
 lappend ans [list set LOADEDMODULES rbdep/1.0:rblib/2.0:rbapp/1.0]
 lappend ans [list set __MODULES_LMTAG rbdep/1.0&auto-loaded:rblib/2.0&auto-loaded]
@@ -46,7 +46,7 @@ testouterr_cmd bash {load rbapp/1.0} $ans $tserr
 # requirement loaded prior the failed attempt is not loaded again
 setenv_loaded_module [list rbdep/1.0] [list $mp/rbdep/1.0]
 set ans [list]
-lappend ans [list set __MODULES_LMPREREQ rblib/2.0&rbdep:rbapp/1.0&rblib/1.0|rblib/2.0]
+lappend ans [list set __MODULES_LMPREREQ rblib/2.0&rbdep/1.0:rbapp/1.0&rblib/1.0|rblib/2.0]
 lappend ans [list set _LMFILES_ $mp/rbdep/1.0:$mp/rblib/2.0:$mp/rbapp/1.0]
 lappend ans [list set LOADEDMODULES rbdep/1.0:rblib/2.0:rbapp/1.0]
 lappend ans [list set __MODULES_LMTAG rblib/2.0&auto-loaded]
