@@ -1561,29 +1561,15 @@ proc execShAndGetEnv {elt_ignored_list shell script args} {
          set varvalmap [list {\"} \" \\\\ \\]
          set alvalmap [list {'\''} ' {'"'"'} ']
       }
-      bash {
-         ##nagelfar ignore +3 Found constant
+      bash - bash-eval {
+         ##nagelfar ignore Found constant
+         set shcmd [listTo shell $shdesc]
+         set srccmd [expr {[file tail $shell] eq {bash} ? ". $shcmd 2>&1" :\
+            "eval \"\$($shcmd 2>/dev/null)\""}]
          set command "export -p; echo $sep; declare -f; echo $sep; alias;\
             echo $sep; complete; echo $sep; pwd; echo $sep; umask; echo $sep;\
-            . [listTo shell $shdesc] 2>&1; echo $sep; export -p; echo $sep;\
-            declare -f; echo $sep; alias; echo $sep; complete; echo $sep;\
-            pwd; echo $sep; umask"
-         set varre {declare -x (\S+?)="(.*?)"$}
-         set funcre {(\S+?) \(\)\s?\n{\s?\n(.+?)\n}$}
-         set aliasre {alias (\S+?)='(.*?)'$}
-         set compre {complete (.+?) (\S+?)$}
-         set comprevar [list match value name]
-         set varvalmap [list {\"} \" \\\\ \\]
-         set alvalmap [list {'\''} ']
-         lappend shellopts --noprofile --norc
-      }
-      bash-eval {
-         ##nagelfar ignore +3 Found constant
-         set command "export -p; echo $sep; declare -f; echo $sep; alias;\
-            echo $sep; complete; echo $sep; pwd; echo $sep; umask; echo $sep;\
-            eval \"\$([listTo shell $shdesc] 2>/dev/null)\"; echo $sep;\
-            export -p; echo $sep; declare -f; echo $sep; alias; echo $sep;\
-            complete; echo $sep; pwd; echo $sep; umask"
+            $srccmd; echo $sep; export -p; echo $sep; declare -f; echo $sep;\
+            alias; echo $sep; complete; echo $sep; pwd; echo $sep; umask"
          set varre {declare -x (\S+?)="(.*?)"$}
          set funcre {(\S+?) \(\)\s?\n{\s?\n(.+?)\n}$}
          set aliasre {alias (\S+?)='(.*?)'$}
