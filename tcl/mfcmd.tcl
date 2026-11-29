@@ -675,40 +675,13 @@ proc setenv-wh {args} {
 
 # parse arguments sent to the getenv modulefile command
 proc parseGetenvCommandArgs {cmd args} {
-   set returnval 0
-   set valifundef {}
-   switch -- [llength $args] {
-      1 {
-         set var [lindex $args 0]
-      }
-      2 {
-         switch -- [lindex $args 0] {
-            --return-value {
-               set returnval 1
-               set var [lindex $args 1]
-            }
-            default {
-               set var [lindex $args 0]
-               set valifundef [lindex $args 1]
-            }
-         }
-      }
-      3 {
-         if {[lindex $args 0] ne {--return-value}} {
-            set wrongargs 1
-         } else {
-            set returnval 1
-            set var [lindex $args 1]
-            set valifundef [lindex $args 2]
-         }
-      }
-      default {
-         set wrongargs 1
-      }
-   }
+   # option may be set prior the one or two arguments expected
+   set returnval [expr {[llength $args] > 1 && [lindex $args 0] eq\
+      {--return-value}}]
+   lassign [lrange $args $returnval end] var valifundef
 
    set argname [expr {$cmd eq {getenv} ? {variable} : {name}}]
-   if {[info exists wrongargs]} {
+   if {[llength $args] - $returnval ni {1 2}} {
       knerror "wrong # args: should be \"$cmd ?--return-value? $argname\
          ?valifundef?\""
    }
