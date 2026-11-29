@@ -266,17 +266,9 @@ proc reportMsgRecord {header {hidden 0}} {
                }
             }
 
-            # display each line
-            set first 1
-            foreach line $linelist {
-               append dispmsg \n
-               if {$first} {
-                  set first 0
-               } else {
-                  append dispmsg $padding
-               }
-               append dispmsg $padding$line
-            }
+            # display each line, those after first one are padded twice. a
+            # recorded message always holds text, so line list is not empty
+            append dispmsg \n$padding[join $linelist \n$padding$padding]
          }
          reportSeparateNextContent
          report $dispmsg
@@ -605,16 +597,7 @@ proc __report {message {nonewline 0} {immed 0} {padnl 0}} {
       }
       # prefix msg lines after first one with 2 spaces
       if {$padnl} {
-         set first 1
-         foreach line [split $message \n] {
-            if {$first} {
-               set first 0
-            } else {
-               append padmsg "\n  "
-            }
-            append padmsg $line
-         }
-         set message $padmsg
+         set message [join [split $message \n] "\n  "]
       }
 
       # protect from issue with fd, just ignore it
