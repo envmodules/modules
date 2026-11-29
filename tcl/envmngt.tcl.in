@@ -43,90 +43,60 @@ proc renderFalse {} {
 
    # setup flag to render only once
    setState false_rendered 1
-
-   # render a false value most of the time through a variable assignment
-   # that will be looked at in the shell module function calling
-   # modulecmd.tcl to return in turns a boolean status. Except for python
-   # and cmake, the value assigned to variable is also returned as the
-   # entire rendering status
-   switch -- [getState shelltype] {
-      sh - csh - fish {
-         # no need to set a variable on real shells as last statement
-         # result can easily be checked
-         lappend ::g_shcode_out {test 0 = 1;}
-      }
-      tcl {
-         lappend ::g_shcode_out {set _mlstatus 0;}
-      }
-      cmd {
-         lappend ::g_shcode_out {set errorlevel=1}
-      }
-      perl {
-         lappend ::g_shcode_out {{ no strict 'vars'; $_mlstatus = 0; }}
-      }
-      python {
-         lappend ::g_shcode_out {_mlstatus = False}
-      }
-      ruby {
-         lappend ::g_shcode_out {_mlstatus = false}
-      }
-      lisp {
-         lappend ::g_shcode_out {nil}
-      }
-      cmake {
-         lappend ::g_shcode_out {set(_mlstatus FALSE)}
-      }
-      r {
-         lappend ::g_shcode_out {mlstatus <- FALSE}
-      }
-      pwsh {
-         lappend ::g_shcode_out {Set-Variable -Name "_mlstatus" -Value $false\
-            -Scope Global}
-      }
-   }
+   renderBool 0
 }
 
 proc renderTrue {} {
-   # render a true value most of the time through a variable assignment that
-   # will be looked at in the shell module function calling modulecmd.tcl to
-   # return in turns a boolean status. Except for python, cmake, and pwsh,
-   # the value assigned to variable is also returned as the full rendering
-   # status
+   renderBool 1
+}
+
+# render a boolean value most of the time through a variable assignment that
+# will be looked at in the shell module function calling modulecmd.tcl to
+# return in turns a boolean status. Except for python, cmake and pwsh, the
+# value assigned to variable is also returned as the entire rendering status
+proc renderBool {bool} {
+   # code rendering false value then code rendering true value
    switch -- [getState shelltype] {
       sh - csh - fish {
          # no need to set a variable on real shells as last statement
          # result can easily be checked
-         lappend ::g_shcode_out {test 0;}
+         set code_list [list {test 0 = 1;} {test 0;}]
       }
       tcl {
-         lappend ::g_shcode_out {set _mlstatus 1;}
+         set code_list [list {set _mlstatus 0;} {set _mlstatus 1;}]
       }
       cmd {
-         lappend ::g_shcode_out {set errorlevel=0}
+         set code_list [list {set errorlevel=1} {set errorlevel=0}]
       }
       perl {
-         lappend ::g_shcode_out {{ no strict 'vars'; $_mlstatus = 1; }}
+         set code_list [list {{ no strict 'vars'; $_mlstatus = 0; }} {{ no\
+            strict 'vars'; $_mlstatus = 1; }}]
       }
       python {
-         lappend ::g_shcode_out {_mlstatus = True}
+         set code_list [list {_mlstatus = False} {_mlstatus = True}]
       }
       ruby {
-         lappend ::g_shcode_out {_mlstatus = true}
+         set code_list [list {_mlstatus = false} {_mlstatus = true}]
       }
       lisp {
-         lappend ::g_shcode_out {t}
+         set code_list [list {nil} {t}]
       }
       cmake {
-         lappend ::g_shcode_out {set(_mlstatus TRUE)}
+         set code_list [list {set(_mlstatus FALSE)} {set(_mlstatus TRUE)}]
       }
       r {
-         lappend ::g_shcode_out {mlstatus <- TRUE}
+         set code_list [list {mlstatus <- FALSE} {mlstatus <- TRUE}]
       }
       pwsh {
-         lappend ::g_shcode_out {Set-Variable -Name "_mlstatus" -Value\
-            $true -Scope Global}
+         set code_list [list {Set-Variable -Name "_mlstatus" -Value $false\
+            -Scope Global} {Set-Variable -Name "_mlstatus" -Value $true\
+            -Scope Global}]
+      }
+      default {
+         return
       }
    }
+   lappend ::g_shcode_out [lindex $code_list $bool]
 }
 
 proc renderText {text} {
