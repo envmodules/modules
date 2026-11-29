@@ -144,6 +144,58 @@ proc renderText {text} {
    }
 }
 
+# Render code merging a string into X resource database. This string is made
+# of resource name var, a colon and val, which is either resource value
+# preceded by a space or an empty string to unset resource.
+proc renderXResourceMerge {xrdb var val} {
+   set res $var:$val
+   switch -- [getState shelltype] {
+      sh - csh - fish {
+         # resource string is rendered unescaped when resource is unset
+         if {$val ne {}} {
+            set res [charEscaped $res \"]
+         }
+         lappend ::g_shcode_out "echo \"$res\" | $xrdb -merge;"
+      }
+      tcl {
+         set res [charEscaped $res \"]
+         lappend ::g_shcode_out "set XRDBPIPE \[open \"|$xrdb -merge\" r+\];"
+         lappend ::g_shcode_out "puts \$XRDBPIPE \"$res\";"
+         lappend ::g_shcode_out {close $XRDBPIPE;}
+         lappend ::g_shcode_out {unset XRDBPIPE;}
+      }
+      perl {
+         set res [charEscaped $res \"]
+         lappend ::g_shcode_out "open(XRDBPIPE, \"|$xrdb -merge\");"
+         lappend ::g_shcode_out "print XRDBPIPE \"$res\\n\";"
+         lappend ::g_shcode_out {close XRDBPIPE;}
+      }
+      python {
+         set res [charEscaped $res ']
+         lappend ::g_shcode_out "subprocess.Popen(\['$xrdb', '-merge'\],\
+            stdin=subprocess.PIPE).communicate(input='$res\\n')"
+      }
+      ruby {
+         set res [charEscaped $res ']
+         lappend ::g_shcode_out "Open3.popen2('$xrdb -merge') {|i,o,t|\
+            i.puts '$res'}"
+      }
+      lisp {
+         lappend ::g_shcode_out "(shell-command-to-string \"echo $res |\
+            $xrdb -merge\")"
+      }
+      cmake {
+         set res [charEscaped $res \"]
+         lappend ::g_shcode_out "execute_process(COMMAND echo \"$res\"\
+            COMMAND $xrdb -merge)"
+      }
+      r {
+         set res [charEscaped $res {\\'}]
+         lappend ::g_shcode_out "system('$xrdb -merge', input='$res')"
+      }
+   }
+}
+
 proc renderSettings {} {
    global g_stateEnvVars g_stateAliases g_stateFunctions g_stateCompletes\
       g_newXResources g_delXResources g_shcode_out
@@ -512,59 +564,7 @@ proc renderSettings {} {
                }
             }
          } else {
-            switch -- [getState shelltype] {
-               sh - csh - fish {
-                  set var [charEscaped $var \"]
-                  set val [charEscaped $val \"]
-                  lappend g_shcode_out "echo \"$var: $val\" | $xrdb -merge;"
-               }
-               tcl {
-                  lappend g_shcode_out "set XRDBPIPE \[open \"|$xrdb -merge\"\
-                     r+\];"
-                  set var [charEscaped $var \"]
-                  set val [charEscaped $val \"]
-                  lappend g_shcode_out "puts \$XRDBPIPE \"$var: $val\";"
-                  lappend g_shcode_out {close $XRDBPIPE;}
-                  lappend g_shcode_out {unset XRDBPIPE;}
-               }
-               perl {
-                  lappend g_shcode_out "open(XRDBPIPE, \"|$xrdb -merge\");"
-                  set var [charEscaped $var \"]
-                  set val [charEscaped $val \"]
-                  lappend g_shcode_out "print XRDBPIPE \"$var: $val\\n\";"
-                  lappend g_shcode_out {close XRDBPIPE;}
-               }
-               python {
-                  set var [charEscaped $var ']
-                  set val [charEscaped $val ']
-                  lappend g_shcode_out "subprocess.Popen(\['$xrdb',\
-                     '-merge'\],\
-                     stdin=subprocess.PIPE).communicate(input='$var:\
-                     $val\\n')"
-               }
-               ruby {
-                  set var [charEscaped $var ']
-                  set val [charEscaped $val ']
-                  lappend g_shcode_out "Open3.popen2('$xrdb -merge') {|i,o,t|\
-                     i.puts '$var: $val'}"
-               }
-               lisp {
-                  lappend g_shcode_out "(shell-command-to-string \"echo $var:\
-                     $val | $xrdb -merge\")"
-               }
-               cmake {
-                  set var [charEscaped $var \"]
-                  set val [charEscaped $val \"]
-                  lappend g_shcode_out "execute_process(COMMAND echo \"$var:\
-                     $val\" COMMAND $xrdb -merge)"
-               }
-               r {
-                  set var [charEscaped $var {\\'}]
-                  set val [charEscaped $val {\\'}]
-                  lappend g_shcode_out "system('$xrdb -merge', input='$var:\
-                     $val')"
-               }
-            }
+            renderXResourceMerge $xrdb $var " $val"
          }
       }
    }
@@ -588,63 +588,8 @@ proc renderSettings {} {
 
       # xresource strings are unset by emptying their value since there
       # is no command of xrdb that can properly remove one property
-      switch -- [getState shelltype] {
-         sh - csh - fish {
-            foreach var $xres_to_del {
-               lappend g_shcode_out "echo \"$var:\" | $xrdb -merge;"
-            }
-         }
-         tcl {
-            foreach var $xres_to_del {
-               lappend g_shcode_out "set XRDBPIPE \[open \"|$xrdb -merge\"\
-                  r+\];"
-               set var [charEscaped $var \"]
-               lappend g_shcode_out "puts \$XRDBPIPE \"$var:\";"
-               lappend g_shcode_out {close $XRDBPIPE;}
-               lappend g_shcode_out {unset XRDBPIPE;}
-            }
-         }
-         perl {
-            foreach var $xres_to_del {
-               lappend g_shcode_out "open(XRDBPIPE, \"|$xrdb -merge\");"
-               set var [charEscaped $var \"]
-               lappend g_shcode_out "print XRDBPIPE \"$var:\\n\";"
-               lappend g_shcode_out {close XRDBPIPE;}
-            }
-         }
-         python {
-            foreach var $xres_to_del {
-               set var [charEscaped $var ']
-               lappend g_shcode_out "subprocess.Popen(\['$xrdb', '-merge'\],\
-                  stdin=subprocess.PIPE).communicate(input='$var:\\n')"
-            }
-         }
-         ruby {
-            foreach var $xres_to_del {
-               set var [charEscaped $var ']
-               lappend g_shcode_out "Open3.popen2('$xrdb -merge') {|i,o,t|\
-                  i.puts '$var:'}"
-            }
-         }
-         lisp {
-            foreach var $xres_to_del {
-               lappend g_shcode_out "(shell-command-to-string \"echo $var: |\
-                  $xrdb -merge\")"
-            }
-         }
-         cmake {
-            foreach var $xres_to_del {
-               set var [charEscaped $var \"]
-               lappend g_shcode_out "execute_process(COMMAND echo \"$var:\"\
-                  COMMAND $xrdb -merge)"
-            }
-         }
-         r {
-            foreach var $xres_to_del {
-               set var [charEscaped $var {\\'}]
-               lappend g_shcode_out "system('$xrdb -merge', input='$var:')"
-            }
-         }
+      foreach var $xres_to_del {
+         renderXResourceMerge $xrdb $var {}
       }
    }
 
