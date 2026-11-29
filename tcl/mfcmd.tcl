@@ -656,10 +656,7 @@ proc setenv-un {args} {
 proc setenv-wh {args} {
    lassign [parseSetenvCommandArgs load set {*}$args] bhv var val
 
-   # indicate env var name to configured traces
-   setState current_envvar $var
-
-   setEnvVarIfUndefined $var {}
+   declareEnvVar $var
    return {}
 }
 
@@ -792,10 +789,7 @@ proc unsetenv-un {args} {
 proc unsetenv-wh {args} {
    lassign [parseUnsetenvCommandArgs load noop {*}$args] bhv var val
 
-   # indicate env var name to configured traces
-   setState current_envvar $var
-
-   setEnvVarIfUndefined $var {}
+   declareEnvVar $var
    return {}
 }
 
@@ -1047,10 +1041,7 @@ proc edit-path-wh {cmd args} {
       idx_val ign_refcount val_set_is_delim glob_match bhv var path_list\
       priority
 
-   # indicate env var name to configured traces
-   setState current_envvar $var
-
-   setEnvVarIfUndefined $var {}
+   declareEnvVar $var
 
    return {}
 }
@@ -2399,10 +2390,7 @@ proc pushenv-un {var val} {
 
 # optimized pushenv for whatis mode (same approach than setenv-wh)
 proc pushenv-wh {var val} {
-   # indicate env var name to configured traces
-   setState current_envvar $var
-
-   setEnvVarIfUndefined $var {}
+   declareEnvVar $var
    return {}
 }
 
