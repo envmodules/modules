@@ -939,49 +939,29 @@ proc setModulesVersion {val} {
 # enabled) or postpone content channel send after rendering on stdout the
 # relative environment changes required by the modulefile
 proc putsModfileCmd {itrp args} {
+   # option may be set prior the one or two arguments expected
+   set nonewline [expr {[llength $args] > 1 && [lindex $args 0] eq\
+      {-nonewline}}]
+   set msg [lindex $args end]
    # determine if puts call targets the stdout or stderr channel
-   switch -- [llength $args] {
+   switch -- [expr {[llength $args] - $nonewline}] {
       1 {
-         # create struct with newline status and message to output
-         set deferPuts [list 1 [lindex $args 0]]
+         set defer_var ::g_stdoutPuts
       }
       2 {
-         switch -- [lindex $args 0] {
-            -nonewline {
-               set deferPuts [list 0 [lindex $args 1]]
-            }
+         switch -- [lindex $args end-1] {
             stdout {
-               set deferPuts [list 1 [lindex $args 1]]
+               set defer_var ::g_stdoutPuts
             }
             prestdout {
-               set deferPrePuts [list 1 [lindex $args 1]]
+               set defer_var ::g_prestdoutPuts
             }
             stderr {
-               set reportArgs [list [lindex $args 1]]
+               set to_stderr 1
             }
             log {
-               set logPuts [lindex $args 1]
+               set to_log 1
             }
-         }
-      }
-      3 {
-         if {[lindex $args 0] eq {-nonewline}} {
-            switch -- [lindex $args 1] {
-               stdout {
-                  set deferPuts [list 0 [lindex $args 2]]
-               }
-               prestdout {
-                  set deferPrePuts [list 0 [lindex $args 2]]
-               }
-               stderr {
-                  set reportArgs [list [lindex $args 2] 1]
-               }
-               log {
-                  set logPuts [lindex $args 2]
-               }
-            }
-         } else {
-            set wrongNumArgs 1
          }
       }
       default {
@@ -994,21 +974,20 @@ proc putsModfileCmd {itrp args} {
    if {[info exists wrongNumArgs]} {
       knerror {wrong # args: should be "puts ?-nonewline? ?channelId? string"}
    # send content to log system
-   } elseif {[info exists logPuts]} {
-      log $logPuts
-   # defer puts if it targets stdout (see renderSettings)
-   } elseif {[info exists deferPuts]} {
+   } elseif {[info exists to_log]} {
+      log $msg
+   # defer puts if it targets stdout (see renderSettings): record newline
+   # status and message to output
+   } elseif {[info exists defer_var]} {
       # current module is qualified for refresh evaluation
       lappendState -nodup refresh_qualified [currentState modulename]
-      lappend ::g_stdoutPuts {*}$deferPuts
-   } elseif {[info exists deferPrePuts]} {
-      lappendState -nodup refresh_qualified [currentState modulename]
-      lappend ::g_prestdoutPuts {*}$deferPrePuts
+      ##nagelfar vartype defer_var varName
+      lappend $defer_var [expr {!$nonewline}] $msg
    # if it targets stderr call report, which knows what channel to use
-   } elseif {[info exists reportArgs]} {
+   } elseif {[info exists to_stderr]} {
       # report message only if not silent
       if {[isVerbosityLevel concise]} {
-         report {*}$reportArgs
+         report $msg $nonewline
       }
    # pass to real puts command if not related to stdout and do that in modfile
    # interpreter context to get access to eventual specific channel
