@@ -80,24 +80,17 @@ proc module-info {what {more {}}} {
       specified {
          return [currentState specifiedname]
       }
-      shell {
+      shell - shelltype {
          if {$more ne {}} {
-            return [expr {[getState shell] eq $more}]
+            return [expr {[getState $what] eq $more}]
          } else {
-            return [getState shell]
+            return [getState $what]
          }
       }
       flags {
          # C-version specific option, not relevant for Tcl-version but return
          # a zero integer value to avoid breaking modulefiles using it
          return 0
-      }
-      shelltype {
-         if {$more ne {}} {
-            return [expr {[getState shelltype] eq $more}]
-         } else {
-            return [getState shelltype]
-         }
       }
       user {
          # C-version specific option, not relevant for Tcl-version but return
@@ -116,10 +109,7 @@ proc module-info {what {more {}}} {
             return {}
          }
       }
-      trace {
-         return {}
-      }
-      tracepat {
+      trace - tracepat {
          return {}
       }
       type {
