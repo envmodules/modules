@@ -2737,23 +2737,7 @@ proc cmdModuleRefresh {} {
 }
 
 proc cmdModuleHelp {args} {
-   lappendState mode help
-   set first_report 1
-   foreach arg $args {
-      lassign [getPathToModule $arg] modfile modname modnamevr
-
-      if {$modfile ne {}} {
-         # only one separator lines between 2 modules
-         if {$first_report} {
-            displaySeparatorLine
-            set first_report 0
-         }
-         report "Module Specific Help for [sgr hi $modfile]:\n"
-         execute-modulefile $modfile $modname modnamevr $arg 1
-         displaySeparatorLine
-      }
-   }
-   lpopState mode
+   displayModuleEvalList help {Module Specific Help for } $args
    if {![llength $args]} {
       reportUsage
    }
