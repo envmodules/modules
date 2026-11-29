@@ -2006,24 +2006,11 @@ proc displayLinterOutput {linter output} {
                   set colidx [string first : $line]
                   set linenum [string trimleft [string range $line 5\
                      $colidx-1]]
-                  set severity [string index $line $colidx+2]
-                  switch -- $severity {
-                     W {
-                        set severity WARNING
-                        set sgrkey wa
-                        set raisecnt 0
-                     }
-                     E {
-                        set severity ERROR
-                        set sgrkey er
-                        set raisecnt 1
-                     }
-                     default {
-                        set severity NOTICE
-                        set sgrkey in
-                        set raisecnt 0
-                     }
-                  }
+                  lassign [switch -- [string index $line $colidx+2] {
+                     W {list WARNING wa 0}
+                     E {list ERROR er 1}
+                     default {list NOTICE in 0}
+                  }] severity sgrkey raisecnt
                   set msg [string range $line $colidx+4 end]
 
                   # start recorded message properties
