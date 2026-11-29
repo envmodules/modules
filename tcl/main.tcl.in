@@ -216,19 +216,11 @@ proc parseModuleCommandArgs {topcall cmd ignerr ml_spec args} {
                   lappend otherargs $arg
                }
             }
-            --all - --show_hidden {
-               # include hidden modules only on a limited set of command
-               if {$cmd in [list avail aliases search whatis ml list lint\
-                  savelist spider]} {
-                  set ::asked_hiding_threshold 2
-               } else {
-                  lappend otherargs $arg
-               }
-            }
-            -a {
+            -a - --all - --show_hidden {
                # -a option has a different meaning whether sub-command is use
-               # or one of the search/listing sub-commands
-               if {$cmd eq {use}} {
+               # or one of the search/listing sub-commands. include hidden
+               # modules only on a limited set of command
+               if {$arg eq {-a} && $cmd eq {use}} {
                   set addpath_pos append
                } elseif {$cmd in [list avail aliases search whatis ml list\
                   lint savelist spider]} {
