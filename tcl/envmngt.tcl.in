@@ -1392,9 +1392,13 @@ proc getQuarantineVarList {{report_bad 0}} {
    return $var_list
 }
 
-proc setEnvVarIfUndefined {var_name value} {
+# Indicate env var name to configured traces and define this variable with
+# an empty value if undefined, to get it known when referred afterward. For
+# modulefile commands evaluated in a mode that does not change environment.
+proc declareEnvVar {var_name} {
+   setState current_envvar $var_name
    if {![isEnvVarDefined $var_name]} {
-      set ::env($var_name) $value
+      set ::env($var_name) {}
    }
 }
 
