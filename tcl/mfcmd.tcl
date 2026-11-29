@@ -417,6 +417,39 @@ proc setModspecTag {modspec tag {props {}} {is_regexp 0}} {
    }
 }
 
+# Parse arguments of a module-* modulefile command left once application
+# criteria are extracted. optspec associates each option of command to either
+# the name of the variable of calling context that receives option value or
+# to this variable name and the value to set it to when option takes no
+# value. Return the other arguments, which are the module specifications.
+proc parseModspecCommandArgs {is_regexp optspec args} {
+   array set optarr $optspec
+   set modarglist {}
+   foreach arg $args {
+      if {[info exists nextargisval]} {
+         uplevel 1 [list set $nextargisval $arg]
+         unset nextargisval
+      } elseif {[info exists optarr($arg)]} {
+         if {[llength $optarr($arg)] > 1} {
+            uplevel 1 [list set {*}$optarr($arg)]
+         } else {
+            set nextargisval $optarr($arg)
+            set prevarg $arg
+         }
+      # a regular expression may start with a dash character
+      } elseif {[string index $arg 0] eq {-} && !$is_regexp} {
+         knerror "Invalid option '$arg'"
+      } else {
+         lappend modarglist $arg
+      }
+   }
+
+   if {[info exists nextargisval]} {
+      knerror "Missing value for '$prevarg' option"
+   }
+   return $modarglist
+}
+
 proc module-forbid {args} {
    # parse application criteria arguments to determine if command apply
    lassign [parseApplicationCriteriaArgs 1 [expr {[getConf\
@@ -425,39 +458,9 @@ proc module-forbid {args} {
 
    # parse remaining argument list, do it even if command does not apply to
    # raise any command specification error
-   foreach arg $otherargs {
-      if {[info exists nextargisval]} {
-         ##nagelfar vartype nextargisval varName
-         set $nextargisval $arg
-         unset nextargisval
-      } else {
-         switch -glob -- $arg {
-            --nearly-message {
-               set nextargisval nearlymessage
-            }
-            --message {
-               set nextargisval message
-            }
-            -* {
-               # a regular expression may start with a dash character
-               if {!$is_regexp} {
-                  knerror "Invalid option '$arg'"
-               }
-               lappend modarglist $arg
-            }
-            default {
-               lappend modarglist $arg
-            }
-         }
-         set prevarg $arg
-      }
-   }
-
-   if {[info exists nextargisval]} {
-      knerror "Missing value for '$prevarg' option"
-   }
-
-   if {![info exists modarglist]} {
+   set modarglist [parseModspecCommandArgs $is_regexp [list --nearly-message\
+      nearlymessage --message message] {*}$otherargs]
+   if {![llength $modarglist]} {
       knerror {No module specified in argument}
    }
 
@@ -499,34 +502,10 @@ proc module-hide {args} {
 
    # parse remaining argument list, do it even if command does not apply to
    # raise any command specification error
-   foreach arg $otherargs {
-      switch -glob -- $arg {
-         --hard {
-            # hardened stealth
-            set hidinglvl 2
-         }
-         --soft {
-            # soften level of camouflage
-            set hidinglvl 0
-         }
-         --hidden-loaded {
-            # module should stay hidden once being loaded
-            set hiddenloaded 1
-         }
-         -* {
-            # a regular expression may start with a dash character
-            if {!$is_regexp} {
-               knerror "Invalid option '$arg'"
-            }
-            lappend modarglist $arg
-         }
-         default {
-            lappend modarglist $arg
-         }
-      }
-   }
-
-   if {![info exists modarglist]} {
+   set modarglist [parseModspecCommandArgs $is_regexp [list --hard\
+      {hidinglvl 2} --soft {hidinglvl 0} --hidden-loaded {hiddenloaded 1}]\
+      {*}$otherargs]
+   if {![llength $modarglist]} {
       knerror {No module specified in argument}
    }
 
@@ -2703,38 +2682,12 @@ proc module-warn {args} {
 
    # parse remaining argument list, do it even if command does not apply to
    # raise any command specification error
-   foreach arg $otherargs {
-      if {[info exists nextargisval]} {
-         ##nagelfar vartype nextargisval varName
-         set $nextargisval $arg
-         unset nextargisval
-      } else {
-         switch -glob -- $arg {
-            --message {
-               set nextargisval message
-            }
-            -* {
-               # a regular expression may start with a dash character
-               if {!$is_regexp} {
-                  knerror "Invalid option '$arg'"
-               }
-               lappend modarglist $arg
-            }
-            default {
-               lappend modarglist $arg
-            }
-         }
-         set prevarg $arg
-      }
-   }
-
-   if {[info exists nextargisval]} {
-      knerror "Missing value for '$prevarg' option"
-   }
+   set modarglist [parseModspecCommandArgs $is_regexp [list --message\
+      message] {*}$otherargs]
    if {![info exists message]} {
       knerror {No message specified in argument}
    }
-   if {![info exists modarglist]} {
+   if {![llength $modarglist]} {
       knerror {No module specified in argument}
    }
 
