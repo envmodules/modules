@@ -2338,45 +2338,27 @@ proc setModuleDependency {mod} {
          }
       }
 
-      switch -- [llength $lmprelist] {
-         0 {
+      # build 'is depended by' relations, first taking loading order into
+      # account then not taking it (No Particular Order)
+      ##nagelfar ignore +2 Found constant
+      foreach {npo lmlist dep_list_vn vio_vn hash_vn} [list {} $lmprelist\
+         deplist g_prereqViolation g_dependHash {NPO } $lmnpolist depnpolist\
+         g_prereqNPOViolation g_dependNPOHash] {
+         ##nagelfar vartype dep_list_vn varName
+         upvar #0 $vio_vn vio_arr $hash_vn hash_arr
+         if {![llength $lmlist]} {
             # prereq not satisfied
-            reportDebug "set prereq violation state for '$mod'"
-            lappend ::g_prereqViolation($mod) $prereq
-         }
-         1 {
-            set lmmod [lindex $lmprelist 0]
-            lappend deplist [list $lmmod]
-            # set 'is depended by' relations
-            lappend ::g_dependHash($lmmod) [list $mod]
-         }
-         default {
-            lappend deplist $lmprelist
+            reportDebug "set ${npo}prereq violation state for '$mod'"
+            lappend vio_arr($mod) $prereq
+         } else {
+            lappend $dep_list_vn $lmlist
             # many modules in prereq list, means they all set an optional dep
-            foreach lmmod $lmprelist {
-               lappend ::g_dependHash($lmmod) [list $mod 1]
+            set hashdep [list $mod]
+            if {[llength $lmlist] > 1} {
+               lappend hashdep 1
             }
-         }
-      }
-
-      # build 'is depended by' relations not taking loading order into account
-      switch -- [llength $lmnpolist] {
-         0 {
-            # even on No Particular Order mode, prereq is not satisfied
-            reportDebug "set NPO prereq violation state for '$mod'"
-            lappend ::g_prereqNPOViolation($mod) $prereq
-         }
-         1 {
-            set lmmod [lindex $lmnpolist 0]
-            lappend depnpolist [list $lmmod]
-            # set 'is depended by' relations
-            lappend ::g_dependNPOHash($lmmod) [list $mod]
-         }
-         default {
-            lappend depnpolist $lmnpolist
-            # many modules in prereq list, means they all set an optional dep
-            foreach lmmod $lmnpolist {
-               lappend ::g_dependNPOHash($lmmod) [list $mod 1]
+            foreach lmmod $lmlist {
+               lappend hash_arr($lmmod) $hashdep
             }
          }
       }
@@ -2464,49 +2446,30 @@ proc setModuleDependency {mod} {
 
 # update dependency chain when unloading module
 proc unsetModuleDependency {mod} {
-   foreach lmmodlist $::g_moduleDepend($mod) {
-      set manymod [expr {[llength $lmmodlist] > 1}]
-
-      # unset 'is depended by' mod relations
-      foreach lmmod $lmmodlist {
-         if {[info exists ::g_dependHash($lmmod)]} {
-            if {$manymod} {
-               set hashdep [list $mod 1]
-            } else {
-               set hashdep [list $mod]
-            }
-            lrem ::g_dependHash($lmmod) $hashdep
-            if {![llength $::g_dependHash($lmmod)]} {
-               unset ::g_dependHash($lmmod)
+   # process dependency structures taking loading order into account then
+   # those not taking it (No Particular Order)
+   foreach {npo dep_vn hash_vn} [list {} g_moduleDepend g_dependHash {NPO }\
+      g_moduleNPODepend g_dependNPOHash] {
+      upvar #0 $dep_vn dep_arr $hash_vn hash_arr
+      foreach lmmodlist $dep_arr($mod) {
+         set hashdep [list $mod]
+         if {[llength $lmmodlist] > 1} {
+            lappend hashdep 1
+         }
+         # unset 'is depended by' mod relations
+         foreach lmmod $lmmodlist {
+            if {[info exists hash_arr($lmmod)]} {
+               lrem hash_arr($lmmod) $hashdep
+               if {![llength $hash_arr($lmmod)]} {
+                  unset hash_arr($lmmod)
+               }
             }
          }
       }
+      # unset mod's 'depends on' relation
+      reportDebug "unset ${npo}requirements of '$mod'"
+      unset dep_arr($mod)
    }
-   # unset mod's 'depends on' relation
-   reportDebug "unset requirements of '$mod'"
-   unset ::g_moduleDepend($mod)
-
-   foreach lmmodlist $::g_moduleNPODepend($mod) {
-      set manymod [expr {[llength $lmmodlist] > 1}]
-
-      # unset 'is depended by' mod relations
-      foreach lmmod $lmmodlist {
-         if {[info exists ::g_dependNPOHash($lmmod)]} {
-            if {$manymod} {
-               set hashdep [list $mod 1]
-            } else {
-               set hashdep [list $mod]
-            }
-            lrem ::g_dependNPOHash($lmmod) $hashdep
-            if {![llength $::g_dependNPOHash($lmmod)]} {
-               unset ::g_dependNPOHash($lmmod)
-            }
-         }
-      }
-   }
-   # unset mod's No Particular Order 'depends on' relation
-   reportDebug "unset NPO requirements of '$mod'"
-   unset ::g_moduleNPODepend($mod)
 
    # unset eventual violation states
    if {[info exists ::g_prereqViolation($mod)]} {
