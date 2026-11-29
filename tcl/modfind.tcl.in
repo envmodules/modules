@@ -2627,23 +2627,17 @@ proc cacheCurrentModules {} {
       }
 
       # cache declared tags of loaded modules
-      foreach modtag [getEnvLoadedModulePropertyParsedList tag] {
-         set tag_list [lassign $modtag mod]
-         if {[info exists modvrarr($mod)]} {
-            set mod_with_vr $modvrarr($mod)
-         } else {
-            set mod_with_vr {}
+      foreach {prop setproc} [list tag setModuleAndVariantsTag extratag\
+         setModuleAndVariantsExtraTag] {
+         foreach modtag [getEnvLoadedModulePropertyParsedList $prop] {
+            set tag_list [lassign $modtag mod]
+            if {[info exists modvrarr($mod)]} {
+               set mod_with_vr $modvrarr($mod)
+            } else {
+               set mod_with_vr {}
+            }
+            $setproc $mod $mod_with_vr {*}$tag_list
          }
-         setModuleAndVariantsTag $mod $mod_with_vr {*}$tag_list
-      }
-      foreach modtag [getEnvLoadedModulePropertyParsedList extratag] {
-         set tag_list [lassign $modtag mod]
-         if {[info exists modvrarr($mod)]} {
-            set mod_with_vr $modvrarr($mod)
-         } else {
-            set mod_with_vr {}
-         }
-         setModuleAndVariantsExtraTag $mod $mod_with_vr {*}$tag_list
       }
       foreach modstickyrule [getEnvLoadedModulePropertyParsedList\
          stickyrule] {
