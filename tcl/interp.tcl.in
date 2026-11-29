@@ -264,52 +264,13 @@ proc execute-modulefile {modfile modname modnamevrvar modspec requested\
 
    # variable to define in modulefile interp
    if {![info exists ::g_modfileBaseVars]} {
-      # record module tool properties
-      set ::g_modfileBaseVars [list ModuleTool Modules ModuleToolVersion\
-         [getState modules_release]]
-
-      if {[info exists ::modulefile_extra_vars]} {
-         if {([llength $::modulefile_extra_vars] % 2) != 0} {
-            knerror "Invalid value '$::modulefile_extra_vars' (list must have\
-               an even number of elements)\nfor siteconfig variable\
-               'modulefile_extra_vars'"
-         }
-         foreach {var val} $::modulefile_extra_vars {
-            if {[string first { } $var] != -1} {
-               knerror "Invalid variable name '$var'\ndefined in siteconfig\
-                  variable 'modulefile_extra_vars'"
-            }
-         }
-         lappend ::g_modfileBaseVars {*}$::modulefile_extra_vars
-      }
+      initInterpBaseVars g_modfileBaseVars modulefile_extra_vars
    }
 
-   # create modulefile interpreter at first interpretation
-   if {![interp exists $itrp]} {
-      createInterp $itrp
-
-      # initialize global static variables for modulefile interp
-      foreach {var val} $::g_modfileBaseVars {
-         interp eval $itrp set ::$var "{$val}"
-      }
-
-      # dump initial interpreter state to restore it before each modulefile
-      # interpretation. use same dump state for all modes/levels
-      if {![info exists ::g_modfileVars]} {
-         dumpInterpState $itrp g_modfileVars g_modfileArrayVars\
-            g_modfileUntrackVars g_modfileProcs
-      }
-
-      # interp has just been created
-      set fresh 1
-   } else {
-      set fresh 0
-   }
-
-   # reset interp state command before each interpretation
-   resetInterpState $itrp $fresh g_modfileVars g_modfileArrayVars\
-      g_modfileUntrackVars g_modfileProcs $aliasesVN $aliasesPassArgVN\
-      $tracesVN g_modfileRenameCmds $dumpCommandsVN
+   # create modulefile interpreter at first interpretation and reset its
+   # state before each interpretation
+   setupInterp $itrp g_modfile $aliasesVN $aliasesPassArgVN $tracesVN\
+      $dumpCommandsVN
 
    runHooks before-modulefile-eval $modfile $modname $modnamevr $modspec\
       $mode $requested
@@ -602,23 +563,7 @@ proc execute-modulerc {modfile modname modspec} {
       array set ::g_modrcAliasesTraces [list]
 
       # variable to define in modulerc interp
-      set ::g_modrcBaseVars [list ModuleTool Modules ModuleToolVersion\
-         [getState modules_release]]
-
-      if {[info exists ::modulerc_extra_vars]} {
-         if {([llength $::modulerc_extra_vars] % 2) != 0} {
-            knerror "Invalid value '$::modulerc_extra_vars' (list must have\
-               an even number of elements)\nfor siteconfig variable\
-               'modulerc_extra_vars'"
-         }
-         foreach {var val} $::modulerc_extra_vars {
-            if {[string first { } $var] != -1} {
-               knerror "Invalid variable name '$var'\ndefined in siteconfig\
-                  variable 'modulerc_extra_vars'"
-            }
-         }
-         lappend ::g_modrcBaseVars {*}$::modulerc_extra_vars
-      }
+      initInterpBaseVars g_modrcBaseVars modulerc_extra_vars
    }
 
    # dedicate an interpreter per level of interpretation to have in case of
@@ -626,32 +571,10 @@ proc execute-modulerc {modfile modname modspec} {
    set itrp __modrc_[depthState modulename]
 
    reportTrace '$modfile' {Evaluate modulerc}
-   # create modulerc interpreter at first interpretation
-   if {![interp exists $itrp]} {
-      createInterp $itrp
-
-      # initialize global static variables for modulerc interp
-      foreach {var val} $::g_modrcBaseVars {
-         interp eval $itrp set ::$var "{$val}"
-      }
-
-      # dump initial interpreter state to restore it before each modulerc
-      # interpretation. use same dump state for all levels
-      if {![info exists ::g_modrcVars]} {
-         dumpInterpState $itrp g_modrcVars g_modrcArrayVars\
-            g_modrcUntrackVars g_modrcProcs
-      }
-
-      # interp has just been created
-      set fresh 1
-   } else {
-      set fresh 0
-   }
-
-   # reset interp state command before each interpretation
-   resetInterpState $itrp $fresh g_modrcVars g_modrcArrayVars\
-      g_modrcUntrackVars g_modrcProcs g_modrcAliases g_modrcAliasesPassArg\
-      g_modrcAliasesTraces g_modrcRenameCmds g_modrcCommands
+   # create modulerc interpreter at first interpretation and reset its state
+   # before each interpretation
+   setupInterp $itrp g_modrc g_modrcAliases g_modrcAliasesPassArg\
+      g_modrcAliasesTraces g_modrcCommands
 
    runHooks before-modulerc-eval $modfile $modname
 
@@ -730,6 +653,61 @@ proc formatInterpErrStackTrace {itrp modfile} {
    return [formatErrStackTrace [getInterpVar $itrp ::errorInfo] $modfile\
       [concat [interp eval $itrp info procs] [interp eval $itrp info\
       commands]]]
+}
+
+# Define in global variable named base_vars_vn the variables to set in a kind
+# of sub interpreter: module tool properties and variables defined through
+# the siteconfig variable named extra_vars_name.
+proc initInterpBaseVars {base_vars_vn extra_vars_name} {
+   upvar #0 $base_vars_vn base_vars $extra_vars_name extra_vars
+   # record module tool properties
+   set base_vars [list ModuleTool Modules ModuleToolVersion [getState\
+      modules_release]]
+
+   if {[info exists extra_vars]} {
+      if {([llength $extra_vars] % 2) != 0} {
+         knerror "Invalid value '$extra_vars' (list must have an even number\
+            of elements)\nfor siteconfig variable '$extra_vars_name'"
+      }
+      foreach {var val} $extra_vars {
+         if {[string first { } $var] != -1} {
+            knerror "Invalid variable name '$var'\ndefined in siteconfig\
+               variable '$extra_vars_name'"
+         }
+      }
+      lappend base_vars {*}$extra_vars
+   }
+}
+
+# Create sub interpreter at first interpretation and reset its state before
+# each interpretation. Names of the global structures holding initial state
+# of interpreter start with prefix (g_modfile, g_modrc or g_cachefile).
+proc setupInterp {itrp prefix aliasesVN aliasesPassArgVN tracesVN\
+   dumpCommandsVN} {
+   upvar #0 ${prefix}BaseVars base_vars ${prefix}Vars dump_vars
+   set fresh [expr {![interp exists $itrp]}]
+   if {$fresh} {
+      createInterp $itrp
+
+      # initialize global static variables of interp
+      if {[info exists base_vars]} {
+         foreach {var val} $base_vars {
+            interp eval $itrp set ::$var "{$val}"
+         }
+      }
+
+      # dump initial interpreter state to restore it before each
+      # interpretation. use same dump state for all modes/levels
+      if {![info exists dump_vars]} {
+         dumpInterpState $itrp ${prefix}Vars ${prefix}ArrayVars\
+            ${prefix}UntrackVars ${prefix}Procs
+      }
+   }
+
+   # reset interp state command before each interpretation
+   resetInterpState $itrp $fresh ${prefix}Vars ${prefix}ArrayVars\
+      ${prefix}UntrackVars ${prefix}Procs $aliasesVN $aliasesPassArgVN\
+      $tracesVN ${prefix}RenameCmds $dumpCommandsVN
 }
 
 # Save list of the defined procedure and the global variables with their

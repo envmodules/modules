@@ -272,26 +272,10 @@ proc execute-cachefile {cachefile modpath} {
    set itrp __cachefile
 
    reportTrace '$cachefile' {Evaluate cache file}
-   # create cachefile interpreter at first interpretation
-   if {![interp exists $itrp]} {
-      createInterp $itrp
-
-      # dump initial interpreter state to restore it before each cachefile
-      # interpretation.
-      dumpInterpState $itrp g_cachefileVars g_cachefileArrayVars\
-         g_cachefileUntrackVars g_cachefileProcs
-
-      # interp has just been created
-      set fresh 1
-   } else {
-      set fresh 0
-   }
-
-   # reset interp state command before each interpretation
-   resetInterpState $itrp $fresh g_cachefileVars g_cachefileArrayVars\
-      g_cachefileUntrackVars g_cachefileProcs g_cachefileAliases\
-      g_cachefileAliasesPassArg g_cachefileAliasesTraces\
-      g_cachefileRenameCmds g_cachefileCommands
+   # create cachefile interpreter at first interpretation and reset its state
+   # before each interpretation
+   setupInterp $itrp g_cachefile g_cachefileAliases\
+      g_cachefileAliasesPassArg g_cachefileAliasesTraces g_cachefileCommands
 
    # reset modulefile-specific variable before each interpretation
    interp eval $itrp set ::ModulesCurrentCachefile "{$cachefile}"
