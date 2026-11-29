@@ -527,25 +527,12 @@ proc getDependentLoadedModuleList {modlist {strong 1} {direct 1} {nporeq 0}\
 # may given module be automatically unloaded
 # unmodlist: pass a list of modules that are going to be unloaded
 proc isModuleUnloadable {mod {unmodlist {}}} {
-   set ret 1
-
    # module may be unloaded if it has been automatically loaded, it is not
-   # tagged keep-loaded and it is not sticky.
-   if {[isModuleTagged $mod loaded 1] || [isModuleTagged $mod keep-loaded\
-      1] || [isModuleSticky $mod]} {
-      set ret 0
-   # there should no one requiring module or these dependent should be part of
-   # the unloaded/unloading list
-   } else {
-      foreach depmod [getDirectDependentList $mod] {
-         if {$depmod ni $unmodlist} {
-            set ret 0
-            break
-         }
-      }
-   }
-
-   return $ret
+   # tagged keep-loaded and it is not sticky. there should no one requiring
+   # module or these dependent should be part of the unloaded/unloading list
+   return [expr {![isModuleTagged $mod loaded 1] && ![isModuleTagged $mod\
+      keep-loaded 1] && ![isModuleSticky $mod] && ![isDiffBetweenList\
+      [getDirectDependentList $mod] $unmodlist]}]
 }
 
 # gets the list of all loaded modules which are required by passed mod_list
