@@ -679,18 +679,13 @@ proc getModuleTagProp {mod fpmod tag prop} {
 
 # Gather all tags applying to a given module
 proc collectModuleTags {mod} {
-   if {[info exists ::g_tagHash($mod)]} {
-      set known_tag_list $::g_tagHash($mod)
-   } else {
-      set known_tag_list {}
-   }
-   set tag_list [getMatchingTagList $mod $known_tag_list]
+   set tag_list [getMatchingTagList $mod]
    if {[llength $tag_list]} {
       setModuleTag $mod {*}$tag_list
    }
 }
 
-proc getMatchingTagList {mod {known_tag_list {}}} {
+proc getMatchingTagList {mod} {
    set tag_list {}
    set modroot [getModuleRootFromVersSpec $mod]
    # look if mod matches one of the module specs applying to mod root
@@ -702,7 +697,6 @@ proc getMatchingTagList {mod {known_tag_list {}}} {
                $::g_moduleTagRootSpec($modroot) $i] {
                # add tag if one modspec matches mod
                if {[modEq $tmodspec $mod eqstart 1 0 1]} {
-                  lappend known_tag_list $tag
                   lappend tag_list $tag
                   break
                }
