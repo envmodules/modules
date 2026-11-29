@@ -1209,7 +1209,7 @@ proc cmdModuleLoad {context uasked tryload loadany tag_list modulepath_list\
                }
             # stop if same mod is loaded but with a different set of variants
             } elseif {[isOtherVariantOfModuleLoaded $modnamevr] ||\
-               [isOtherVariantOfModuleLoading $modnamevr]} {
+               [isOtherVariantOfModuleLoaded $modnamevr 1]} {
                # no error if ConUn mechanism handles unload of this module
                if {![getConf auto_handling] || ![getConf conflict_unload] ||\
                   $isloading} {
