@@ -827,22 +827,10 @@ proc cmdModuleSaveshow {args} {
    lassign [findCollections $coll exact [expr {!$arg_provided}]\
       $arg_provided] collfile colldesc
 
-   # read specific __init__ collection from __MODULES_LMINIT env var
+   lassign [readCollectionContent $collfile $colldesc] coll_path_list\
+      coll_mod_list coll_tag_arrser
    if {$collfile eq {__init__}} {
-      lassign [parseCollectionContent [getEnvLoadedModulePropertyParsedList\
-         init]] coll_path_list coll_mod_list coll_tag_arrser
       set collfile {initial environment}
-      set coll __init__
-   } else {
-      lassign [readCollectionContent $collfile $colldesc] coll_path_list\
-         coll_mod_list coll_tag_arrser
-   }
-
-   # collection should at least define a path or a mod, but initial env may be
-   # totally empty
-   if {$coll ne {__init__} && ![llength $coll_path_list] && ![llength\
-      $coll_mod_list]} {
-      reportErrorAndExit "$colldesc is not a valid collection"
    }
 
    displaySeparatorLine
