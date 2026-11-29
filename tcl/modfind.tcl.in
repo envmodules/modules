@@ -1967,12 +1967,7 @@ proc getLoadedVariant {mod} {
 proc getLoadedModuleWithVariantList {} {
    set modvrlist [list]
    foreach mod [getEnvLoadedModulePropertyParsedList name] {
-      set modvr [list $mod]
-      set vrlist [getVariantList $mod 5]
-      if {[llength $vrlist]} {
-         lappend modvr {*}$vrlist
-      }
-      lappend modvrlist $modvr
+      lappend modvrlist [list $mod {*}[getVariantList $mod 5]]
    }
    return $modvrlist
 }
@@ -1980,11 +1975,7 @@ proc getLoadedModuleWithVariantList {} {
 proc getLoadedModuleWithVariantSaveTagArrayList {} {
    array set tag_arr {}
    foreach mod [getEnvLoadedModulePropertyParsedList name] {
-      set modvr [list $mod]
-      set vrlist [getVariantList $mod 1]
-      if {[llength $vrlist]} {
-         lappend modvr {*}$vrlist
-      }
+      set modvr [list $mod {*}[getVariantList $mod 1]]
       # create entry in array only if tags set
       set tag_list [getSaveTagList $mod]
       if {[llength $tag_list]} {
