@@ -256,6 +256,12 @@ proc formatCollectionContent {path_list mod_list tag_arrser header {sgr 0}} {
 
 # read given collection file and return the path and module lists it defines
 proc readCollectionContent {collfile colldesc} {
+   # read specific __init__ collection from __MODULES_LMINIT env var
+   if {$collfile eq {__init__}} {
+      return [parseCollectionContent [getEnvLoadedModulePropertyParsedList\
+         init]]
+   }
+
    # read file
    if {[catch {
       set fdata [split [readFile $collfile] \n]
@@ -263,7 +269,13 @@ proc readCollectionContent {collfile colldesc} {
       reportErrorAndExit "Collection $colldesc cannot be read.\n$errMsg"
    }
 
-   return [parseCollectionContent $fdata]
+   # collection should at least define a path or a mod, but initial env may be
+   # totally empty
+   set content [parseCollectionContent $fdata]
+   if {![llength [lindex $content 0]] && ![llength [lindex $content 1]]} {
+      reportErrorAndExit "$colldesc is not a valid collection"
+   }
+   return $content
 }
 
 proc parseCollectionContent {fdata} {
@@ -335,14 +347,8 @@ proc parseCollectionContent {fdata} {
 # return specified collection content and differences compared to currently
 # defined environment
 proc getDiffBetweenCurEnvAndColl {collfile colldesc} {
-   # read specific __init__ collection from __MODULES_LMINIT env var
-   if {$collfile eq {__init__}} {
-      lassign [parseCollectionContent [getEnvLoadedModulePropertyParsedList\
-         init]] coll_path_list coll_mod_list coll_tag_arrser
-   } else {
-      lassign [readCollectionContent $collfile $colldesc] coll_path_list\
-         coll_mod_list coll_tag_arrser
-   }
+   lassign [readCollectionContent $collfile $colldesc] coll_path_list\
+      coll_mod_list coll_tag_arrser
 
    # build list of module tagged auto-loaded in collection
    array set coll_tag_arr $coll_tag_arrser
@@ -351,13 +357,6 @@ proc getDiffBetweenCurEnvAndColl {collfile colldesc} {
       if {{auto-loaded} in $coll_tag_arr($mod)} {
          lappend coll_nuasked_list $mod
       }
-   }
-
-   # collection should at least define a path or a mod, but initial env may be
-   # totally empty
-   if {$collfile ne {__init__} && ![llength $coll_path_list] && ![llength\
-      $coll_mod_list]} {
-      reportErrorAndExit "$colldesc is not a valid collection"
    }
 
    # fetch what is currently loaded
