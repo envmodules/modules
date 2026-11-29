@@ -257,30 +257,22 @@ proc cmdModuleSearch {args} {
       # build list of modulefile to interpret
       foreach elt [array names mod_list] {
          switch -- [lindex $mod_list($elt) 0] {
-            modulefile {
-               if {[isModuleTagged $elt forbidden 0 $dir/$elt]} {
+            modulefile - virtual {
+               if {[lindex $mod_list($elt) 0] eq {virtual}} {
+                  set eltfile [lindex $mod_list($elt) 2]
+               } else {
+                  set eltfile $dir/$elt
+               }
+               if {[isModuleTagged $elt forbidden 0 $eltfile]} {
                   # register any error occurring on element matching search
                   if {[modEqAny $mod_pattern_list $elt]} {
                      set err_list($elt) [list accesserr [getForbiddenMsg\
-                        $elt $dir/$elt]]
+                        $elt $eltfile]]
                   }
                } else {
-                  set interp_list($elt) $dir/$elt
+                  set interp_list($elt) $eltfile
                   # register module name in a global list (shared across
                   # modulepaths) to get hints when solving aliases/version
-                  set full_list($elt) 1
-               }
-            }
-            virtual {
-               if {[isModuleTagged $elt forbidden 0 [lindex $mod_list($elt)\
-                  2]]} {
-                  # register any error occurring on element matching search
-                  if {[modEqAny $mod_pattern_list $elt]} {
-                     set err_list($elt) [list accesserr [getForbiddenMsg\
-                        $elt [lindex $mod_list($elt) 2]]]
-                  }
-               } else {
-                  set interp_list($elt) [lindex $mod_list($elt) 2]
                   set full_list($elt) 1
                }
             }
