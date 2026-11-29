@@ -18,6 +18,29 @@
 
 ##########################################################################
 
+# Rename alternative procedure procname into the generic procedure name it
+# implements, unless already done. Alternative procedure previously renamed
+# this way gets its own name back. Return 1 if an alternative procedure
+# defined for another context has been replaced, 0 otherwise.
+proc defineProcFromAlt {name procname} {
+   upvar #0 g_${name}_proc curprocname
+   set replaced 0
+   # define proc if not done yet or if it was defined for another context
+   if {[info procs $name] eq {} || $curprocname ne $procname} {
+      if {[info exists curprocname]} {
+         # remove existing debug trace if any
+         initProcReportTrace remove $name
+         rename ::$name ::$curprocname
+         set replaced 1
+      }
+      rename ::$procname ::$name
+      # set report traces if some debug mode enabled
+      initProcReportTrace add $name
+      set curprocname $procname
+   }
+   return $replaced
+}
+
 # Define procedure to get how many parts between passed name and mod are equal
 # Adapt procedure code whether icase is enabled or disabled
 proc defineModStartNbProc {icase} {
@@ -25,19 +48,8 @@ proc defineModStartNbProc {icase} {
    if {$icase} {
       append procname Icase
    }
-   # define proc if not done yet or if it was defined for another context
-   if {[info procs modStartNb] eq {} || $::g_modStartNb_proc ne $procname} {
-      if {[info exists ::g_modStartNb_proc]} {
-         # remove existing debug trace if any
-         initProcReportTrace remove modStartNb
-         rename ::modStartNb ::$::g_modStartNb_proc
-      }
-      ##nagelfar syntax modStartNb x x
-      rename ::$procname ::modStartNb
-      # set report traces if some debug mode enabled
-      initProcReportTrace add modStartNb
-      set ::g_modStartNb_proc $procname
-   }
+   ##nagelfar syntax modStartNb x x
+   defineProcFromAlt modStartNb $procname
 }
 
 # alternative definitions of modStartNb proc
@@ -94,21 +106,8 @@ proc defineGetEqArrayKeyProc {impdfl} {
    if {$impdfl} {
       append procname Impdfl
    }
-
-   # define proc if not done yet or if it was defined for another context
-   if {[info procs getEqArrayKey] eq {} || $::g_getEqArrayKey_proc ne\
-      $procname} {
-      if {[info exists ::g_getEqArrayKey_proc]} {
-         # remove existing debug trace if any
-         initProcReportTrace remove getEqArrayKey
-         rename ::getEqArrayKey ::$::g_getEqArrayKey_proc
-      }
-      ##nagelfar syntax getEqArrayKey x x
-      rename ::$procname ::getEqArrayKey
-      # set report traces if some debug mode enabled
-      initProcReportTrace add getEqArrayKey
-      set ::g_getEqArrayKey_proc $procname
-   }
+   ##nagelfar syntax getEqArrayKey x x
+   defineProcFromAlt getEqArrayKey $procname
 }
 
 # alternative definitions of getEqArrayKey proc
@@ -255,20 +254,8 @@ proc defineModVersCmpProc {icase extdfl} {
    if {$extdfl} {
       append procname Extdfl
    }
-
-   # define proc if not done yet or if it was defined for another context
-   if {[info procs modVersCmp] eq {} || $::g_modVersCmp_proc ne $procname} {
-      if {[info exists ::g_modVersCmp_proc]} {
-         # remove existing debug trace if any
-         initProcReportTrace remove modVersCmp
-         rename ::modVersCmp ::$::g_modVersCmp_proc
-      }
-      ##nagelfar syntax modVersCmp x x x x x?
-      rename ::$procname ::modVersCmp
-      # set report traces if some debug mode enabled
-      initProcReportTrace add modVersCmp
-      set ::g_modVersCmp_proc $procname
-   }
+   ##nagelfar syntax modVersCmp x x x x x?
+   defineProcFromAlt modVersCmp $procname
 }
 
 # alternative definitions of modVersCmp proc
@@ -600,21 +587,10 @@ proc defineModEqProc {icase extdfl} {
    if {$extdfl} {
       append procname Extdfl
    }
-
-   # define proc if not done yet or if it was defined for another context
-   if {[info procs modEq] eq {} || $::g_modEq_proc ne $procname} {
-      if {[info exists ::g_modEq_proc]} {
-         # remove existing debug trace if any
-         initProcReportTrace remove modEq
-         rename ::modEq ::$::g_modEq_proc
-         # drop existing mem cache
-         array unset ::g_modEqMemCache
-      }
-      ##nagelfar syntax modEq x x x? x? x? x? x? x?
-      rename ::$procname ::modEq
-      # set report traces if some debug mode enabled
-      initProcReportTrace add modEq
-      set ::g_modEq_proc $procname
+   ##nagelfar syntax modEq x x x? x? x? x? x? x?
+   if {[defineProcFromAlt modEq $procname]} {
+      # drop existing mem cache
+      array unset ::g_modEqMemCache
    }
 }
 
@@ -1275,21 +1251,8 @@ proc defineParseModuleSpecificationProc {advverspec} {
       # resolved configured variant shortcut
       getConf variant_shortcut
    }
-   # define proc if not done yet or if it was defined for another context
-   if {[info procs parseModuleSpecification] eq {} ||\
-      $::g_parseModuleSpecification_proc ne $procname} {
-      if {[info exists ::g_parseModuleSpecification_proc]} {
-         # remove existing debug trace if any
-         initProcReportTrace remove parseModuleSpecification
-         rename ::parseModuleSpecification\
-            ::$::g_parseModuleSpecification_proc
-      }
-      ##nagelfar syntax parseModuleSpecification x x x x x*
-      rename ::$procname ::parseModuleSpecification
-      # set report traces if some debug mode enabled
-      initProcReportTrace add parseModuleSpecification
-      set ::g_parseModuleSpecification_proc $procname
-   }
+   ##nagelfar syntax parseModuleSpecification x x x x x*
+   defineProcFromAlt parseModuleSpecification $procname
 }
 
 # when advanced_version_spec option is enabled, parse argument list to set in
