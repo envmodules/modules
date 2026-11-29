@@ -1684,9 +1684,7 @@ proc setLoadedSourceSh {mod args} {
 }
 
 proc unsetLoadedSourceSh {mod} {
-   if {[info exists ::g_loadedModuleSourceSh($mod)]} {
-      unset ::g_loadedModuleSourceSh($mod)
-   }
+   unset -nocomplain ::g_loadedModuleSourceSh($mod)
 }
 
 proc getLoadedSourceSh {mod} {
@@ -1721,9 +1719,7 @@ proc setLoadedConflictByModroot {mod args} {
 }
 
 proc unsetLoadedConflict {mod} {
-   if {[info exists ::g_loadedModuleConflict($mod)]} {
-      unset ::g_loadedModuleConflict($mod)
-   }
+   unset -nocomplain ::g_loadedModuleConflict($mod)
    unsetLoadedConflictByModroot $mod
 }
 
@@ -1809,9 +1805,7 @@ proc setLoadedPrereq {mod args} {
 }
 
 proc unsetLoadedPrereq {mod} {
-   if {[info exists ::g_loadedModulePrereq($mod)]} {
-      unset ::g_loadedModulePrereq($mod)
-   }
+   unset -nocomplain ::g_loadedModulePrereq($mod)
 }
 
 proc getLoadedPrereq {mod} {
@@ -1840,9 +1834,7 @@ proc setLoadedPrereqPath {mod args} {
 }
 
 proc unsetLoadedPrereqPath {mod} {
-   if {[info exists ::g_loadedModulePrereqPath($mod)]} {
-      unset ::g_loadedModulePrereqPath($mod)
-   }
+   unset -nocomplain ::g_loadedModulePrereqPath($mod)
 }
 
 proc getLoadedPrereqPath {mod {prereq {}}} {
@@ -1875,15 +1867,8 @@ proc setLoadedAltname {mod args} {
 }
 
 proc unsetLoadedAltname {mod} {
-   if {[info exists ::g_loadedModuleAltname($mod)]} {
-      unset ::g_loadedModuleAltname($mod)
-   }
-   if {[info exists ::g_loadedModuleAliasAltname($mod)]} {
-      unset ::g_loadedModuleAliasAltname($mod)
-   }
-   if {[info exists ::g_loadedModuleAutoAltname($mod)]} {
-      unset ::g_loadedModuleAutoAltname($mod)
-   }
+   unset -nocomplain ::g_loadedModuleAltname($mod)\
+      ::g_loadedModuleAliasAltname($mod) ::g_loadedModuleAutoAltname($mod)
 }
 
 proc getLoadedAltname {mod {typelist {sym alias autosym}} {with_type 0}} {
@@ -1970,9 +1955,7 @@ proc setLoadedVariant {mod args} {
 }
 
 proc unsetLoadedVariant {mod} {
-   if {[info exists ::g_loadedModuleVariant($mod)]} {
-      unset ::g_loadedModuleVariant($mod)
-   }
+   unset -nocomplain ::g_loadedModuleVariant($mod)
 }
 
 proc getLoadedVariant {mod} {
@@ -2030,9 +2013,7 @@ proc setLoadedUse {mod args} {
 }
 
 proc unsetLoadedUse {mod} {
-   if {[info exists ::g_loadedModuleUse($mod)]} {
-      unset ::g_loadedModuleUse($mod)
-   }
+   unset -nocomplain ::g_loadedModuleUse($mod)
 }
 
 proc getLoadedUse {mod} {
