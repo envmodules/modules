@@ -96,7 +96,14 @@ endif
 
 # define rule prereq when target need to be rebuilt when git repository change
 ifeq ($(wildcard .git),.git)
+# .git is a file pointing to the real git directory in a linked worktree, a
+# submodule or a repository set up with --separate-git-dir: only git knows
+# where the object database is in these cases
+ifeq ($(wildcard .git/objects),.git/objects)
 GIT_REFRESH_PREREQ := .git/objects
+else
+GIT_REFRESH_PREREQ := $(shell git rev-parse --git-path objects 2>/dev/null)
+endif
 
 # determine if version.inc needs to get updated as git repository has changed
 ifeq ($(wildcard version.inc), version.inc)
