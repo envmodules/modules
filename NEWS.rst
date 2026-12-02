@@ -122,6 +122,9 @@ Modules 5.8.0 (not yet released)
   :mfcmd:`prereq` several requirements restricted to the same modulepath with
   the ``--modulepath`` option, or that defines the same requirement several
   times with different modulepath restrictions.
+* Install: fix build of Modules from a git linked worktree, a git submodule
+  or any other repository whose :file:`.git` entry is a file pointing to a
+  git directory located elsewhere.
 
 
 .. _5.7 release notes:
