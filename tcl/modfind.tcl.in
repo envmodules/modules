@@ -3725,6 +3725,13 @@ proc getModules {dir {mod {}} {fetch_mtime 0} {search {}} {filter {}}} {
          # skip adding element to directory content if in error
          } elseif {[info exists err_list($elt)]} {
             set direlt .
+         # withdraw version reported independently if the directory it is
+         # defined in is not found (as it holds no visible module), like when
+         # version is reported along its target
+         } elseif {$elt_type eq {version} && [set pardir [file dirname\
+            $elt]] ne {.} && ![info exists found_list($pardir)]} {
+            unset mod_list($elt)
+            set direlt .
          } else {
             set direlt $elt
          }
