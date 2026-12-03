@@ -133,6 +133,11 @@ Modules 5.8.0 (not yet released)
   value. (fix issue #712)
 * Doc: add :ref:`subcmd-alias` design notes.
 * Doc: add :ref:`spack-like-sub-command-names` cookbook recipe.
+* Fix :subcmd:`avail` and :subcmd:`spider` sub-commands error when symbolic
+  versions are reported as independent entries (``indesym`` element set in
+  output configuration) and a symbolic version is defined in a directory
+  that only contains hidden modules. Shell completion of module names was
+  also affected, as completion scripts rely on this output element.
 
 
 .. _5.7 release notes:

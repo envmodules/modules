@@ -175,6 +175,11 @@ setenv_var MODULES_SPIDER_TERSE_OUTPUT key:indesym
 testouterr_cmd sh {spider -t foo/bar} OK "foo/bar"
 testouterr_cmd sh {spider -t foo/1.0} OK "foo/1.0"
 unsetenv_var MODULES_SPIDER_TERSE_OUTPUT
+# symbolic version defined in a directory that only holds hidden modules
+setenv_path_var MODULEPATH $modpath
+testouterr_cmd sh {spider -t -o indesym loc_rc010/subdir} OK {}
+testouterr_cmd sh {spider -t -o indesym loc_rc010/subdir/default} OK {}
+testouterr_cmd sh {spider -t -o indesym loc_rc010/2} OK loc_rc010/2.0
 setenv_path_var MODULEPATH $modpath.2
 testouterr_cmd_re sh {spider -w 120 -o modulepath:key:dirwsym:indesym hide3/sub2} OK "$modlin $modpathre.2 $modlin\nhide3/sub2/4.0  hide3/sub2/5.0  hide3/sub2/default  hide3/sub2/new  hide3/sub2/sym"
 testouterr_cmd_re sh {spider -w 120 -o modulepath:key:indesym hide3/sub2} OK "$modlin $modpathre.2 $modlin\nhide3/sub2/4.0  hide3/sub2/5.0  hide3/sub2/default  hide3/sub2/new  hide3/sub2/sym"
