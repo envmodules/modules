@@ -146,6 +146,7 @@ Modules 5.8.0 (not yet released)
   :subcmd:`spider` sub-command and by extra specifier or variant searches.
   The time taken to record what a modulefile defines was growing with the
   number of elements already recorded for the modulepath.
+* Doc: add :ref:`exec-cmd-sub-command` design notes.
 
 
 .. _5.7 release notes:
