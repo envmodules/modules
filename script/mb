@@ -25,9 +25,9 @@ Make bench between modulecmd versions
 
 Available tests:
   help, avail, avail_cache, avail2, avail2_cache, avail3, avail3_cache,
-  avail4, avail4_cache, whatis, whatis_cache, whatis2, whatis2_cache,
-  whatis3, whatis3_cache, apropos, load, load_cache, load2, load2_cache,
-  load3, load3_cache, list, list2, purge, unload
+  avail4, avail4_cache, spider, spider_cache, whatis, whatis_cache, whatis2,
+  whatis2_cache, whatis3, whatis3_cache, apropos, load, load_cache, load2,
+  load2_cache, load3, load3_cache, list, list2, purge, unload
   (all tests selected by default)
 
 Modes:
@@ -67,8 +67,8 @@ set benchrep 20
 set profprocnb 20
 set curdir [pwd]
 
-set lmod_compat_test_list [list help avail4 avail4_cache load2 load2_cache\
-   list2 purge]
+set lmod_compat_test_list [list help avail4 avail4_cache spider spider_cache\
+   load2 load2_cache list2 purge]
 
 # time test run for a given modulecmd version
 proc bench {tag args} {
@@ -194,10 +194,10 @@ foreach arg $argv {
          set mode bench
       }
       help - avail - avail_cache - avail2 - avail2_cache - avail3 -\
-         avail3_cache - avail4 - avail4_cache - whatis - whatis_cache -\
-         whatis2 - whatis2_cache - whatis3 - whatis3_cache - apropos - load -\
-         load_cache - load2 - load2_cache - load3 - load3_cache -\
-         list - list2 - purge - unload {
+         avail3_cache - avail4 - avail4_cache - spider - spider_cache -\
+         whatis - whatis_cache - whatis2 - whatis2_cache - whatis3 -\
+         whatis3_cache - apropos - load - load_cache - load2 - load2_cache -\
+         load3 - load3_cache - list - list2 - purge - unload {
          lappend testlist $arg
       }
       --with-lmod=* {
@@ -231,9 +231,10 @@ if {![info exists testlist]} {
       set testlist $lmod_compat_test_list
    } else {
       set testlist [list help avail avail_cache avail2 avail2_cache avail3\
-         avail3_cache avail4 avail4_cache whatis whatis_cache whatis2\
-         whatis2_cache whatis3 whatis3_cache apropos load load_cache load2\
-         load2_cache load3 load3_cache list list2 purge unload]
+         avail3_cache avail4 avail4_cache spider spider_cache whatis\
+         whatis_cache whatis2 whatis2_cache whatis3 whatis3_cache apropos\
+         load load_cache load2 load2_cache load3 load3_cache list list2\
+         purge unload]
    }
 } elseif {[info exists lmod_cmd]} {
    foreach test $testlist {
@@ -343,8 +344,8 @@ array set testsubcmdlist [list avail2 avail avail3 avail avail4 avail whatis2\
 array set testarglist [list avail2 load whatis2 load load load/all unload\
    load/all load2 R-bundle-Bioconductor/3.18-foss-2023a-R-4.3.2 load3\
    bigmod/1.1]
-array set testoptlist [list avail4_lmod --ignore_cache load2_lmod\
-   --ignore_cache]
+array set testoptlist [list avail4_lmod --ignore_cache spider_lmod\
+   --ignore_cache load2_lmod --ignore_cache]
 
 # the load3 bench needs a module root holding several hundred sibling
 # versions (mixing valid and invalid modulefiles, matching the shape
@@ -417,6 +418,7 @@ foreach testenv_file [glob $curdir/testsuite/mb/testenv_*] {
 # define env for tests reusing env of other tests
 set testenvlist(avail2) $testenvlist(avail)
 set testenvlist(avail4) $testenvlist(load2)
+set testenvlist(spider) $testenvlist(load2)
 set testenvlist(whatis) $testenvlist(avail)
 set testenvlist(whatis2) $testenvlist(avail)
 set testenvlist(whatis3) $testenvlist(avail3)
@@ -428,7 +430,7 @@ set testenvlist(purge_lmod) $testenvlist(list2_lmod)
 array set testcompatlist [list avail3 4.6.0 whatis3 4.6.0 avail_cache 5.3.0\
    avail2_cache 5.3.0 avail3_cache 5.3.0 whatis_cache 5.3.0 whatis2_cache\
    5.3.0 whatis3_cache 5.3.0 load_cache 5.3.0 load2_cache 5.3.0 load3_cache\
-   5.3.0]
+   5.3.0 spider 5.6.0 spider_cache 5.6.0]
 
 # adapt output table to test mode
 if {$mode eq {profile}} {
