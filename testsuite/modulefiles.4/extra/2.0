@@ -7,6 +7,14 @@ if {[info exists env(TESTSUITE_EXTRA)]} {
         envvarmix2 - envvarmix3 {
             append-path XTFOO value
         }
+        procvar1 {
+            variant name val1 val2
+            variant mod val1 val2
+            setenv name value
+            setenv mod value
+            setenv XTFOO value
+            conflict mod
+        }
         default {
             variant foo val1 val2 val3
             module-whatis [module-info name]

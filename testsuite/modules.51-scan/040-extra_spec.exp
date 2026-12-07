@@ -268,6 +268,24 @@ unsetenv_var MODULES_SEARCH_MATCH
 
 
 #
+# several modulefiles defining an element named like a variable of the
+# procedure that records these elements
+#
+
+setenv_path_var MODULEPATH $mp
+setenv_var TESTSUITE_EXTRA procvar1
+
+set tserr "$mp:\nextra/1.0\nextra/2.0"
+testouterr_cmd sh {avail -t extra variant:name} OK $tserr
+testouterr_cmd sh {avail -t extra variant:mod} OK $tserr
+testouterr_cmd sh {avail -t extra setenv:name} OK $tserr
+testouterr_cmd sh {avail -t extra setenv:mod} OK $tserr
+testouterr_cmd sh {avail -t extra envvar:mod} OK $tserr
+testouterr_cmd sh {avail -t extra setenv:XTFOO} OK $tserr
+testouterr_cmd sh {avail -t extra conflict:mod} OK $tserr
+
+
+#
 # negated queries
 #
 

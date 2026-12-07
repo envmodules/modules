@@ -250,8 +250,12 @@ proc recordScanModuleElt {name args} {
       if {![dict exists $::g_scanModuleElt $modpath $elt $name]} {
          dict set ::g_scanModuleElt $modpath $elt $name [list $mod]
       } else {
-         ##nagelfar ignore Suspicious variable name
-         dict with ::g_scanModuleElt $modpath $elt {lappend $name $mod}
+         # withdraw list from dict prior appending to it: list is this way
+         # not shared anymore and is updated in place rather than copied
+         set mod_list [dict get $::g_scanModuleElt $modpath $elt $name]
+         dict set ::g_scanModuleElt $modpath $elt $name {}
+         lappend mod_list $mod
+         dict set ::g_scanModuleElt $modpath $elt $name $mod_list
       }
       reportDebug "Module $mod defines $elt:$name"
    }

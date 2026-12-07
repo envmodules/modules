@@ -138,6 +138,14 @@ Modules 5.8.0 (not yet released)
   output configuration) and a symbolic version is defined in a directory
   that only contains hidden modules. Shell completion of module names was
   also affected, as completion scripts rely on this output element.
+* Fix extra specifier search when several modulefiles of a modulepath define
+  an element named ``name`` or ``mod`` (e.g., ``variant name`` or ``conflict
+  mod``). Only one of these modulefiles was returned, and the other elements
+  they define with the same modulefile command could be missed.
+* Improve performances of modulefile *scan* evaluation, which is performed by
+  :subcmd:`spider` sub-command and by extra specifier or variant searches.
+  The time taken to record what a modulefile defines was growing with the
+  number of elements already recorded for the modulepath.
 
 
 .. _5.7 release notes:
