@@ -342,5 +342,13 @@ if {[info exists env(TESTSUITE_EXTRA)]} {
         tag8 {
             module-warn --message {warning text} extra/1.0
         }
+        procvar1 {
+            variant name val1 val2
+            variant mod val1 val2
+            setenv name value
+            setenv mod value
+            setenv XTFOO value
+            conflict mod
+        }
     }
 }
