@@ -234,8 +234,8 @@ testouterr_cmd sh {spider -t} OK $tserr_unkref
 setenv_var TESTSUITE_SPIDER_MODPATH1 use_append_modpath_inref1
 testouterr_cmd sh {spider -t} OK $tserr_unkref
 setenv_var TESTSUITE_SPIDER_MODPATH1 use_append_modpath_inref2
-# setenv is not performed on env variable during scan evaluation
-testouterr_cmd sh {spider -t} OK $tserr_unkref
+# variable set by modulefile is known when its reference is resolved
+testouterr_cmd sh {spider -t} OK $tserr
 
 
 setenv_var TESTSUITE_SPIDER_MODPATH1 prepend_modpath_extref1
@@ -249,8 +249,8 @@ testouterr_cmd sh {spider -t} OK $tserr_unkref
 setenv_var TESTSUITE_SPIDER_MODPATH1 prepend_modpath_inref1
 testouterr_cmd sh {spider -t} OK $tserr_unkref
 setenv_var TESTSUITE_SPIDER_MODPATH1 prepend_modpath_inref2
-# setenv is not performed on env variable during scan evaluation
-testouterr_cmd sh {spider -t} OK $tserr_unkref
+# variable set by modulefile is known when its reference is resolved
+testouterr_cmd sh {spider -t} OK $tserr
 
 setenv_var MODULEPATH $modpath.spid\$TESTSUITE_SPIDER_EXTREF
 setenv_var TESTSUITE_SPIDER_MODPATH1 use_append_modpath2

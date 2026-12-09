@@ -563,12 +563,18 @@ setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd_re sh {spider mod} OK $tserr
 
 unsetenv_var FOO_VAR_REF
+# variable set by modulefile is known when its reference is resolved
 set tserr "$modlin $modpathre.4 $modlin
-modulepath-opt/1  modulepath-opt/2  modulepath/1 <L>  modulepath/2"
+modulepath-opt/1  modulepath-opt/2  modulepath/1 <L>  modulepath/2
+
+$modlin $modpathre.spider3 \\(via modulepath/1\\) $modlin
+modc/1  modc/2"
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_and_setenv
 testouterr_cmd_re sh {spider mod} OK $tserr
 setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
 testouterr_cmd_re sh {spider mod} OK $tserr
+set tserr "$modlin $modpathre.4 $modlin
+modulepath-opt/1  modulepath-opt/2  modulepath/1 <L>  modulepath/2"
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd_re sh {spider mod} OK $tserr
 
@@ -576,6 +582,13 @@ unsetenv_loaded_module
 unsetenv_var __MODULES_LMUSE
 setenv_var MODULEPATH $modpath.4
 setenv_var FOO_VAR_REF 2
+# variable is set to the value defined by modulefile during spider (scan)
+# evaluation
+set tserr_setenv "$modlin $modpathre.4 $modlin
+modulepath-opt/1  modulepath-opt/2  modulepath/1  modulepath/2
+
+$modlin $modpathre.spider3 \\(via modulepath/1\\) $modlin
+modc/1  modc/2"
 set tserr "$modlin $modpathre.4 $modlin
 modulepath-opt/1  modulepath-opt/2  modulepath/1  modulepath/2
 
@@ -585,21 +598,19 @@ modb/1  modb/2
 $modlin $modpathre.spider3 \\(via modulepath/1 > modb/1\\) $modlin
 modc/1  modc/2"
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_and_setenv
-testouterr_cmd_re sh {spider mod} OK $tserr
+testouterr_cmd_re sh {spider mod} OK $tserr_setenv
 setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
-testouterr_cmd_re sh {spider mod} OK $tserr
+testouterr_cmd_re sh {spider mod} OK $tserr_setenv
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd_re sh {spider mod} OK $tserr
 
 unsetenv_var FOO_VAR_REF
 set tserr "$modlin $modpathre.4 $modlin
 modulepath-opt/1  modulepath-opt/2  modulepath/1  modulepath/2"
-# variable are not set to their value during spider (scan) evaluation
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_and_setenv
-testouterr_cmd_re sh {spider mod} OK $tserr
-# variable are not set to their value during spider (scan) evaluation
+testouterr_cmd_re sh {spider mod} OK $tserr_setenv
 setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
-testouterr_cmd_re sh {spider mod} OK $tserr
+testouterr_cmd_re sh {spider mod} OK $tserr_setenv
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd_re sh {spider mod} OK $tserr
 

@@ -147,6 +147,19 @@ Modules 5.8.0 (not yet released)
   The time taken to record what a modulefile defines was growing with the
   number of elements already recorded for the modulepath.
 * Doc: add :ref:`exec-cmd-sub-command` design notes.
+* Define environment variables during the *scan* evaluation of a modulefile,
+  which is performed by :subcmd:`spider` sub-command and by extra specifier or
+  variant searches. A modulefile that refers to a variable it has just
+  changed with :mfcmd:`setenv`, :mfcmd:`pushenv`, :mfcmd:`unsetenv`,
+  :mfcmd:`append-path`, :mfcmd:`prepend-path` or :mfcmd:`remove-path` now
+  gets the value this variable has when modulefile is loaded, instead of an
+  empty value. Environment is restored after each evaluation: a modulefile
+  does not see anymore the variables defined by the modulefiles scanned
+  before it.
+* Set variants to their default value during the *scan* evaluation of a
+  modulefile, instead of an empty value. Elements collected for a modulefile
+  whose definitions depend on a variant value are those obtained when module
+  is loaded with its default variant values.
 
 
 .. _5.7 release notes:

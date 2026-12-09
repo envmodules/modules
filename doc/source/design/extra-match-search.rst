@@ -483,13 +483,73 @@ module variants, all modulefile commands are setup to gather all content
 information about modulefile. This way, it is evaluated the same way whatever
 the query. Scan evaluation code will also be simpler.
 
-Environment variable definition through modulefile commands like ``setenv``,
-``append-path``, etc are handled like in ``whatis`` evaluation mode. Variables
-are set to an empty value. Some processing time is saved this way. It may have
-an impact on some complex modulefiles: content scan may not be accurate. If
-this is an issue on some setup, an option could be added in the future to set
-variable to their expected value also on ``whatis`` and ``scan`` evaluation
-modes.
+Environment variables changed through modulefile commands are defined during
+a ``scan`` evaluation, to get an accurate result from the modulefiles that
+refer to a variable they have just defined::
+
+    setenv FOO_ROOT /path/to/foo
+    module use $env(FOO_ROOT)/modulefiles
+
+* ``setenv`` and ``pushenv`` set variable to the specified value
+* ``append-path``, ``prepend-path`` and ``remove-path`` add elements to or
+  remove elements from the value of variable. New value is computed by the
+  code that also serves the ``load`` evaluation, so the same rules apply
+  (duplicate elements, ``path_entry_reorder`` configuration option, removal
+  by index or glob pattern). Initial value set for variable in
+  ``init_envvars`` configuration option is also taken into account.
+* ``unsetenv`` clears variable, like done when modulefile is loaded. So does
+  ``remove-path`` when no element remains. A cleared variable is set to an
+  empty value and is reported as not defined by ``getenv``.
+* A variable listed in ``protected_envvars`` configuration option is left
+  untouched
+
+A modulefile this way observes the same thing of a variable it has changed,
+whether it is evaluated in ``scan`` mode or loaded. The testsuite compares
+both evaluations over a set of command sequences. Reference counters and
+priorities of the elements of a path-like variable are the exception: they
+are not managed on ``scan`` evaluation, where each element counts once.
+
+* An element is removed whatever the number of times it has been added, by
+  this modulefile with ``--duplicates`` option or by loaded modules.
+* An empty element that is the sole element of a variable is not
+  distinguished from an empty variable by the next command.
+* Elements are not ordered by the ``--priority`` set on them.
+
+Environment is restored at the end of each modulefile evaluation. A
+modulefile does not see the variables defined by the modulefiles evaluated
+before it. Cleared state of the variables is restored the same way.
+
+Access to an element of the ``env`` Tcl array costs far more than access to
+a regular variable. The ``-sc`` procedures thus do not call the procedures
+that update environment on ``load`` mode, and limit the number of accesses to
+this array:
+
+* Value a variable has outside of any ``scan`` evaluation is read from a copy
+  of the environment kept in a regular Tcl array (``g_scanEnvInit``), made
+  when a variable is first read or changed. This copy is dropped once the
+  modulefiles of a modulepath are evaluated: environment may change before
+  the next search, when a modulefile being loaded performs several searches
+  for instance.
+* Variables changed by the current evaluation are tracked in another regular
+  Tcl array (``g_scanEnvChanged``), along with their value. Current value of
+  a path-like variable is obtained from it.
+* Environment is restored by reverting the sole variables changed.
+* A variable that was not defined is unset from the ``env`` array of the
+  main interpreter and from the ``env`` array of the modulefile interpreter,
+  which is reused from one evaluation to the next. This array keeps the
+  element otherwise, and reading it raises an error.
+
+Two accesses to ``env`` are this way made per variable changed: one to set
+it, one to restore it.
+
+Variables are still set to an empty value during a ``whatis`` evaluation.
+
+A modulefile is evaluated once in ``scan`` mode, whatever the number of
+variants it defines and the number of values they accept. Each variant is set
+to its default value during this evaluation, to collect elements that are
+representative of what the module defines. A variant that does not have a
+default value is set to an empty value. Variants specified in search query do
+not change the value set.
 
 When an error is raised from a modulefile evaluation. No error message is
 reported as such message is silenced during the whole ``avail`` process.
@@ -515,9 +575,7 @@ Specific impact
 
   - FUTURE: there may have room for optimization here
 
-* As environment variable defined by modulefile commands like ``setenv`` are
-  set to an empty value during scan evaluation, if a modulepath entry contains
-  a reference to such environment variable, it will not match its expecting
-  value.
+* Changes made to the ``env`` array with the ``set`` Tcl command during a
+  ``scan`` evaluation are not reverted when this evaluation ends.
 
 .. vim:set tabstop=2 shiftwidth=2 expandtab autoindent:

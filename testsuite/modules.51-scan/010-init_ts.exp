@@ -54,3 +54,17 @@ proc delete_module_scan_setup {mp} {
     }
     file delete $mp
 }
+
+# create the modulefiles of content_list (module name then file content) in mp
+proc create_scan_modulefiles {mp content_list} {
+    foreach {f content} $content_list {
+        file mkdir [file dirname $mp/$f]
+        set fid [open $mp/$f w]
+        puts $fid $content
+        close $fid
+    }
+}
+
+proc delete_scan_modulefiles {mp} {
+    file delete -force $mp
+}
