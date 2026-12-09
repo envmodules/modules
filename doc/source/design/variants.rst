@@ -220,6 +220,13 @@ Evaluating
     - however variant specified in module specification is used to filter modules to evaluate in *whatis* mode thanks to the *extra match search* mechanism
     - FUTURE: if the different ``version`` variant values are considered as different modulefiles in the future, then *whatis* may evaluates the ``version`` variant from module specification
 
+  - *scan* also ignores all variants from the module specification
+
+    - ``variant`` sets the ``ModuleVariant`` array with the default value of each variant defined in the modulefile
+    - a variant that does not have a default value is set to an empty string
+    - modulefile is evaluated once whatever the number of variants and values, default values give a representative view of what modulefile defines
+    - see :ref:`extra-match-search`
+
 getvariant
 """"""""""
 

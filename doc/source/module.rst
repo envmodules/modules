@@ -3918,6 +3918,13 @@ This mode aims to collect the different Tcl modulefile commands used. Special
 care should be given when writing modulefiles to ensure they cope with such
 evaluation mode.
 
+Environment variables changed by modulefile commands are defined during a
+*scan* evaluation, with the value they get when modulefile is loaded. A
+modulefile referring to a variable it has just defined gets this way the
+expected value. Environment is restored after the evaluation of each
+modulefile. Variants are set to their default value, or to an empty string if
+they do not have one, whatever the variants specified in search query.
+
 Modulefiles tagged *forbidden* are excluded from extra match search
 evaluation. Thus they are excluded from result when this mechanism is
 triggered.
@@ -3932,6 +3939,10 @@ to build and use :ref:`Module cache` to improve search speed.
 .. only:: html or latex
 
    .. versionadded:: 5.3
+
+   .. versionchanged:: 5.8
+      Environment variables and variants defined during *scan* modulefile
+      evaluation
 
    .. versionchanged:: 5.6
       Support for :subcmd:`spider` sub-command added

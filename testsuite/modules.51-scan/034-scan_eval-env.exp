@@ -1,0 +1,398 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.51-scan/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/09
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		avail, spider
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Tests environment variables and variants defined during scan
+#           evaluation
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+set mp1 $env(HOME)/mp1
+set mp2 $env(HOME)/mp2
+
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+setenv_var MODULES_AVAIL_INDEPTH 1
+setenv_var MODULES_SPIDER_INDEPTH 1
+setenv_var MODULES_IMPLICIT_DEFAULT 1
+setenv_var MODULES_AVAIL_TERSE_OUTPUT alias:dirwsym:sym:tag
+setenv_var MODULES_SPIDER_TERSE_OUTPUT alias:dirwsym:sym:tag
+setenv_var MODULES_PATH_ENTRY_REORDER 0
+
+# value of a variable or of a variant is observed through the modulepath
+# enabled by modulefile, which is recorded once its references are resolved
+set header {#%Module}
+set leak_content "$header
+if {\[info exists env(TSLEAK)\]} {
+    module use /ts/leak-\$env(TSLEAK)
+} else {
+    module use /ts/clean
+}
+module use /ts/pre-\$env(TSPRE)
+setenv TSLEAK val
+module use /ts/set-\$env(TSLEAK)
+pushenv TSPRE changed
+append-path TSLEAKPATH val"
+
+# each modulefile clears a variable after querying it
+set clr_content "$header
+module use /ts/clr-\[getenv TSPRE dfl\]
+unsetenv TSPRE"
+# evaluation of modulefile is interrupted once it has set a variable
+set abort_content "$header
+if {\[info exists env(TSABORT)\]} {
+    module use /ts/errleak
+} else {
+    module use /ts/errclean
+}
+setenv TSABORT val
+module use /ts/errset-\$env(TSABORT)"
+# variable is set without using a modulefile command
+set raw_content "$header
+if {\[info exists env(TSRAW)\]} {
+    module use /ts/raw-seen
+} else {
+    module use /ts/raw-unseen
+}
+set env(TSRAW) val"
+
+create_scan_modulefiles $mp1 [list\
+    setenv/1 "$header
+setenv TSFOO foo
+module use /ts/\$env(TSFOO)-\[getenv TSFOO\]"\
+    setenv/2 "$header
+setenv TSFOO foo
+setenv TSFOO bar
+setenv TSBAR \$env(TSFOO)/sub
+module use /ts/\$env(TSBAR)"\
+    ifundef/1 "$header
+setenv --set-if-undef TSUNDEF new
+setenv --set-if-undef TSPRE new
+module use /ts/\$env(TSUNDEF)-\$env(TSPRE)"\
+    pushenv/1 "$header
+pushenv TSFOO foo
+pushenv TSFOO bar
+module use /ts/\$env(TSFOO)"\
+    unsetenv/1 "$header
+setenv TSFOO foo
+unsetenv TSFOO
+unsetenv TSUNK
+unsetenv TSPRE
+module use /ts/x\$env(TSFOO)\$env(TSUNK)\$env(TSPRE)y
+module use /ts/\[getenv TSFOO dfl\]-\[getenv TSUNK dfl\]-\[getenv TSPRE dfl\]"\
+    addpath/1 "$header
+append-path -d . TSFOO a b
+prepend-path -d . TSFOO c d
+append-path -d . TSFOO a e.f
+prepend-path -d . TSFOO d
+module use /ts/\$env(TSFOO)"\
+    addpath/2 "$header
+append-path -d . TSFOO a
+append-path -d . --duplicates TSFOO a
+prepend-path -d . --duplicates TSFOO a b
+prepend-path -d . TSPRE new
+module use /ts/\$env(TSFOO)/\$env(TSPRE)"\
+    rmpath/1 "$header
+setenv TSFOO a.b.c.b.d
+remove-path -d . TSFOO b e
+module use /ts/\$env(TSFOO)"\
+    rmpath/2 "$header
+setenv TSFOO a.b.c.b.d
+remove-path -d . --index TSFOO 0 3 7
+module use /ts/\$env(TSFOO)"\
+    rmpath/3 "$header
+setenv TSFOO a1.b.a2.c
+remove-path -d . --glob TSFOO a* d*
+remove-path -d . TSUNK a
+module use /ts/\$env(TSFOO)\$env(TSUNK)"\
+    rmpath/4 "$header
+setenv TSFOO a.b
+remove-path -d . TSFOO b a
+module use /ts/rmall-x\$env(TSFOO)y-\[getenv TSFOO dfl\]"\
+    clr/1 $clr_content\
+    clr/2 $clr_content\
+    clr/3 $clr_content\
+    abort/1 "$abort_content
+error {raised by modulefile}
+module use /ts/errafter"\
+    abort/2 "$abort_content
+break
+module use /ts/errafter"\
+    abort/3 "$abort_content
+exit
+module use /ts/errafter"\
+    raw/1 $raw_content\
+    raw/2 $raw_content\
+    wh/1 "$header
+setenv TSWH val
+module use /ts/wh-\$env(TSWH)
+module-whatis \"wh<\$env(TSWH)>\""\
+    first/1 "$header
+prepend-path -d . TSPRE new
+module use /ts/first-\$env(TSPRE)"\
+    stale/1 "$header
+setenv TSSTALE one
+module avail -t stset/1 envvar:TSSTALE
+setenv TSSTALE two
+module avail -t stset/2 envvar:TSSTALE"\
+    stset/1 "$header
+setenv TSSTALE scan"\
+    stset/2 "$header
+setenv TSSTALE scan"\
+    leak/1 $leak_content\
+    leak/2 $leak_content\
+    leak/3 $leak_content\
+    prot/1 "$header
+setenv TSPROT new
+append-path TSPROT new
+unsetenv TSPROT
+module use /ts/\$env(TSPROT)"\
+    vr/1 "$header
+variant --default val2 foo val1 val2 val3
+variant --boolean --default on bar
+variant --boolean --default false baz
+variant qux a b
+variant free
+variant --default any freedfl
+module use /ts/\$ModuleVariant(foo)-\[getvariant foo\]
+module use /ts/bar\$ModuleVariant(bar)-baz\$ModuleVariant(baz)
+module use /ts/nodfl-x\$ModuleVariant(qux)\$ModuleVariant(free)y
+module use /ts/\$ModuleVariant(freedfl)"\
+    vr/2 "$header
+variant --default val2 foo val1 val2 val3
+setenv TSROOT /ts/root/\$ModuleVariant(foo)
+append-path MODULEPATH \$env(TSROOT)/modulefiles"\
+    via/1 "$header
+setenv TSVIAROOT $mp2
+module use \$env(TSVIAROOT)"\
+    winempty/1 "$header
+setenv TSFOO {}
+module use /ts/empty-x\$env(TSFOO)y-\[getenv TSFOO dfl\]"\
+]
+create_scan_modulefiles $mp2 [list viamod/1 $header]
+
+setenv_var MODULEPATH $mp1
+setenv_var TSPRE pre
+
+
+#
+# variables set by modulefile
+#
+
+testouterr_cmd sh {avail -t use:/ts/foo-foo} OK setenv/1
+testouterr_cmd sh {avail -t use:/ts/bar/sub} OK setenv/2
+testouterr_cmd sh {avail -t use:/ts/-} OK {}
+testouterr_cmd sh {avail -t use:/ts/sub} OK {}
+
+# variable is not set if already defined
+testouterr_cmd sh {avail -t use:/ts/new-pre} OK ifundef/1
+setenv_var TSUNDEF def
+testouterr_cmd sh {avail -t use:/ts/def-pre} OK ifundef/1
+testouterr_cmd sh {avail -t use:/ts/new-pre} OK {}
+unsetenv_var TSUNDEF
+
+# command is yet applied to the variable linked to an already defined variable
+setenv_var MODULES_LINKED_ENVVARS TSPRE&TSLINKED
+testouterr_cmd sh {avail -t ifundef envvar:TSLINKED} OK ifundef/1
+unsetenv_var MODULES_LINKED_ENVVARS
+
+testouterr_cmd sh {avail -t use:/ts/bar} OK pushenv/1
+
+# variable is cleared: set to an empty value and seen as not defined by getenv
+testouterr_cmd sh {avail -t use:/ts/xy} OK unsetenv/1
+testouterr_cmd sh {avail -t use:/ts/dfl-dfl-dfl} OK unsetenv/1
+
+# variable set to an empty value stays defined, unless on Windows platform
+# where it is this way cleared
+testouterr_cmd sh {avail -t use:/ts/empty-xy-} OK winempty/1
+if {![is_config_locked extra_siteconfig]} {
+    set winconf $env(HOME)/siteconfig-win.tcl
+    set fid [open $winconf w]
+    puts $fid {proc initStateIsWin {} {return 1}}
+    close $fid
+    setenv_var MODULES_SITECONFIG $winconf
+    testouterr_cmd sh {avail -t use:/ts/empty-xy-dfl} OK winempty/1
+    testouterr_cmd sh {avail -t use:/ts/empty-xy-} OK {}
+    unsetenv_var MODULES_SITECONFIG
+    file delete $winconf
+}
+
+testouterr_cmd sh {avail -t envvar:TSFOO} OK "addpath/1
+addpath/2
+pushenv/1
+rmpath/1
+rmpath/2
+rmpath/3
+rmpath/4
+setenv/1
+setenv/2
+unsetenv/1
+winempty/1"
+
+
+#
+# path-like variables
+#
+
+testouterr_cmd sh {avail -t use:/ts/c.d.a.b.e.f} OK addpath/1
+setenv_var TSPRE pre1.pre2
+testouterr_cmd sh {avail -t use:/ts/a.b.a.a/new.pre1.pre2} OK addpath/2
+setenv_var TSPRE pre
+
+# element already in variable is moved like on a load evaluation
+setenv_var MODULES_PATH_ENTRY_REORDER 1
+testouterr_cmd sh {avail -t use:/ts/d.c.b.a.e.f} OK addpath/1
+setenv_var MODULES_PATH_ENTRY_REORDER 0
+
+# value variable has in environment is known by the first command of the
+# first modulefile evaluated
+testouterr_cmd sh {avail -t first use:/ts/first-new.pre} OK first/1
+
+testouterr_cmd sh {avail -t use:/ts/a.c.d} OK rmpath/1
+testouterr_cmd sh {avail -t use:/ts/b.c.d} OK rmpath/2
+testouterr_cmd sh {avail -t use:/ts/b.c} OK rmpath/3
+# variable is cleared when no element remains
+testouterr_cmd sh {avail -t use:/ts/rmall-xy-dfl} OK rmpath/4
+
+
+#
+# environment is restored after each modulefile evaluation
+#
+
+# each modulefile reads the variable it sets: its entry is recorded in the env
+# array of the interpreter, which is reused to evaluate the next modulefile
+set tserr "leak/1
+leak/2
+leak/3"
+testouterr_cmd sh {avail -t use:/ts/clean} OK $tserr
+testouterr_cmd sh {avail -t use:/ts/set-val} OK $tserr
+testouterr_cmd sh {avail -t use:/ts/pre-pre} OK $tserr
+testouterr_cmd sh {avail -t use:/ts/leak-val} OK {}
+testouterr_cmd sh {avail -t use:/ts/pre-changed} OK {}
+
+# variable defined in environment gets its value back
+setenv_var TSLEAK env
+testouterr_cmd sh {avail -t use:/ts/leak-env} OK $tserr
+testouterr_cmd sh {avail -t use:/ts/clean} OK {}
+unsetenv_var TSLEAK
+
+# no variable is left defined in environment of module command
+set ans [list]
+lappend ans [list text $mp1/leak/1]
+testouterr_cmd sh {paths leak/1 use:/ts/clean} $ans {}
+
+# cleared state of variable is restored too
+set tserr "clr/1
+clr/2
+clr/3"
+testouterr_cmd sh {avail -t use:/ts/clr-pre} OK $tserr
+testouterr_cmd sh {avail -t use:/ts/clr-dfl} OK {}
+
+# environment is restored when evaluation of modulefile is interrupted by an
+# error, a break or an exit command
+set tserr "abort/1
+abort/2
+abort/3"
+testouterr_cmd sh {avail -t use:/ts/errclean} OK $tserr
+testouterr_cmd sh {avail -t use:/ts/errset-val} OK $tserr
+testouterr_cmd sh {avail -t use:/ts/errleak} OK {}
+testouterr_cmd sh {avail -t use:/ts/errafter} OK {}
+
+# variable set in env array with set command is not restored: it is seen by
+# the modulefile evaluated next
+testouterr_cmd_re sh {avail -t use:/ts/raw-unseen} OK {raw/[12]}
+testouterr_cmd_re sh {avail -t use:/ts/raw-seen} OK {raw/[12]}
+
+# variable is restored to the value it has when scan evaluations start: a
+# modulefile being loaded may change it between two searches
+set ans [list]
+lappend ans [list set TSSTALE two]
+lappend ans [list set __MODULES_LMALTNAME stale/1&as|stale/default&as|stale/latest]
+lappend ans [list set _LMFILES_ $mp1/stale/1]
+lappend ans [list set LOADEDMODULES stale/1]
+testouterr_cmd sh {load stale/1} $ans "stset/1\n\nstset/2"
+
+
+#
+# protected variables are left untouched
+#
+
+setenv_var MODULES_PROTECTED_ENVVARS TSPROT:TSOTHER
+setenv_var TSPROT orig
+testouterr_cmd sh {avail -t use:/ts/orig} OK prot/1
+testouterr_cmd sh {avail -t prot envvar:TSPROT} OK prot/1
+unsetenv_var MODULES_PROTECTED_ENVVARS
+testouterr_cmd sh {avail -t use:/ts/orig} OK {}
+unsetenv_var TSPROT
+
+
+#
+# variants are set to their default value
+#
+
+testouterr_cmd sh {avail -t use:/ts/val2-val2} OK vr/1
+testouterr_cmd sh {avail -t use:/ts/bar1-baz0} OK vr/1
+# empty value if variant has no default value
+testouterr_cmd sh {avail -t use:/ts/nodfl-xy} OK vr/1
+testouterr_cmd sh {avail -t use:/ts/any} OK vr/1
+testouterr_cmd sh {avail -t use:/ts/root/val2/modulefiles} OK vr/2
+testouterr_cmd sh {avail -t use:/ts/root//modulefiles} OK {}
+
+# variant specified in query does not change the value set
+set xtspec use:/ts/root/val2/modulefiles
+testouterr_cmd sh "avail -t vr foo=val3 $xtspec" OK vr/2
+set xtspec use:/ts/root/val3/modulefiles
+testouterr_cmd sh "avail -t vr foo=val3 $xtspec" OK {}
+
+# variant definition is still reported
+setenv_var MODULES_AVAIL_TERSE_OUTPUT alias:dirwsym:sym:tag:variant
+set tserr "vr/1{bar=on,off:baz=on,off:foo=val1,val2,val3:free=*:freedfl=any,*:qux=a,b}
+vr/2{foo=val1,val2,val3}"
+testouterr_cmd sh {avail -t vr} OK $tserr
+setenv_var MODULES_AVAIL_TERSE_OUTPUT alias:dirwsym:sym:tag
+
+
+#
+# variables are defined by scan evaluation whatever the sub-command, but are
+# still set to an empty value by whatis evaluation
+#
+
+set tserr "$modlin [escre $mp1] $modlin\n\\s+wh/1: wh<>"
+testouterr_cmd_re sh {whatis use:/ts/wh-val} OK $tserr
+testouterr_cmd_re sh {whatis wh/1} OK $tserr
+
+
+#
+# modulepath enabled with a variable set by modulefile is found by spider
+#
+
+testouterr_cmd sh {spider -t viamod} OK viamod/1
+testouterr_cmd sh {spider -t use:/ts/clean} OK "leak/1
+leak/2
+leak/3"
+testouterr_cmd sh "spider -t use:$mp2" OK via/1
+
+
+#
+#  Cleanup
+#
+
+delete_scan_modulefiles $mp1
+delete_scan_modulefiles $mp2
+
+reset_test_env

@@ -468,18 +468,27 @@ setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd sh {spider -j mod} OK $tserr
 
 unsetenv_var FOO_VAR_REF
-# variable are not set to their value during spider (scan) evaluation
+# variable set by modulefile is known when its reference is resolved
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_and_setenv
+set tserr_setenv "{\"$modpath.4\": {
+\"modulepath-opt/1\": { \"name\": \"modulepath-opt/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/1\", \"via\": \[\]},
+\"modulepath-opt/2\": { \"name\": \"modulepath-opt/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/2\", \"via\": \[\]},
+\"modulepath/1\": { \"name\": \"modulepath/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[ \"loaded\" \], \"pathname\": \"$modpath.4/modulepath/1\", \"via\": \[\]},
+\"modulepath/2\": { \"name\": \"modulepath/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath/2\", \"via\": \[\]}
+},
+\"$modpath.spider3\": {
+\"modc/1\": { \"name\": \"modc/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.spider3/modc/1\", \"via\": \[ \"modulepath/1\" \]},
+\"modc/2\": { \"name\": \"modc/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.spider3/modc/2\", \"via\": \[ \"modulepath/1\" \]}
+}}"
+testouterr_cmd sh {spider -j mod} OK $tserr_setenv
+setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
+testouterr_cmd sh {spider -j mod} OK $tserr_setenv
 set tserr "{\"$modpath.4\": {
 \"modulepath-opt/1\": { \"name\": \"modulepath-opt/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/1\", \"via\": \[\]},
 \"modulepath-opt/2\": { \"name\": \"modulepath-opt/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/2\", \"via\": \[\]},
 \"modulepath/1\": { \"name\": \"modulepath/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[ \"loaded\" \], \"pathname\": \"$modpath.4/modulepath/1\", \"via\": \[\]},
 \"modulepath/2\": { \"name\": \"modulepath/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath/2\", \"via\": \[\]}
 }}"
-testouterr_cmd sh {spider -j mod} OK $tserr
-# variable are not set to their value during spider (scan) evaluation
-setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
-testouterr_cmd sh {spider -j mod} OK $tserr
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd sh {spider -j mod} OK $tserr
 
@@ -488,7 +497,20 @@ unsetenv_var __MODULES_LMUSE
 setenv_var MODULEPATH $modpath.4
 
 setenv_var FOO_VAR_REF 2
+# variable is set to the value defined by modulefile during spider (scan)
+# evaluation
 setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
+set tserr_setenv "{\"$modpath.4\": {
+\"modulepath-opt/1\": { \"name\": \"modulepath-opt/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/1\", \"via\": \[\]},
+\"modulepath-opt/2\": { \"name\": \"modulepath-opt/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/2\", \"via\": \[\]},
+\"modulepath/1\": { \"name\": \"modulepath/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath/1\", \"via\": \[\]},
+\"modulepath/2\": { \"name\": \"modulepath/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath/2\", \"via\": \[\]}
+},
+\"$modpath.spider3\": {
+\"modc/1\": { \"name\": \"modc/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.spider3/modc/1\", \"via\": \[ \"modulepath/1\" \]},
+\"modc/2\": { \"name\": \"modc/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.spider3/modc/2\", \"via\": \[ \"modulepath/1\" \]}
+}}"
+testouterr_cmd sh {spider -j mod} OK $tserr_setenv
 set tserr "{\"$modpath.4\": {
 \"modulepath-opt/1\": { \"name\": \"modulepath-opt/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/1\", \"via\": \[\]},
 \"modulepath-opt/2\": { \"name\": \"modulepath-opt/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/2\", \"via\": \[\]},
@@ -503,23 +525,20 @@ set tserr "{\"$modpath.4\": {
 \"modc/1\": { \"name\": \"modc/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.spider3/modc/1\", \"via\": \[ \"modulepath/1\", \"modb/1\" \]},
 \"modc/2\": { \"name\": \"modc/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.spider3/modc/2\", \"via\": \[ \"modulepath/1\", \"modb/1\" \]}
 }}"
-testouterr_cmd sh {spider -j mod} OK $tserr
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd sh {spider -j mod} OK $tserr
 
 unsetenv_var FOO_VAR_REF
-# variable are not set to their value during spider (scan) evaluation
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_and_setenv
+testouterr_cmd sh {spider -j mod} OK $tserr_setenv
+setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
+testouterr_cmd sh {spider -j mod} OK $tserr_setenv
 set tserr "{\"$modpath.4\": {
 \"modulepath-opt/1\": { \"name\": \"modulepath-opt/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/1\", \"via\": \[\]},
 \"modulepath-opt/2\": { \"name\": \"modulepath-opt/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath-opt/2\", \"via\": \[\]},
 \"modulepath/1\": { \"name\": \"modulepath/1\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath/1\", \"via\": \[\]},
 \"modulepath/2\": { \"name\": \"modulepath/2\", \"type\": \"modulefile\", \"symbols\": \[\], \"tags\": \[\], \"pathname\": \"$modpath.4/modulepath/2\", \"via\": \[\]}
 }}"
-testouterr_cmd sh {spider -j mod} OK $tserr
-# variable are not set to their value during spider (scan) evaluation
-setenv_var TESTSUITE_USE_MODULEPATH append_with_var_ref_and_setenv
-testouterr_cmd sh {spider -j mod} OK $tserr
 setenv_var TESTSUITE_USE_MODULEPATH use_with_var_ref_no_setenv
 testouterr_cmd sh {spider -j mod} OK $tserr
 

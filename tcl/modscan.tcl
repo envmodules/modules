@@ -26,6 +26,10 @@ proc variant-sc {itrp args} {
    lassign [parseVariantCommandArgs {*}$args] name values defdflvalue\
       dflvalue isboolean
 
+   # modulefile is evaluated once whatever the values its variants accept:
+   # default value is the one that best represents what modulefile defines
+   set value [expr {$defdflvalue ? $dflvalue : {}}]
+
    # remove duplicate possible values for boolean variant
    if {$isboolean} {
       set values {on off}
@@ -39,9 +43,95 @@ proc variant-sc {itrp args} {
    lappend ::g_scanModuleVariant([currentState modulename]) [list $name\
       $values $defdflvalue $dflvalue $isboolean]
 
-   # instantiate variant in modulefile context to an empty value
-   reportDebug "Set variant on $itrp: ModuleVariant($name) = ''"
-   $itrp eval set "{::ModuleVariant($name)}" "{}"
+   # instantiate variant in modulefile context
+   reportDebug "Set variant on $itrp: ModuleVariant($name) = '$value'"
+   $itrp eval set "{::ModuleVariant($name)}" "{$value}"
+}
+
+# Copy environment in a regular array for the scan evaluations to come, as
+# each access to an element of env array costs far more. Another array holds
+# the variables changed by current scan evaluation and their value.
+proc initScanEnv {} {
+   array set ::g_scanEnvInit [array get ::env]
+   array set ::g_scanEnvChanged {}
+}
+
+# Drop copy of environment once a set of scan evaluations is over, as
+# environment may be changed by an evaluation of another kind before the next
+# scan evaluation
+proc clearScanEnv {} {
+   array unset ::g_scanEnvInit
+}
+
+# Set environment variable during a scan evaluation, to get its value known
+# by the modulefile code evaluated afterward. Change is recorded to revert it
+# once evaluation is over. Variable is set empty and flagged cleared when a
+# load evaluation would have unset it, to get it seen as not defined by the
+# modulefile commands that query it.
+proc setScanEnvVar {var val {cleared 0}} {
+   setState current_envvar $var
+   if {![isEnvVarProtected $var]} {
+      if {![info exists ::g_scanEnvInit]} {
+         initScanEnv
+      }
+      # save cleared state variable has prior its first change
+      if {![info exists ::g_scanEnvChanged($var)]} {
+         set ::g_scanEnvCleared($var) [isEnvVarCleared $var]
+      }
+      set ::g_scanEnvChanged($var) $val
+      set ::env($var) $val
+      # an empty value means unsetting variable on Windows platform
+      if {$cleared || ($val eq {} && [getState is_win])} {
+         setEnvVarAsCleared $var
+      } else {
+         unsetEnvVarAsCleared $var
+      }
+   }
+}
+
+# Get value of environment variable during a scan evaluation without querying
+# env array
+proc getScanEnvVar {var} {
+   if {[info exists ::g_scanEnvChanged($var)]} {
+      return $::g_scanEnvChanged($var)
+   }
+   if {![info exists ::g_scanEnvInit]} {
+      initScanEnv
+   }
+   if {[info exists ::g_scanEnvInit($var)]} {
+      return $::g_scanEnvInit($var)
+   }
+}
+
+# Test if environment variable is defined during a scan evaluation without
+# querying env array. Copy of environment should already be made.
+proc isScanEnvVarDefined {var} {
+   return [expr {[info exists ::g_scanEnvChanged($var)] || [info exists\
+      ::g_scanEnvInit($var)]}]
+}
+
+# Revert environment variable changes made by the scan evaluation that has
+# just ended on interpreter itrp: a modulefile must not see what has been
+# defined by the modulefiles evaluated before it
+proc restoreScanEnv {itrp} {
+   foreach var [array names ::g_scanEnvChanged] {
+      if {[info exists ::g_scanEnvInit($var)]} {
+         set ::env($var) $::g_scanEnvInit($var)
+      } else {
+         unset -nocomplain ::env($var)
+         # this env entry is not removed from interp by the unset above and
+         # a read attempt on it would raise a "no such variable" error
+         ##nagelfar ignore Found constant
+         interp eval $itrp [list unset -nocomplain ::env($var)]
+      }
+      if {$::g_scanEnvCleared($var)} {
+         setEnvVarAsCleared $var
+      } else {
+         unsetEnvVarAsCleared $var
+      }
+   }
+   array unset ::g_scanEnvChanged
+   array unset ::g_scanEnvCleared
 }
 
 proc setenv-sc {args} {
@@ -49,7 +139,13 @@ proc setenv-sc {args} {
 
    recordScanModuleElt $var setenv envvar
 
-   declareEnvVar $var
+   if {$bhv eq {set}} {
+      setScanEnvVar $var $val
+   } else {
+      # indicate env var name to configured traces even if variable is not
+      # set: command also has to be applied to the variables linked to it
+      setState current_envvar $var
+   }
    return {}
 }
 
@@ -65,14 +161,49 @@ proc edit-path-sc {cmd args} {
       recordScanModuleUsePathList $path_list
    }
 
-   declareEnvVar $var
+   # value is computed with the rules of a load evaluation, from the elements
+   # variable currently holds. reference counters and priorities recorded in
+   # environment by loaded modules are not managed: each element counts once
+   set val [getScanEnvVar $var]
+   set isrefcount [expr {[getModshareVarName $var] ne {}}]
+   # elements are added to the initial value configured for variable if it
+   # is not defined yet. an empty initial value is an empty element
+   if {$cmd ne {remove-path} && ![isScanEnvVarDefined $var] &&\
+      [hasEnvVarInitValue $var]} {
+      set val [envVarInitValue $var]
+      if {$val eq {} && $isrefcount} {
+         set countarr() 1
+      }
+   }
+   # no element is counted for the variables without reference counter: like
+   # on load evaluation an element is added even if already there
+   if {$isrefcount} {
+      foreach elt [split $val $separator] {
+         set countarr($elt) 1
+      }
+   }
+   set cleared 0
+   if {$cmd eq {remove-path}} {
+      set left_list [removeEltsFromPathValue $var $val $separator $path_list\
+         $idx_val $glob_match $ign_refcount $isrefcount countarr elt_list]
+      set val [join $left_list $separator]
+      # variable is unset on load evaluation when no element remains
+      set cleared [expr {![llength $left_list]}]
+   } elseif {$cmd eq {prepend-path}} {
+      set val [addEltsToPathValue $val $separator prepend [lreverse\
+         $path_list] $allow_dup $ign_refcount $val_set_is_delim countarr]
+   } else {
+      set val [addEltsToPathValue $val $separator append $path_list\
+         $allow_dup $ign_refcount $val_set_is_delim countarr]
+   }
+   setScanEnvVar $var $val $cleared
    return {}
 }
 
 proc pushenv-sc {var val} {
    recordScanModuleElt $var pushenv envvar
 
-   declareEnvVar $var
+   setScanEnvVar $var $val
    return {}
 }
 
@@ -81,7 +212,9 @@ proc unsetenv-sc {args} {
 
    recordScanModuleElt $var unsetenv envvar
 
-   declareEnvVar $var
+   # variable is cleared like done on load evaluation: it stays defined not to
+   # break its later reference in modulefile
+   setScanEnvVar $var {} 1
    return {}
 }
 
@@ -434,6 +567,7 @@ proc scanExtraMatchSearch {modpath mod res_arrname} {
    }
 
    lpopState mode
+   clearScanEnv
    uninhibitErrorReport
 }
 

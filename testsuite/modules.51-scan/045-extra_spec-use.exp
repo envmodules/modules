@@ -86,12 +86,13 @@ testouterr_cmd sh {avail -t extra use:/path/to/dir1} OK {}
 setenv_var TESTSUITE_EXTRA_EXTREF ir1
 testouterr_cmd sh {avail -t extra use:/path/to/dir1} OK $tserr
 unsetenv_var TESTSUITE_EXTRA_EXTREF
+# variable defined by modulefile is known when its reference is resolved
 setenv_var TESTSUITE_EXTRA use_inref1
-testouterr_cmd sh {avail -t extra use:/path/to/dunk} OK {}
-testouterr_cmd sh {avail -t extra use:/path/to/d} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/dunk} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/d} OK {}
 setenv_var TESTSUITE_EXTRA use_inref2
-testouterr_cmd sh {avail -t extra use:/path/to/dir2} OK {}
-testouterr_cmd sh {avail -t extra use:/path/to/d} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/dir2} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/d} OK {}
 
 
 #
@@ -143,12 +144,13 @@ testouterr_cmd sh {avail -t extra use:/path/to/dir1} OK {}
 setenv_var TESTSUITE_EXTRA_EXTREF ir1
 testouterr_cmd sh {avail -t extra use:/path/to/dir1} OK $tserr
 unsetenv_var TESTSUITE_EXTRA_EXTREF
+# variable defined by modulefile is known when its reference is resolved
 setenv_var TESTSUITE_EXTRA use_append_inref1
-testouterr_cmd sh {avail -t extra use:/path/to/dunk} OK {}
-testouterr_cmd sh {avail -t extra use:/path/to/d} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/dunk} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/d} OK {}
 setenv_var TESTSUITE_EXTRA use_append_inref2
-testouterr_cmd sh {avail -t extra use:/path/to/dir2} OK {}
-testouterr_cmd sh {avail -t extra use:/path/to/d} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/dir2} OK $tserr
+testouterr_cmd sh {avail -t extra use:/path/to/d} OK {}
 
 
 #

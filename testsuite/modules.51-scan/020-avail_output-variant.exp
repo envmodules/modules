@@ -494,7 +494,7 @@ set tserr "variant1/2.0{bar=val1,val2:foo=val1,val2}"
 testouterr_cmd sh {avail -t variant1/2.0} OK $tserr
 
 setenv_var TESTSUITE_AVAIL dyndef3
-set tserr "variant1/2.0{bar=*:foo=*}"
+set tserr "variant1/2.0{bar=val1,val2:foo=val1,val2}"
 testouterr_cmd sh {avail -t variant1/2.0} OK $tserr
 
 setenv_var TESTSUITE_DYNDEF1 {val1 val2}
@@ -505,7 +505,7 @@ unsetenv_var TESTSUITE_DYNDEF1
 unsetenv_var TESTSUITE_DYNDEF2
 
 setenv_var TESTSUITE_AVAIL dyndef4
-set tserr "variant1/2.0{bar=*:foo=*}"
+set tserr "variant1/2.0{bar=val1,val2:foo=val1,val2}"
 testouterr_cmd sh {avail -t variant1/2.0} OK $tserr
 
 setenv_var TESTSUITE_DYNDEF1 {val1 val2}
@@ -516,7 +516,7 @@ unsetenv_var TESTSUITE_DYNDEF1
 unsetenv_var TESTSUITE_DYNDEF2
 
 setenv_var TESTSUITE_AVAIL dyndef5
-set tserr "variant1/2.0{bar=*:foo=*}"
+set tserr "variant1/2.0{bar=val1,val2:foo=val1,val2}"
 testouterr_cmd sh {avail -t variant1/2.0} OK $tserr
 
 setenv_var TESTSUITE_DYNDEF1 {val1 val2}
@@ -527,7 +527,7 @@ unsetenv_var TESTSUITE_DYNDEF1
 unsetenv_var TESTSUITE_DYNDEF2
 
 setenv_var TESTSUITE_AVAIL dyndef6
-set tserr "variant1/2.0{bar=*:foo=*}"
+set tserr "variant1/2.0{bar=val1,val2:foo=val1,val2}"
 testouterr_cmd sh {avail -t variant1/2.0} OK $tserr
 
 setenv_var TESTSUITE_DYNDEF1 {val1 val2}
@@ -538,7 +538,7 @@ unsetenv_var TESTSUITE_DYNDEF1
 unsetenv_var TESTSUITE_DYNDEF2
 
 setenv_var TESTSUITE_AVAIL dyndef7
-set tserr "variant1/2.0"
+set tserr "variant1/2.0{bar=val1,val2:foo=val1,val2}"
 testouterr_cmd sh {avail -t variant1/2.0} OK $tserr
 
 setenv_var TESTSUITE_DYNDEF1 val1

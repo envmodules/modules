@@ -1351,6 +1351,20 @@ The following modulefile Tcl commands appeared on Modules 5.
  Starting with version 5.6, :mfcmd:`extensions` becomes an alias of
  :mfcmd:`provide` modulefile command.
 
+:mfcmd:`setenv`, :mfcmd:`pushenv`, :mfcmd:`unsetenv`, :mfcmd:`append-path`,
+:mfcmd:`prepend-path`, :mfcmd:`remove-path`
+
+ Starting with version 5.8, environment variables are defined by these
+ commands when modulefile is evaluated in *scan* mode (see :ref:`Extra match
+ search`). They were previously set to an empty value if not already defined.
+ Environment is restored once modulefile evaluation is over.
+
+:mfcmd:`variant`
+
+ Starting with version 5.8, variant is set to its default value when
+ modulefile is evaluated in *scan* mode. It was previously set to an empty
+ value.
+
 Modules Variables
 """""""""""""""""
 

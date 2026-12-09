@@ -331,6 +331,7 @@ proc execute-modulefile {modfile modname modnamevrvar modspec requested\
    # record all module evaluated in scan structure for negation pattern search
    if {$mode eq {scan}} {
       recordScanModuleElt modulename all
+      restoreScanEnv $itrp
    }
 
    # skip evaluation log for internal evaluation mode

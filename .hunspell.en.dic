@@ -1796,3 +1796,5 @@ execok
 doskey
 PSModulePath
 mlexec
+scanEnvInit
+scanEnvChanged

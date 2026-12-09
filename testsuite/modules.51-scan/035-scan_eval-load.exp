@@ -1,0 +1,224 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.51-scan/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/13
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		avail, load
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Compare what a modulefile observes of the environment variables
+#           it changes when it is evaluated in scan mode and when it is
+#           loaded
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+set mp1 $env(HOME)/mp1
+
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+setenv_var MODULES_AVAIL_INDEPTH 1
+setenv_var MODULES_IMPLICIT_DEFAULT 1
+setenv_var MODULES_AVAIL_TERSE_OUTPUT alias:dirwsym:sym:tag
+# only the modulefile searched is evaluated in scan mode
+setenv_var MODULES_SEARCH_MATCH starts_with
+setenv_var MODULEPATH $mp1
+
+# scan evaluation does not call the procedures that update environment when
+# a modulefile is loaded. these tests ensure a modulefile yet gets the same
+# result from both evaluations when it queries a variable it has changed
+#
+# each test case is made of: a name, the environment variables to set, the
+# modulefile commands to evaluate, the variable to observe and, when scan
+# evaluation is known to give another result than load evaluation, what is
+# observed on scan evaluation
+set case_list [list\
+    {add {} {{append-path TSV a b} {prepend-path TSV c d}\
+        {append-path TSV a e} {prepend-path TSV d}} TSV}\
+    {prepmulti {TSV x:y} {{prepend-path TSV a b c}} TSV}\
+    {existing {TSV x:y:z} {{append-path TSV x} {prepend-path TSV z}} TSV}\
+    {dup {} {{append-path TSV a} {append-path --duplicates TSV a}\
+        {prepend-path --duplicates TSV a b}} TSV}\
+    {dupenv {TSV a:b:a} {{append-path TSV a c}} TSV}\
+    {emptyenv {TSV {}} {{append-path TSV a} {prepend-path TSV b}} TSV}\
+    {sepenv {TSV :} {{append-path TSV a} {prepend-path TSV b}} TSV}\
+    {delim {} {{append-path -d . TSV a.b c} {prepend-path -d . TSV d}} TSV}\
+    {splitarg {} {{append-path TSV a:b c}} TSV}\
+    {emptyelt {TSV a} {{append-path TSV {}} {append-path TSV b}} TSV}\
+    {baresep {TSV a} {{append-path TSV :} {append-path TSV b}} TSV}\
+    {rmname {TSV a:b:c:b:d} {{remove-path TSV b e}} TSV}\
+    {rmidx {TSV a:b:c:b:d} {{remove-path --index TSV 0 3 7}} TSV}\
+    {rmglob {TSV a1:b:a2:c} {{remove-path --glob TSV a* d*}} TSV}\
+    {rmall {TSV a:b} {{remove-path TSV a b}} TSV}\
+    {rmallthenadd {TSV a:b} {{remove-path TSV a b} {append-path TSV c}} TSV}\
+    {rmallthenset {TSV a} {{remove-path TSV a} {setenv TSV {}}} TSV}\
+    {rmadded {} {{append-path TSV a b} {remove-path TSV a}\
+        {prepend-path TSV c}} TSV}\
+    {rmundef {} {{remove-path TSV a}} TSV}\
+    {rmonunload {TSV a:b:c} {{remove-path --append-on-unload TSV a}} TSV}\
+    {ignref {TSV a:b} {{append-path --ignore-refcount TSV a}\
+        {remove-path --ignore-refcount TSV a}} TSV}\
+    {norefvar {MODULES_TSV a:b} {{append-path MODULES_TSV a}\
+        {append-path MODULES_TSV c}} MODULES_TSV}\
+    {setenv {TSV a} {{setenv TSV b}} TSV}\
+    {setempty {TSV a} {{setenv TSV {}}} TSV}\
+    {setafterpath {} {{append-path TSV a} {setenv TSV z}\
+        {append-path TSV a}} TSV}\
+    {aftersetempty {TSV a:b} {{setenv TSV {}} {append-path TSV c}} TSV}\
+    {unsetenv {TSV a} {{unsetenv TSV}} TSV}\
+    {unsetenvundef {} {{unsetenv TSV}} TSV}\
+    {unsetthenset {TSV a} {{unsetenv TSV} {setenv TSV b}} TSV}\
+    {unsetthenpush {TSV a} {{unsetenv TSV} {pushenv TSV b}} TSV}\
+    {unsetthenifundef {TSV a} {{unsetenv TSV}\
+        {setenv --set-if-undef TSV b}} TSV}\
+    {afterunsetenv {TSV a:b} {{unsetenv TSV} {append-path TSV c}} TSV}\
+    {rmafterunset {TSV a:b} {{unsetenv TSV} {remove-path TSV a}} TSV}\
+    {afterpushenv {TSV a} {{pushenv TSV x} {append-path TSV y}} TSV}\
+    {linked {MODULES_LINKED_ENVVARS TSV&TSW TSW w} {{append-path TSV a}\
+        {remove-path TSV a} {prepend-path TSV b}} TSW}\
+    {protected {MODULES_PROTECTED_ENVVARS TSV TSV orig}\
+        {{append-path TSV a} {remove-path TSV orig} {unsetenv TSV}} TSV}\
+    {initval {MODULES_INIT_ENVVARS TSV=/i/a} {{append-path TSV x}} TSV}\
+    {initvalprep {MODULES_INIT_ENVVARS TSV=/i/a}\
+        {{prepend-path TSV x /i/a}} TSV}\
+    {initvaldef {MODULES_INIT_ENVVARS TSV=/i/a TSV e}\
+        {{append-path TSV x}} TSV}\
+    {initvalempty {MODULES_INIT_ENVVARS TSV=} {{append-path TSV x}} TSV}\
+    {initvalnoref {MODULES_INIT_ENVVARS MODULES_TSV=}\
+        {{append-path MODULES_TSV x}} MODULES_TSV}\
+    {initvalunset {MODULES_INIT_ENVVARS TSV=/i/a TSV e} {{unsetenv TSV}\
+        {append-path TSV x}} TSV}\
+    {initvalrm {MODULES_INIT_ENVVARS TSV=/i/a} {{append-path TSV x}\
+        {remove-path TSV x}} TSV}\
+    {initvalrmonly {MODULES_INIT_ENVVARS TSV=/i/a} {{remove-path TSV x}} TSV}\
+    {initvalrmenv {MODULES_INIT_ENVVARS TSV=/i/a TSV /i/a:x}\
+        {{remove-path TSV x}} TSV}\
+]
+
+# reference counters and priorities of the elements are not managed on scan
+# evaluation. each element counts once: it is removed whatever the number of
+# times it has been added and an empty element is not kept apart
+lappend case_list\
+    {rmdup {} {{append-path --duplicates TSV a a b} {remove-path TSV a}} TSV\
+        {def<b> getenv<b>}}\
+    {envrefcount {TSV a:b __MODULES_SHARE_TSV a:2} {{remove-path TSV a}} TSV\
+        {def<b> getenv<b>}}\
+    {emptyeltundef {} {{append-path TSV {}} {append-path TSV b}} TSV\
+        {def<b> getenv<b>}}\
+    {priority {} {{append-path --priority 5 TSV a} {append-path TSV b}\
+        {prepend-path --priority 3 TSV c} {prepend-path TSV d}} TSV\
+        {def<d:c:a:b> getenv<d:c:a:b>}}
+
+# modulefile reports value and definition state of variable as seen through
+# env array and through getenv command
+set obs_tmpl {puts stderr "OBS=[expr {[info exists env(@V@)] ?\
+    "def<$env(@V@)>" : {undef}}] getenv<[getenv @V@ DFLT]>"}
+
+set mf_list [list]
+foreach case $case_list {
+    lassign $case name env_list cmd_list var
+    lappend mf_list $name/1 "#%Module\n[join $cmd_list \n]\n[string map\
+        [list @V@ $var] $obs_tmpl]"
+}
+# modulefile that performs a search when it is loaded and modulefile found
+# by this search, each one changing a variable the other has changed
+set nest_tmpl {puts stderr "@M@:[getenv TSV dfl]:[getenv TSW dfl]"}
+lappend mf_list outer/1 "#%Module
+unsetenv TSV
+setenv TSW kept
+module avail -t inner/1 envvar:TSV
+[string map [list @M@ load] $nest_tmpl]" inner/1 "#%Module
+setenv TSV fromscan
+unsetenv TSW
+[string map [list @M@ scan] $nest_tmpl]"
+
+# modulefile that defines several variants and reports its evaluation
+lappend mf_list once/1 "#%Module
+puts stderr evaluated
+variant foo v1 v2 v3
+variant --default w1 bar w1 w2
+variant --boolean baz
+setenv TSV val
+[string map [list @V@ TSV] $obs_tmpl]"
+
+create_scan_modulefiles $mp1 $mf_list
+
+proc test_scan_like_load {mod test_id {scan_ans {}}} {
+    set test_name "scan like load $mod ($test_id)"
+    foreach {mode cmd} [list load "load $mod" scan "avail -t $mod\
+        envvar:TSNONE"] {
+        _test_sub sh $cmd
+        if {![regexp {OBS=([^\n]*)} $::comp_error match obs($mode)]} {
+            fail $test_name
+            send_user "no observation on $mode: '$::comp_error'#>\n"
+            return
+        }
+    }
+    # a known difference that vanishes also has to be noticed
+    if {$scan_ans eq {} ? $obs(scan) eq $obs(load) : ($obs(scan) eq\
+        $scan_ans && $obs(scan) ne $obs(load))} {
+        pass $test_name
+    } else {
+        fail $test_name
+        send_user "LOAD: '$obs(load)'#>\nSCAN: '$obs(scan)'#>\n"
+        if {$scan_ans ne {}} {
+            send_user "SCAN expected: '$scan_ans'#>\n"
+        }
+    }
+}
+
+foreach reorder {0 1} {
+    setenv_var MODULES_PATH_ENTRY_REORDER $reorder
+    foreach case $case_list {
+        lassign $case name env_list cmd_list var scan_ans
+        foreach {env_var env_val} $env_list {
+            setenv_var $env_var $env_val
+        }
+        test_scan_like_load $name/1 reorder=$reorder $scan_ans
+        foreach {env_var env_val} $env_list {
+            unsetenv_var $env_var
+        }
+    }
+}
+unsetenv_var MODULES_PATH_ENTRY_REORDER
+
+# variable state set by a scan evaluation does not outlive it: modulefile
+# being loaded retrieves the variables as it has set them, modulefile found
+# by its search is not affected by the variable it has unset
+setenv_var TSV orig
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME outer/1&as|outer/default&as|outer/latest]
+lappend ans [list unset TSV]
+lappend ans [list set _LMFILES_ $mp1/outer/1]
+lappend ans [list set LOADEDMODULES outer/1]
+lappend ans [list set TSW kept]
+testouterr_cmd sh {load outer/1} $ans "scan:fromscan:dfl\ninner/1\n\nload:dfl:kept"
+unsetenv_var TSV
+
+# variables are defined whatever the kind of search that triggers the scan
+# evaluation. modulefile is evaluated once, whatever the number of variants
+# it defines, the values they accept and those specified in query
+set tserr "evaluated\nOBS=def<val> getenv<val>\nonce/1"
+testouterr_cmd sh {avail -t once/1 envvar:TSV} OK $tserr
+testouterr_cmd sh {avail -t once/1 foo=v2} OK $tserr
+testouterr_cmd sh {avail -t once/1 foo=v3 bar=w2 +baz} OK $tserr
+
+
+#
+#  Cleanup
+#
+
+rename test_scan_like_load {}
+delete_scan_modulefiles $mp1
+
+reset_test_env
