@@ -1154,6 +1154,23 @@ Module Sub-Commands
   changing this configuration option from its default value. See
   :envvar:`MODULES_COLORS` description for details.
 
+ .. mconfig:: command_not_found
+
+  Define the shell function called when a command is not found to search the
+  module providing this command, load it then run the command, like done by
+  the :subcmd:`exec-cmd` sub-command.
+
+  Default value is ``0``. It can be changed at installation time with
+  :instopt:`--enable-command-not-found` option. The
+  :envvar:`MODULES_COMMAND_NOT_FOUND` environment variable is defined by
+  :subcmd:`config` sub-command when changing this configuration option from
+  its default value. See :envvar:`MODULES_COMMAND_NOT_FOUND` description for
+  details.
+
+  .. only:: html or latex
+
+     .. versionadded:: 5.8
+
  .. mconfig:: conflict_unload
 
   Automated unload of conflicting modules when loading a module. This
@@ -5585,6 +5602,56 @@ ENVIRONMENT
 
     .. versionchanged:: 5.6
        Output item for warning module tag (``W``) added
+
+.. envvar:: MODULES_COMMAND_NOT_FOUND
+
+ If set to ``1``, the function called by shell when a command is not found is
+ defined along with the :command:`module` command when Modules initializes
+ (see :subcmd:`autoinit` sub-command). This function calls the
+ :subcmd:`exec-cmd` sub-command with the command name and arguments typed:
+ module providing this command is searched among all available modules and
+ loaded, then command is run. If several modules provide the command, they
+ are listed and the module to load is asked. If set to ``0``, function is not
+ defined.
+
+ Function is defined on *bash* (``command_not_found_handle``), *zsh*
+ (``command_not_found_handler``) and *fish* (``fish_command_not_found``)
+ shells, when the shell session is interactive (its error channel is attached
+ to a terminal). It replaces any function of the same name defined before
+ Modules initialization. This variable has no effect on the other shells.
+
+ Shell calls this function starting *bash* 4.0, *zsh* 4.3.5 and *fish* 3.2.
+ On older versions of these shells, function is defined but never called.
+ Prior to *zsh* 5.3, when function returns a non-zero exit code, shell also
+ reports its regular *command not found* error and returns ``127``.
+
+ Function calls :subcmd:`exec-cmd` with output redirection disabled (see
+ :option:`--no-redirect`). Messages of :command:`module` are sent to *stderr*
+ not to mix with the output of the command typed, which may be sent to a file
+ or a pipe.
+
+ On *bash* and *zsh*, shell runs this function in a subshell: module loaded
+ to run the command does not stay loaded in shell session. The message
+ reporting its load tells the module to load to get the command persistently.
+ On *fish*, function is run in current shell and module stays loaded, but
+ shell always reports the command typed as failed. Redirections and pipes set
+ on the command line do not apply to the function on this shell.
+
+ This variable has to be defined before Modules initialization, in the
+ environment or in the :file:`initrc` configuration file. Changing it
+ afterward has no effect on current shell session.
+
+ As every mistyped command triggers the evaluation of all available
+ modulefiles to find those providing it, it is advised to build and use
+ :ref:`Module cache` when this mechanism is enabled.
+
+ This environment variable value supersedes the default value set in the
+ :mconfig:`command_not_found` configuration option. It can be defined with
+ the :subcmd:`config` sub-command.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
 
 .. envvar:: MODULES_CONFLICT_UNLOAD
 

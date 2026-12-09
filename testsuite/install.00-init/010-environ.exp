@@ -59,6 +59,7 @@ if {[info exists install_quarlist]} {
 # clean any automated handling mode configuration
 unsetenv_var MODULES_AUTO_HANDLING
 unsetenv_var MODULES_CONFLICT_UNLOAD
+unsetenv_var MODULES_COMMAND_NOT_FOUND
 unsetenv_var MODULES_REQUIRE_VIA
 
 # ensure tests are run with implicit requirement enabled

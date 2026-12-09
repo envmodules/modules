@@ -176,6 +176,15 @@ Modules 5.8.0 (not yet released)
   its exit code is returned. Sub-command is available on *sh*, *bash*, *ksh*,
   *zsh*, *csh*, *tcsh*, *fish* and *pwsh* shells and is not supported on
   Windows platform. (fix issue #541)
+* Add the :mconfig:`command_not_found` configuration option that makes the
+  :subcmd:`autoinit` sub-command define, on interactive *bash*, *zsh* and
+  *fish* shell sessions, the function called by shell when a command is not
+  found. This function calls the :subcmd:`exec-cmd` sub-command to find the
+  module providing the command typed, load it then run the command. Option
+  is disabled by default and can be enabled at installation time with the
+  :instopt:`--enable-command-not-found` option. When set, the
+  :envvar:`MODULES_COMMAND_NOT_FOUND` environment variable supersedes the
+  option value.
 
 
 .. _5.7 release notes:
