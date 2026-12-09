@@ -184,10 +184,12 @@ specifiers and their associated modulefile command.
 | pushenv            | pushenv, envvar                         |
 +--------------------+-----------------------------------------+
 | append-path        | append-path, envvar,                    |
-|                    | use (if envvar is MODULEPATH)           |
+|                    | use (if envvar is MODULEPATH),          |
+|                    | cmd (if envvar is PATH)                 |
 +--------------------+-----------------------------------------+
 | prepend-path       | prepend-path, envvar,                   |
-|                    | use (if envvar is MODULEPATH)           |
+|                    | use (if envvar is MODULEPATH),          |
+|                    | cmd (if envvar is PATH)                 |
 +--------------------+-----------------------------------------+
 | remove-path        | remove-path, envvar                     |
 +--------------------+-----------------------------------------+
@@ -195,11 +197,11 @@ specifiers and their associated modulefile command.
 +--------------------+-----------------------------------------+
 | uncomplete         | uncomplete                              |
 +--------------------+-----------------------------------------+
-| set-alias          | set-alias                               |
+| set-alias          | set-alias, cmd                          |
 +--------------------+-----------------------------------------+
 | unset-alias        | unset-alias                             |
 +--------------------+-----------------------------------------+
-| set-function       | set-function                            |
+| set-function       | set-function, cmd                       |
 +--------------------+-----------------------------------------+
 | unset-function     | unset-function                          |
 +--------------------+-----------------------------------------+
@@ -275,6 +277,12 @@ Change on the ``MODULEPATH`` environment variable either through
 to be recorded. Variable reference are resolved at record time. Symbolic links
 are recorded as is (they are not translated into their target)
 
+The ``cmd`` extra specifier returns the modules providing a command. Unlike
+the other extra specifiers, it does not match the argument of a modulefile
+command and it is not fully resolved by the ``scan`` evaluation: the
+directories that modulefiles add to ``PATH`` are analyzed when results are
+filtered. See :ref:`exec-cmd-sub-command`.
+
 Recording extra specifier specification
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -332,6 +340,15 @@ list obtained for every extra specifier criterion).
 Module tags, queried with *tag* extra specifier, are not recorded in the
 same structure than other extra specifier. Regular tag mechanism and recording
 structure is used.
+
+The ``cmd`` extra specifier does not have its own entry in the global
+dictionary. During ``scan`` evaluation, the directories added to ``PATH`` are
+recorded under the ``cmd-dir`` key and the names of the aliases and functions
+supported by current shell under the ``shell-cmd`` key. These two keys are
+not extra specifiers. When ``cmd`` is part of the query, matching modules are
+those recorded for the searched name under ``shell-cmd`` and those recorded
+for a ``cmd-dir`` directory that contains an executable file named this way.
+No file is tested for the search queries that do not use this specifier.
 
 Specific filtering work is achieved for extra specifiers accepting a module
 specification. See next section.

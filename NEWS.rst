@@ -160,6 +160,12 @@ Modules 5.8.0 (not yet released)
   modulefile, instead of an empty value. Elements collected for a modulefile
   whose definitions depend on a variant value are those obtained when module
   is loaded with its default variant values.
+* Add the ``cmd`` :ref:`extra specifier<Extra specifier>` to get on
+  :subcmd:`avail`, :subcmd:`spider`, :subcmd:`whatis` and :subcmd:`paths`
+  sub-commands the modules that provide a given command: those adding to
+  :envvar:`PATH` a directory that contains an executable file named after
+  this command and those defining a shell alias or a shell function named
+  this way. This extra specifier is not supported on Windows platform.
 
 
 .. _5.7 release notes:

@@ -1057,6 +1057,9 @@ The following module sub-commands appeared on Modules 5.
  * result of a multi pattern search is consolidated under a single output
  * ``provide`` and ``provided-alias`` :ref:`extra specifier` are introduced.
 
+ Starting Modules 5.8, ``cmd`` :ref:`extra specifier` is introduced to get the
+ modules that provide a given command.
+
 :subcmd:`reload`
 
  Starting Modules 5.4, support for :option:`--force` option is added on this

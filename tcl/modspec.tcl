@@ -1324,12 +1324,12 @@ proc parseModuleSpecificationProcAdvVersSpec {mlspec nonamespec xtspec\
 
    # define extra specifier known list, to raise error if argument does not
    # match
-   set xtelt_valid_list [list always-load append-path chdir complete conflict\
-      depends-on depends-on-any envvar family incompat load load-any\
-      prepend-path prereq prereq-all prereq-any provide provided-alias\
-      pushenv remove-path require set-alias set-function setenv switch\
-      switch-on switch-off tag try-load umask uncomplete unload\
-      unset-alias unset-function unsetenv use variant]
+   set xtelt_valid_list [list always-load append-path chdir cmd complete\
+      conflict depends-on depends-on-any envvar family incompat load\
+      load-any prepend-path prereq prereq-all prereq-any provide\
+      provided-alias pushenv remove-path require set-alias set-function\
+      setenv switch switch-on switch-off tag try-load umask uncomplete\
+      unload unset-alias unset-function unsetenv use variant]
    set xtelt_modspec_list [list always-load conflict depends-on\
       depends-on-any incompat load load-any prereq prereq-all prereq-any\
       require switch switch-on switch-off try-load unload]
@@ -1470,6 +1470,19 @@ proc parseModuleSpecificationProcAdvVersSpec {mlspec nonamespec xtspec\
                         }
                      }
                   } else {
+                     if {$xtelt eq {cmd}} {
+                        # directory analysis relies on execution permission,
+                        # which does not exist on this platform
+                        if {[getState is_win]} {
+                           knerror "Extra specifier 'cmd' not supported on\
+                              Windows platform"
+                        }
+                        # command designated by a path name is not searched
+                        # in the directories of PATH, no module provides it
+                        foreach xtname $xtnamelist {
+                           checkCmdName $xtname
+                        }
+                     }
                      lappend spec_xt {*}$xtnamelist
                   }
                }

@@ -3557,9 +3557,11 @@ Supported extra specifier *elements* are:
   related to module incompatibility definition accept a module specification
   as value *name* and may be aliased ``incompat``
 * ``use``
+* ``cmd``: this element accepts a command name as value *name* and matches
+  the modulefiles that provide this command
 
-Each of the above supported *elements* corresponds to a Tcl modulefile
-command. ``load``, ``load-any``, ``try-load``, ``switch``, ``unload`` and
+Each of the above supported *elements*, apart from ``cmd``, corresponds to a
+Tcl modulefile command. ``load``, ``load-any``, ``try-load``, ``switch``, ``unload`` and
 ``use`` match corresponding module sub-commands. ``prereq-any`` is an alias on
 ``prereq``, ``depends-on-any`` and vice versa as both Tcl modulefile commands
 are the same. Following the same trend ``prereq-all`` is an alias on
@@ -3584,6 +3586,23 @@ modules listed in result are those matching all extra specifiers defined.
 When an extra specifier is prefixed by ``not:`` (e.g., ``not:env:PATH``), it
 acts as a *NOT* operation. Which means modules listed in result are those not
 matching the extra specifier defined.
+
+A modulefile provides a command, queried with the ``cmd`` element, if it adds
+to the :envvar:`PATH` environment variable, with the :mfcmd:`append-path` or
+:mfcmd:`prepend-path` modulefile commands, a directory that contains a file
+named after this command that current user can execute. Directories
+designated by a relative path name are ignored. A modulefile also provides a
+command if it defines a shell alias or a shell function named after this
+command, with the :mfcmd:`set-alias` or :mfcmd:`set-function` modulefile
+commands, provided that current shell supports this kind of definition.
+*name* is a full command name: an error is raised if it is specified as a
+path name. An error is also raised on Windows platform, where this element is
+not supported. For instance to get the modules providing the ``mpirun``
+command:
+
+.. parsed-literal::
+
+    :ps:`$` module avail cmd:mpirun
 
 Module specification used as *name* value for some extra specifier *elements*
 may leverage :ref:`Advanced module version specifiers` syntax. However if a
@@ -3622,6 +3641,9 @@ query.
 
    .. versionchanged:: 5.6
       Extra specifiers ``provide`` and ``provided-alias`` added
+
+   .. versionchanged:: 5.8
+      Extra specifier ``cmd`` added
 
 
 .. _Module tags:

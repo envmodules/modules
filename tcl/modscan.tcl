@@ -156,9 +156,23 @@ proc edit-path-sc {cmd args} {
 
    recordScanModuleElt $var $cmd envvar
 
-   # record MODULEPATH edition as "module use" command
-   if {$var eq {MODULEPATH} && $cmd in {append-path prepend-path}} {
-      recordScanModuleUsePathList $path_list
+   if {$cmd in {append-path prepend-path}} {
+      switch -- $var {
+         MODULEPATH {
+            # record MODULEPATH edition as "module use" command
+            recordScanModuleUsePathList $path_list
+         }
+         PATH {
+            # record directories where the commands provided by module are
+            # searched. location designated by a relative or an empty
+            # directory name depends on current working directory
+            foreach dir $path_list {
+               if {[file pathtype $dir] eq {absolute}} {
+                  recordScanModuleElt $dir cmd-dir
+               }
+            }
+         }
+      }
    }
 
    # value is computed with the rules of a load evaluation, from the elements
@@ -234,8 +248,14 @@ proc uncomplete-sc {name} {
    recordScanModuleElt $name uncomplete
 }
 
+# An alias is a command provided by module on the shells able to define it
+# and to run it from the module shell function
 proc set-alias-sc {alias what} {
-   recordScanModuleElt $alias set-alias
+   set elt_list [list set-alias]
+   if {[getState shelltype] in {sh csh fish pwsh}} {
+      lappend elt_list shell-cmd
+   }
+   recordScanModuleElt $alias {*}$elt_list
 }
 
 proc unset-alias-sc {alias} {
@@ -243,7 +263,11 @@ proc unset-alias-sc {alias} {
 }
 
 proc set-function-sc {function what} {
-   recordScanModuleElt $function set-function
+   set elt_list [list set-function]
+   if {[getState shelltype] in {sh fish pwsh}} {
+      lappend elt_list shell-cmd
+   }
+   recordScanModuleElt $function {*}$elt_list
 }
 
 proc unset-function-sc {function} {
@@ -402,6 +426,48 @@ proc getScanModuleElt {modpath elt} {
    }
 }
 
+# Raise error if name cannot be the name of a command searched by shell in
+# the directories of PATH
+proc checkCmdName {name} {
+   # leading ~ is expanded into a home directory by shells. it is tested
+   # first, as file commands of Tcl 8 expand it too
+   if {[string index $name 0] in {{} ~} || [file tail $name] ne $name} {
+      knerror "Invalid command name '$name'"
+   }
+}
+
+# Test if directory contains a file that current user can run by typing name
+proc isCmdInDirectory {dir name} {
+   set fpath $dir/$name
+   # a directory is often shared by several modulefiles and modulepaths
+   if {![info exists ::g_cmdInDirectory($fpath)]} {
+      set ::g_cmdInDirectory($fpath) [expr {[file isfile $fpath] && [file\
+         executable $fpath]}]
+   }
+   return $::g_cmdInDirectory($fpath)
+}
+
+# Get modules of modpath providing command name: those defining it as a shell
+# alias or function and those adding to PATH a directory that contains it.
+# Directories are analyzed here rather during scan evaluation: only the
+# searches querying a command pay for file tests
+proc getModProvidingCmd {modpath name} {
+   set mod_list [list]
+   if {[dict exists $::g_scanModuleElt $modpath shell-cmd $name]} {
+      lappend mod_list {*}[dict get $::g_scanModuleElt $modpath shell-cmd\
+         $name]
+   }
+   if {[dict exists $::g_scanModuleElt $modpath cmd-dir]} {
+      dict for {dir dir_mod_list} [dict get $::g_scanModuleElt $modpath\
+         cmd-dir] {
+         if {[isCmdInDirectory $dir $name]} {
+            lappend mod_list {*}$dir_mod_list
+         }
+      }
+   }
+   return $mod_list
+}
+
 # test given variant specification matches what scanned module defines
 proc doesModVariantMatch {mod pvrlist} {
    set ret 1
@@ -490,6 +556,9 @@ proc getModMatchingExtraSpec {modpath pxtlist} {
                      }
                   }
                }
+            } elseif {$elt eq {cmd}} {
+               # possible duplicate module entry in result list
+               lappend one_crit_res {*}[getModProvidingCmd $modpath $name]
             } else {
                # get mods matching one value of one extra specifier criterion
                if {[dict exists $::g_scanModuleElt $modpath $elt $name]} {
