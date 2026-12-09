@@ -77,6 +77,10 @@ see if they are valid, if their code is correctly executed. Their bare content
 is recorded. Same result is obtained this way whether a cache file is used or
 not.
 
+Starting Modules 5.8, some of the elements defined by modulefiles may be
+recorded in addition to this bare content. Modulefiles are evaluated when
+cache file is generated in this case. See `Static elements`_ section.
+
 Cache format
 ------------
 
@@ -169,6 +173,17 @@ difference is visible with file name.
 Note: Limited access tests are skipped on Windows platform as Unix-style file
 permission cannot be tested there.
 
+Static elements, when recorded, are described with the following commands
+(see `Static elements`_ section):
+
+* ``static-elements {cmd shell-cmd use}``
+* ``virtual-module foo/2.0``
+* ``modulefile-cmd foo/1.0 {foo foo-config}``
+* ``limited-access-cmd foo/1.0 /path/to/foo/bin {foo-admin}``
+* ``limited-access-cmd-directory foo/1.0 {/path/to/foo/sbin}``
+* ``modulefile-shell-cmd foo/1.0 bash foo-setup``
+* ``modulefile-use foo/1.0 {/path/to/foo/1.0/modulefiles}``
+
 Recording full modulefile content or subset of elements
 -------------------------------------------------------
 
@@ -191,6 +206,87 @@ using conditionals or specific evaluation scheme. Recording full content will
 work in any scenario whereas recording a subset limits cache usage. Moreover
 it is hard to determine, depending of the modulefile set, where cache can be
 used or not if only a subset of elements is recorded.
+
+Static elements
+---------------
+
+Starting Modules 5.8, a subset of elements can be recorded *in addition to*
+the full content of modulefiles. Full content is still what makes cache file
+usable in any scenario. The elements recorded save the ``scan`` evaluation of
+every modulefile for the searches that only need them: finding the modules
+that provide a command and collecting the modulepaths that modulefiles
+enable. Both are needed each time a command is run through the ``exec-cmd``
+sub-command. This mechanism is described in the :ref:`exec-cmd-sub-command`
+design notes.
+
+* Elements to record are selected with the :mconfig:`cache_static_elements`
+  configuration option: ``cmd``, ``shell-cmd`` and ``use``. Option is empty by
+  default: nothing changes for cache files unless a site opts in.
+* When option is set, :subcmd:`cachebuild` evaluates in ``scan`` mode every
+  modulefile it records with ``modulefile-content``, then lists the content
+  of the directories these modulefiles add to ``PATH`` if ``cmd`` is set.
+* Virtual modules defined by the rc files of the modulepath are evaluated the
+  same way, as a search evaluates them like the modulefiles. Each of them is
+  recorded by name with ``virtual-module``. Its elements are those of the
+  file it targets when cache file is built: they are used even if rc files
+  make it target another file for the user of cache file.
+* Content of the file a virtual module targets is not recorded, unless this
+  file is a modulefile of the modulepath. It is read when cache file is used,
+  to check it is a valid modulefile, like when no static element is recorded.
+* These elements are *static*: they are the result obtained by the user
+  building cache, for the shell cache is built from. They do not adapt to
+  who uses cache file, unlike modulefile content which is evaluated by each
+  user.
+* ``static-elements`` command lists the elements recorded in cache file. An
+  element it lists is known for every modulefile recorded with
+  ``modulefile-content`` and every virtual module recorded with
+  ``virtual-module``, even if no record follows for this module. This tells
+  apart a module that defines nothing from a cache file that does not record
+  the element.
+* This command is the first record of cache file. Records of the files come
+  next, unchanged, then those of the virtual modules. Element records of all
+  these modules are gathered at the end: each of them designates its module
+  by name.
+* No static element is recorded for a modulefile with limited access. Such
+  modulefile is evaluated when cache file is used.
+* Likewise, a virtual module is not recorded if the rc file defining it or
+  the file it targets has limited access. A file located out of the
+  modulepath has limited access if this file or one of its parent directories
+  cannot be read by anyone.
+* Elements are recorded by module name. A virtual module takes the place of
+  the modulefile it is named like: elements recorded under this name are
+  those of the virtual module when it is recorded, those of the modulefile
+  otherwise.
+* The principle applied to modulefiles with limited access is applied to
+  commands: a command only some users can execute is recorded with the
+  directory where to test it (``limited-access-cmd``) and a directory only
+  some users can access is recorded without its content
+  (``limited-access-cmd-directory``). What is recorded is the same whoever
+  builds cache file. Hidden files are not recorded as commands.
+* Static elements of a module are recorded even if this module is forbidden
+  for the user building cache. Rc files are evaluated by each user: a module
+  forbidden for current user is skipped when cache file is used.
+* ``cmd`` and ``shell-cmd`` elements are not supported on Windows platform,
+  where the ``cmd`` extra specifier returns an error: they are left out of
+  the elements to record when cache file is built there.
+
+When a cache file is used, the commands above fill structures indexed by
+modulepath and module name (``g_cacheStaticElt``, ``g_cacheStaticModule`` and
+``g_cacheModuleStaticElt``). ``modulefile-content`` flags the modulefile it
+records in ``g_cacheStaticModule``, like ``virtual-module`` does for a virtual
+module, whether cache file lists static elements or not: this flag tells that
+the elements listed, if any, are known for the module. No search structure is
+built at this time: most module commands do not need these elements. When an
+extra match search occurs, ``scanExtraMatchSearch`` determines the static
+elements that are enough to answer the query
+(``getStaticEltAnsweringSearch``). If cache file records all of them, modules
+described by cache file are not evaluated: their aliases, functions and
+modulepaths are copied into the ``g_scanModuleElt`` structure
+(``recordModuleStaticElt``), like their ``scan`` evaluation would have done.
+Command names stay in the cache structures, where the filtering step of the
+``cmd`` extra specifier looks up the names searched. Modules whose name is not
+described by cache file (modulefiles with limited access, virtual modules that
+are not recorded) are evaluated as usual.
 
 Cache validity
 --------------
@@ -235,6 +331,13 @@ version required).
 When generating cache file, minimal version required is set back to ``5.3`` as
 no change occurred on the cache file format since the introduction of the
 cache feature.
+
+Starting Modules 5.8, new commands are added to the cache file format to
+record static elements. Minimal version required is set to ``5.8`` when cache
+file contains such commands (``cache_static_elements`` option is set and at
+least one modulefile content or virtual module is recorded). It stays ``5.3``
+otherwise: a cache file generated with an empty option is still usable by
+older versions.
 
 As minimal Modules version check code is the same for cache file than for
 modulefile since the introduction of the cache feature, cache file has always
@@ -435,6 +538,14 @@ or higher mode.
 :mconfig:`mcookie_check` and :mconfig:`mcookie_version_check` options are both
 enabled when recording cache. This is produced with exact same content whether
 these options are enabled or not.
+
+When :mconfig:`cache_static_elements` option is set, modulefiles recorded
+with ``modulefile-content`` and virtual modules defined by the rc files
+recorded are evaluated in ``scan`` mode once all entries of the modulepath
+are collected. Errors raised by these evaluations are not reported, like for
+the ``scan`` evaluations of a module search, and loaded environment is not
+taken into account. ``module-info command`` returns ``cachebuild`` during
+these evaluations.
 
 cacheclear sub-command
 ----------------------

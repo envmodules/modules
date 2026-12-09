@@ -1090,6 +1090,12 @@ The following module sub-commands appeared on Modules 5.
  header indicates the oldest Modules version compatible with this cache file
  (5.3), rather than the version that generated the cache file.
 
+ Starting Modules 5.8, the elements listed in the
+ :mconfig:`cache_static_elements` configuration option are recorded in cache
+ file for each modulefile and virtual module, which are evaluated in *scan*
+ mode to get them. Minimal Modules version specified in the header of a cache
+ file holding such records is 5.8.
+
 :subcmd:`update`
 
  This sub-command is reintroduced (was part of Modules v3) as a simple alias
@@ -1168,7 +1174,8 @@ The following environment variables appeared on Modules 5.
 |            | :envvar:`__MODULES_PRIORITY_\<VAR\>`,                           |
 |            | :envvar:`MODULES_FAMILY_\<NAME\>_VERSION`,                      |
 |            | :envvar:`__MODULES_UMASK`, :envvar:`MODULES_SUBCMD_ALIAS`,      |
-|            | :envvar:`MODULES_COMMAND_NOT_FOUND`                             |
+|            | :envvar:`MODULES_COMMAND_NOT_FOUND`,                            |
+|            | :envvar:`MODULES_CACHE_STATIC_ELEMENTS`                         |
 +------------+-----------------------------------------------------------------+
 
 Modules Specific Tcl Commands
@@ -1421,7 +1428,7 @@ The following Modules configuration option has been introduced on Modules 5.
 +------------+-----------------------------------------------------------------+
 | 5.8        | :mconfig:`avail_json_output`, :mconfig:`list_json_output`,      |
 |            | :mconfig:`spider_json_output`, :mconfig:`subcmd_alias`,         |
-|            | :mconfig:`command_not_found`                                    |
+|            | :mconfig:`command_not_found`, :mconfig:`cache_static_elements`  |
 +------------+-----------------------------------------------------------------+
 
 :mconfig:`auto_handling`

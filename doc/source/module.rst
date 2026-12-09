@@ -907,11 +907,22 @@ Module Sub-Commands
  modulefile error messages are recorded. With all these information, the sole
  cache file is evaluated to know what is available within modulepath.
 
+ When the :mconfig:`cache_static_elements` configuration option is set, every
+ modulefile whose content is recorded is also evaluated in *scan* mode to
+ record the elements it defines that are listed in this option: commands
+ found in the directories it adds to :envvar:`PATH`, shell aliases and
+ functions it defines or modulepaths it enables. Virtual modules defined by
+ the rc files whose content is recorded are evaluated the same way. A cache
+ file holding such records requires Modules 5.8 or newer to be used.
+
  See :ref:`Module cache` section for more details on module cache mechanism.
 
  .. only:: html or latex
 
     .. versionadded:: 5.3
+
+    .. versionchanged:: 5.8
+       Static elements recorded when :mconfig:`cache_static_elements` is set
 
 .. subcmd:: cacheclear
 
@@ -1096,6 +1107,22 @@ Module Sub-Commands
   .. only:: html or latex
 
      .. versionadded:: 5.3
+
+ .. mconfig:: cache_static_elements
+
+  List of the elements defined by modulefiles to record in cache files in
+  addition to their content.
+
+  Default value is an empty list. It can be changed at installation time with
+  :instopt:`--with-cache-static-elements` option. The
+  :envvar:`MODULES_CACHE_STATIC_ELEMENTS` environment variable is defined by
+  :subcmd:`config` sub-command when changing this configuration option from
+  its default value. See :envvar:`MODULES_CACHE_STATIC_ELEMENTS` description
+  for details.
+
+  .. only:: html or latex
+
+     .. versionadded:: 5.8
 
  .. mconfig:: collection_pin_version
 
@@ -2176,6 +2203,9 @@ Module Sub-Commands
 
  As every available modulefile is evaluated to find those providing *cmd*, it
  is advised to build and use :ref:`Module cache` to improve search speed.
+ When cache files record the ``cmd``, ``shell-cmd`` and ``use`` elements (see
+ :mconfig:`cache_static_elements` configuration option), the search is made
+ without evaluating the modulefiles they describe.
 
  .. only:: html or latex
 
@@ -4650,6 +4680,13 @@ Cache files are generated with :subcmd:`cachebuild` sub-command. This command
 has to be run by someone who owns write access in modulepath directory to
 create cache file.
 
+Some of the elements defined by modulefiles may also be recorded in cache
+file: the commands they provide and the modulepaths they enable (see
+:mconfig:`cache_static_elements` configuration option). When such elements
+are recorded, searching the modules that provide a command or collecting all
+the modulepaths that can be enabled does not require to evaluate the
+modulefiles described by cache file.
+
 Cache files are used any time a module search occurs in modulepaths. They are
 analyzed for instance during :subcmd:`avail`, :subcmd:`spider`,
 :subcmd:`load`, :subcmd:`display` or :subcmd:`whatis` sub-commands.
@@ -5437,6 +5474,64 @@ ENVIRONMENT
 
     .. versionadded:: 5.3
 
+.. envvar:: MODULES_CACHE_STATIC_ELEMENTS
+
+ A colon separated list of the elements defined by modulefiles that the
+ :subcmd:`cachebuild` sub-command records in cache files in addition to the
+ content of these modulefiles.
+
+ Accepted elements that can be set in value list are:
+
+ * ``cmd``: commands found in the directories modulefile adds to the
+   :envvar:`PATH` environment variable
+ * ``shell-cmd``: shell aliases and shell functions modulefile defines
+ * ``use``: modulepaths modulefile enables
+
+ When an element is set, every modulefile whose content is recorded in cache
+ file is evaluated in *scan* mode when cache file is built, as well as every
+ virtual module defined by an rc file whose content is recorded. What is
+ obtained from this evaluation for the element is recorded. These elements
+ are said *static*: they are determined when cache file is built, for the
+ user and the shell that build it, and are read as is when cache file is
+ used.
+
+ When a cache file is used, the static elements it contains are taken into
+ account whatever the value of this variable. A module search that only
+ requires recorded elements does not evaluate the modulefiles described by
+ this cache file: the ``cmd`` :ref:`extra specifier<Extra specifier>` requires
+ ``cmd`` and ``shell-cmd`` elements, the ``use`` extra specifier and the
+ collect of modulepaths made by :subcmd:`spider` sub-command require the
+ ``use`` element. With these three elements recorded, the :subcmd:`exec-cmd`
+ sub-command finds the modules providing a command without evaluating any
+ modulefile of the cached modulepaths. Other kinds of search still evaluate
+ modulefiles.
+
+ Commands are recorded by name. Those that only some users can execute are
+ recorded with their directory, to test when cache file is used if current
+ user can run them. Hidden files, whose name starts with a dot, are not
+ recorded as commands. Content of a directory that is not accessible by
+ everyone is not recorded: it is searched when cache file is used. No static
+ element is recorded for a modulefile that is not readable by everyone, nor
+ for a virtual module if the rc file defining it or the file it targets is
+ not readable by everyone. Such modules are evaluated when cache file is
+ used.
+
+ Shell aliases and functions are recorded for the shell :subcmd:`cachebuild`
+ is run from: they are only known from cache file by the users of this shell.
+ A command added to or removed from a directory after cache file build is not
+ seen until cache file is built again.
+
+ The ``cmd`` and ``shell-cmd`` elements are not supported on Windows platform:
+ they are not recorded when cache file is built there.
+
+ This environment variable value supersedes the default value set in the
+ :mconfig:`cache_static_elements` configuration option. It can be defined
+ with the :subcmd:`config` sub-command.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
 .. envvar:: MODULES_CMD
 
  The location of the active module command script.
@@ -5643,7 +5738,9 @@ ENVIRONMENT
 
  As every mistyped command triggers the evaluation of all available
  modulefiles to find those providing it, it is advised to build and use
- :ref:`Module cache` when this mechanism is enabled.
+ :ref:`Module cache` when this mechanism is enabled, with the commands and
+ modulepaths defined by modulefiles recorded in cache files (see
+ :mconfig:`cache_static_elements` configuration option).
 
  This environment variable value supersedes the default value set in the
  :mconfig:`command_not_found` configuration option. It can be defined with

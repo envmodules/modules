@@ -100,9 +100,167 @@ proc getLimitedAccessesInDirectory {modpath} {
    return [array get limited_arr]
 }
 
+# Get kind of access to a directory: limited if this directory or one of its
+# parent directories cannot be read or searched by current user or by other
+# users, none if directory does not exist, open otherwise. Non-existence can
+# only be stated if every parent directory is accessible.
+proc getDirectoryAccessKind {dir} {
+   if {![info exists ::g_directoryAccess($dir)]} {
+      set pardir [file dirname $dir]
+      set kind [expr {$pardir eq $dir ? {open} : [getDirectoryAccessKind\
+         $pardir]}]
+      if {$kind eq {open}} {
+         if {![file isdirectory $dir]} {
+            set kind none
+         } elseif {[isFileAccessLimited $dir 1]} {
+            set kind limited
+         }
+      }
+      set ::g_directoryAccess($dir) $kind
+   }
+   return $::g_directoryAccess($dir)
+}
+
+# Get names of the commands found in directory: list of those that anyone can
+# execute then list of those only some users can execute
+proc getCmdsInDirectory {dir} {
+   if {![info exists ::g_cmdsInDirectory($dir)]} {
+      set open_list [list]
+      set limited_list [list]
+      # hidden files are left out: a name starting with a dot tells that
+      # file is not a command to expose
+      foreach name [lsort [glob -nocomplain -tails -directory $dir *]] {
+         set fpath $dir/$name
+         if {[file isfile $fpath] && ![catch {file attributes $fpath\
+            -permissions} perms]} {
+            # execution right for other, then for owner or group
+            if {[string index $perms end] & 1} {
+               lappend open_list $name
+            } elseif {([string index $perms end-1] & 1) || ([string index\
+               $perms end-2] & 1)} {
+               lappend limited_list $name
+            }
+         }
+      }
+      set ::g_cmdsInDirectory($dir) [list $open_list $limited_list]
+   }
+   return $::g_cmdsInDirectory($dir)
+}
+
+# Evaluate in scan mode the modules of modpath listed in mod_list, where each
+# module name is followed by the file to evaluate, then return the cache
+# entries recording the static elements of elt_list they define.
+proc getModuleStaticEltCacheEntries {modpath mod_list elt_list} {
+   inhibitErrorReport
+   lappendState mode scan
+   # a module forbidden for current user is evaluated too: it may not be
+   # forbidden for the users of cache file
+   foreach {mod modfile} $mod_list {
+      ##nagelfar ignore Suspicious variable name
+      execute-modulefile $modfile $mod $mod $mod 0 0 0 $modpath
+   }
+   lpopState mode
+   clearScanEnv
+   uninhibitErrorReport
+
+   # scan structure gives the modules defining each name: get the names each
+   # module defines
+   foreach {elt scan_elt} {cmd cmd-dir shell-cmd shell-cmd use use} {
+      if {$elt in $elt_list} {
+         foreach {name name_mod_list} [getScanModuleElt $modpath $scan_elt] {
+            foreach mod [lsort -unique $name_mod_list] {
+               lappend mod_elt($mod:$elt) $name
+            }
+         }
+      }
+   }
+
+   set entry_list [list]
+   foreach {mod modfile} $mod_list {
+      if {[info exists mod_elt($mod:cmd)]} {
+         set cmd_list [list]
+         set limited_cmd_list [list]
+         set limited_dir_list [list]
+         foreach dir $mod_elt($mod:cmd) {
+            switch -- [getDirectoryAccessKind $dir] {
+               open {
+                  lassign [getCmdsInDirectory $dir] open_list dir_limited_list
+                  lappend cmd_list {*}$open_list
+                  if {[llength $dir_limited_list]} {
+                     lappend limited_cmd_list $dir $dir_limited_list
+                  }
+               }
+               limited {
+                  lappend limited_dir_list $dir
+               }
+            }
+         }
+         if {[llength $cmd_list]} {
+            lappend entry_list [list modulefile-cmd $mod [lsort -unique\
+               $cmd_list]]
+         }
+         if {[llength $limited_cmd_list]} {
+            lappend entry_list [list limited-access-cmd $mod\
+               {*}$limited_cmd_list]
+         }
+         if {[llength $limited_dir_list]} {
+            lappend entry_list [list limited-access-cmd-directory $mod\
+               $limited_dir_list]
+         }
+      }
+      # aliases and functions are those defined for current shell
+      if {[info exists mod_elt($mod:shell-cmd)]} {
+         set entry [list modulefile-shell-cmd $mod]
+         foreach name $mod_elt($mod:shell-cmd) {
+            lappend entry [list [getState shell]] $name
+         }
+         lappend entry_list $entry
+      }
+      if {[info exists mod_elt($mod:use)]} {
+         lappend entry_list [list modulefile-use $mod $mod_elt($mod:use)]
+      }
+   }
+   return $entry_list
+}
+
+# Get the virtual modules of modpath whose static elements can be recorded, as
+# a list of module name and targeted file. What is recorded must not disclose
+# anything to the users of cache file: a virtual module is retained if
+# content of the rc file defining it is recorded and if anyone can read the
+# file it targets. content_arrname is the array indexed by the path name of
+# the files of modpath whose content is recorded.
+proc getStaticVirtualModules {modpath content_arrname} {
+   upvar $content_arrname content_arr
+   set res_list [list]
+   foreach mod [lsort [array names ::g_moduleVirtual]] {
+      set rcfile $::g_sourceVirtual($mod)
+      set modfile $::g_moduleVirtual($mod)
+      if {![info exists content_arr($rcfile)] || [lindex [checkValidModule\
+         $modfile] 0] ne {true}} {
+         continue
+      }
+      # a file of modpath whose content is recorded can be read by anyone
+      # using cache file. limited access cannot be tested on Windows platform
+      if {[info exists content_arr($modfile)] || [getState is_win] ||\
+         ([getDirectoryAccessKind [file dirname $modfile]] eq {open} &&\
+         ![isFileAccessLimited $modfile 0])} {
+         lappend res_list $mod $modfile
+      }
+   }
+   return $res_list
+}
+
 # Build cache file content for given modulepath
 proc formatModuleCacheContent {modpath} {
    set content {}
+   set static_mod_list [list]
+   set static_elt_list [getConfList cache_static_elements]
+   # commands provided by modulefiles are not recorded on Windows platform,
+   # where they cannot be searched
+   if {[getState is_win]} {
+      lassign [getDiffBetweenList $static_elt_list [list cmd shell-cmd]]\
+         static_elt_list
+   }
    # rc files are evaluated during modulepath walk to apply the path ignore
    # patterns they may define: silence their evaluation errors like during
    # an avail-like walk (their bare content is recorded whether their code
@@ -158,6 +316,7 @@ proc formatModuleCacheContent {modpath} {
                lappend entry_list modulefile-content $elt [lindex\
                   $found_list($elt) 1]
                set fetch_content 1
+               lappend static_mod_list $elt $modpath/$elt
             }
             default {
                # also record obtained error to get all the information to
@@ -170,6 +329,7 @@ proc formatModuleCacheContent {modpath} {
       }
       # fetch file content
       if {$fetch_content} {
+         set content_arr($modpath/$elt) 1
          if {[catch {
             # file has been read during modulepath walk, to check modulefile
             # or evaluate rc file: content kept in memory is reused
@@ -183,9 +343,37 @@ proc formatModuleCacheContent {modpath} {
       append content "\n$entry_list"
    }
 
-   # prepend header if some content has been generated
+   # static elements are only recorded for the modulefiles whose content is
+   # recorded and for the virtual modules anyone gets from the rc files
+   # recorded: what a file with limited access defines must not be disclosed
+   # to the users that cannot read it
+   if {[llength $static_elt_list]} {
+      # virtual modules are recorded by name: their elements are those of
+      # the file they target for the user building cache
+      foreach {mod modfile} [getStaticVirtualModules $modpath content_arr] {
+         append content "\n[list virtual-module $mod]"
+         # a virtual module takes the place of the modulefile it is named
+         # like: elements recorded under this name are those of the former
+         dict set static_mod_list $mod $modfile
+      }
+   }
+   set is_static [expr {[llength $static_elt_list] && [llength\
+      $static_mod_list]}]
+   if {$is_static} {
+      foreach static_entry [getModuleStaticEltCacheEntries $modpath\
+         $static_mod_list $static_elt_list] {
+         append content "\n$static_entry"
+      }
+      # command listing the elements recorded comes first: it tells what is
+      # known for the modules recorded after it
+      set content "\n[list static-elements $static_elt_list]$content"
+   }
+
+   # prepend header if some content has been generated. new cache commands
+   # raise the minimal version required to use cache file
    if {[string length $content]} {
-      set cache_header "#%Module[getState cache_mcookie_version]"
+      set cache_header "#%Module[getState [expr {$is_static ?\
+         {cache_static_mcookie_version} : {cache_mcookie_version}}]]"
       set content $cache_header$content
    }
 
@@ -254,7 +442,12 @@ proc execute-cachefile {cachefile modpath} {
          modulefile-content modulerc-content modulerc-content\
          modulefile-invalid modulefile-invalid limited-access-file\
          limited-access-file limited-access-directory\
-         limited-access-directory reportInternalBug reportInternalBug\
+         limited-access-directory static-elements static-elements\
+         virtual-module virtual-module modulefile-cmd modulefile-cmd\
+         limited-access-cmd limited-access-cmd\
+         limited-access-cmd-directory limited-access-cmd-directory\
+         modulefile-shell-cmd modulefile-shell-cmd modulefile-use\
+         modulefile-use reportInternalBug reportInternalBug\
          readCacheContent readCacheContent formatErrStackTrace\
          formatErrStackTrace]
 
@@ -318,6 +511,10 @@ proc modulefile-content {mod mtime header content} {
    # with same information structure than findModules result
    lappend ::g_cacheModpath([currentState modulepath]) $mod [list modulefile\
       $mtime $modfile]
+
+   # static elements listed by cache file, if any, are known for this
+   # modulefile, even if no record follows for them
+   set ::g_cacheStaticModule([currentState modulepath]:$mod) 1
 }
 
 # cache file command to record modulerc content
@@ -353,6 +550,74 @@ proc limited-access-file {mod} {
 # gather modulepath limited access files in specific structure
 proc limited-access-directory {dir} {
    lappend ::g_cacheDLimitedModpath([currentState modulepath]) $dir 1
+}
+
+# cache file command to list the static elements recorded for each modulefile
+# whose content is recorded and for each virtual module recorded
+proc static-elements {elt_list} {
+   set ::g_cacheStaticElt([currentState modulepath]) $elt_list
+}
+
+# cache file command to record a virtual module: static elements listed by
+# cache file are known for this module, even if no record follows for them.
+# they are those of the file it targets for the user building cache
+proc virtual-module {mod} {
+   set ::g_cacheStaticModule([currentState modulepath]:$mod) 1
+}
+
+# cache file command to record the commands anyone can execute found in the
+# directories modulefile adds to PATH
+proc modulefile-cmd {mod name_list} {
+   set ::g_cacheModuleStaticElt([currentState modulepath]:$mod:cmd)\
+      $name_list
+}
+
+# cache file command to record the commands only some users can execute:
+# pairs of directory and list of names found in this directory
+proc limited-access-cmd {mod args} {
+   set ::g_cacheModuleStaticElt([currentState modulepath]:$mod:limited-cmd)\
+      $args
+}
+
+# cache file command to record the directories modulefile adds to PATH that
+# only some users can access
+proc limited-access-cmd-directory {mod dir_list} {
+   set ::g_cacheModuleStaticElt([currentState\
+      modulepath]:$mod:limited-cmd-dir) $dir_list
+}
+
+# cache file command to record the shell aliases and functions modulefile
+# defines: pairs of shell list and name
+proc modulefile-shell-cmd {mod args} {
+   set ::g_cacheModuleStaticElt([currentState modulepath]:$mod:shell-cmd)\
+      $args
+}
+
+# cache file command to record the modulepaths modulefile enables
+proc modulefile-use {mod modpath_list} {
+   set ::g_cacheModuleStaticElt([currentState modulepath]:$mod:use)\
+      $modpath_list
+}
+
+# Get static elements recorded in the cache file used for modulepath
+proc getCacheStaticEltList {modpath} {
+   if {[info exists ::g_cacheStaticElt($modpath)]} {
+      return $::g_cacheStaticElt($modpath)
+   }
+}
+
+# Is module mod described by the cache file of modpath: static elements this
+# cache file lists, if any, are known for it
+proc isCacheModuleStatic {modpath mod} {
+   return [info exists ::g_cacheStaticModule($modpath:$mod)]
+}
+
+# Get what cache file of modpath records for module mod on one kind of static
+# element
+proc getCacheModuleStaticElt {modpath mod kind} {
+   if {[info exists ::g_cacheModuleStaticElt($modpath:$mod:$kind)]} {
+      return $::g_cacheModuleStaticElt($modpath:$mod:$kind)
+   }
 }
 
 # finds all module-related files matching mod in the modulepath dir by looking

@@ -1120,6 +1120,21 @@ instance :instopt:`--without-modulepath<--with-modulepath>`):
 
     .. versionadded:: 4.2
 
+.. instopt:: --with-cache-static-elements=LIST
+
+ Specify the elements defined by modulefiles to record in cache files in
+ addition to their content. Elements accepted in LIST are: ``cmd``,
+ ``shell-cmd`` and ``use`` (elements in LIST are separated by ``:``).
+ (default=)
+
+ This installation option defines the default value of the
+ :mconfig:`cache_static_elements` configuration option which could be changed
+ after installation with the :subcmd:`config` sub-command.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
 .. instopt:: --with-dark-background-colors=SGRLIST
 
  Default color set to apply if terminal background color is defined to
@@ -1862,6 +1877,9 @@ installation.
 | :mconfig:`cache_buffer_bytes`     | ``32768``                                    | :envvar:`MODULES_CACHE_BUFFER_BYTES`         |              |           |
 +-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
 | :mconfig:`cache_expiry_secs`      | ``0``                                        | :envvar:`MODULES_CACHE_EXPIRY_SECS`          |              |           |
++-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
+| :mconfig:`cache_static_elements`  | *Empty by default*                           | :instopt:`--with-cache-static-elements`,     |              |           |
+|                                   |                                              | :envvar:`MODULES_CACHE_STATIC_ELEMENTS`      |              |           |
 +-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
 | :mconfig:`collection_pin_version` | ``0``                                        | :envvar:`MODULES_COLLECTION_PIN_VERSION`     |              |           |
 +-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+

@@ -3879,6 +3879,8 @@ proc getMatchingAnyModules {dir pattern_list fetch_mtime search filter} {
 proc searchSpiderModulePaths {query search filter} {
    set modpath_list [getModulePathList exiterronundef]
    set res_list [list]
+   # modulepaths enabled by modulefiles are needed whatever the query
+   setState ems_collect_use 1
    for {set i -1} {$i < [llength $modpath_list]} {incr i} {
       if {$i < 0} {
          set modpath {}
@@ -3898,6 +3900,7 @@ proc searchSpiderModulePaths {query search filter} {
          }
       }
    }
+   unsetState ems_collect_use
    return [list $modpath_list $res_list]
 }
 

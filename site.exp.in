@@ -114,6 +114,7 @@ set install_tagcolorname "@tagcolorname@"
 set install_stickypurge "@stickypurge@"
 
 set install_abortonerror "@abortonerror@"
+set install_cachestaticelements "@cachestaticelements@"
 
 set install_mcookieversioncheck "@mcookieversioncheck@"
 

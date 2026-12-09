@@ -1,0 +1,1019 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.30-cache/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/09
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		cachebuild, avail, spider, exec-cmd
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Tests static elements recorded in cache file
+#		}C%
+#
+##############################################################################
+
+# filesystem on Cygwin platform is responding in an unexpected way
+skip_if_os_in cygwin
+
+skip_if_quick_mode
+
+# tests rely on file permissions and on site configuration to get the same
+# result whatever the access rights set on the parent directories of the
+# testsuite and whatever the version number of the tested release
+if {!$is_file_perms_editable || $tcl_platform(user) eq {root} ||\
+    [is_config_locked extra_siteconfig]} {
+    send_user "\tskipping static elements in cache file tests\n"
+} else {
+
+set apps $env(HOME)/apps
+set static_mcookie_version 5.7
+
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+setenv_var MODULES_AVAIL_INDEPTH 1
+setenv_var MODULES_SPIDER_INDEPTH 1
+setenv_var MODULES_IMPLICIT_DEFAULT 1
+setenv_var MODULES_AVAIL_TERSE_OUTPUT alias:dirwsym:sym:tag
+setenv_var MODULES_SPIDER_TERSE_OUTPUT alias:dirwsym:sym:tag
+# only the modulefiles matching the name searched are evaluated in scan mode
+setenv_var MODULES_SEARCH_MATCH starts_with
+
+# directories under test home are accessible to anyone unless permissions
+# set below say otherwise, cache files with static elements can be used
+set staticconf $env(HOME)/siteconfig-static.tcl
+set fid [open $staticconf w]
+puts $fid "set ::g_directoryAccess($env(HOME)) open"
+puts $fid {if {[info exists ::env(TESTSUITE_STATIC_RELEASE)]} {
+    setState modules_release $::env(TESTSUITE_STATIC_RELEASE)
+}}
+# permissions of a file cannot be fetched
+puts $fid {if {[info exists ::env(TESTSUITE_STATIC_NOATTR)]} {
+    rename ::file ::__file
+    proc ::file {args} {
+        if {[lindex $args 0] eq {attributes} && [string match */xopen\
+            [lindex $args 1]]} {
+            error {cannot get attributes}
+        }
+        return [uplevel 1 [list ::__file {*}$args]]
+    }
+}}
+close $fid
+setenv_var MODULES_SITECONFIG $staticconf
+setenv_var TESTSUITE_STATIC_RELEASE $static_mcookie_version.0
+
+proc create_cmd_file {fpath perms} {
+    file mkdir [file dirname $fpath]
+    close [open $fpath w]
+    file attributes $fpath -permissions $perms
+}
+
+# xgroup cannot be executed by its owner, unlike the other members of its
+# group. dup directory holds a command also found in open directory. files of
+# open directory are not created in the order their names are sorted
+foreach {f perms} [list open/bin/xowner 0700 open/bin/xopen 0755\
+    open/bin/xgroup 0070 open/bin/nexec 0644 open/bin/.xhid 0755\
+    open/bin/xgone 0755 lim/bin/xlim 0755 via/bin/xvia 0755\
+    limmod/bin/xlimmod 0755 dup/bin/xopen 0755 dup/bin/xdup 0755\
+    dup/bin/xduplim 0700] {
+    create_cmd_file $apps/$f $perms
+}
+file mkdir $apps/open/bin/xdir
+if {$is_symlink_supported} {
+    file link -symbolic $apps/open/bin/xlink $apps/open/bin/xopen
+    file link -symbolic $apps/open/bin/xlinknoexec $apps/open/bin/nexec
+}
+# directory whose parent directory has limited access
+file attributes $apps/lim -permissions 0700
+
+# every modulefile reports its scan evaluation
+set header "#%Module
+if {\[module-info mode scan\]} {
+    puts stderr \"scan \[module-info name\]\"
+}"
+array set modc [list\
+    err/1.0 "$header
+set-alias xerr {echo alias}
+error {scan issue}"\
+    lim/1.0 "$header
+prepend-path PATH $apps/lim/bin"\
+    limmod/1.0 "$header
+prepend-path PATH $apps/limmod/bin"\
+    multi/1.0 "$header
+prepend-path PATH $apps/nodir/bin:$apps/open/bin $apps/lim/bin relative/bin
+append-path PATH $apps/open/bin/xopen /path/to/unk/bin $apps/lim/nodir
+append-path PATH $apps/dup/bin
+set-alias xmulti {echo alias}"\
+    open/1.0 "$header
+append-path PATH $apps/open/bin
+setenv FOO bar
+if {\[module-info mode scan\] && \[info exists env(TESTSUITE_STATIC_INFO)\]} {
+    puts stderr \"command \[module-info command\]\"
+}"\
+    plain/1.0 $header\
+    sh/1.0 "$header
+set-alias xalias {echo alias}
+set-function xfunc {echo func}
+set-alias xfunc {echo alias}
+set-function xfonly {echo func}
+if {\[is-loaded open\]} {
+    set-alias xloaded {echo alias}
+}"\
+    use/1.0 "$header
+module use $mp2
+append-path MODULEPATH /path/to/other
+module use {\$TESTSUITE_STATIC_DIR/ref} relmp"\
+]
+set viamodc "$header
+prepend-path PATH $apps/via/bin"
+set modrcc "#%Module
+if {\[info exists env(TESTSUITE_STATIC_RC)\]} {
+    switch -- \$env(TESTSUITE_STATIC_RC) {
+        forbid {
+            module-forbid open/1.0
+        }
+        virtual {
+            module-virtual virt/1.0 ./open/1.0
+        }
+        override {
+            module-virtual open/1.0 $apps/virt/modulefile
+        }
+    }
+}"
+
+proc create_modulefile {fpath content} {
+    file mkdir [file dirname $fpath]
+    set fid [open $fpath w]
+    puts $fid $content
+    close $fid
+}
+
+foreach mod [array names modc] {
+    create_modulefile $mp1/$mod $modc($mod)
+}
+create_modulefile $mp1/.modulerc $modrcc
+create_modulefile $mp2/viamod/1.0 $viamodc
+# modulefile with limited access is not recorded in cache file
+file attributes $mp1/limmod/1.0 -permissions 0600
+
+# virtual modules: a module provides the command, the alias and the modulepath
+# named after it, which tells under which name a file is evaluated. commands
+# are found in a different directory whether file is located in modulepath or
+# out of it
+set mpv $env(HOME)/mpvirt1
+set mpvcache $mpv/.modulecache
+proc get_virt_content {bindir} {
+    return "$::header
+prepend-path PATH $::apps/\[file dirname \[module-info name\]\]/$bindir
+set-alias a\[file dirname \[module-info name\]\] {echo alias}
+module use /path/to/\[file dirname \[module-info name\]\]"
+}
+set virtc [get_virt_content bin]
+set virtextc [get_virt_content vbin]
+set virtrcc "#%Module
+modulepath-ignore ign
+module-virtual vin/1.0 ./tgt/1.0
+module-virtual vign/1.0 ./ign/generic
+module-virtual vout/1.0 $apps/virt/modulefile
+module-virtual vlimfile/1.0 $apps/virt/limfile
+module-virtual vlimdir/1.0 $apps/lim/modulefile
+module-virtual vlimin/1.0 ./limtgt/1.0
+module-virtual tgt/1.0 $apps/virt/modulefile
+module-virtual limtgt/1.0 $apps/virt/modulefile
+module-virtual vnofile/1.0 $apps/virt/nofile
+module-virtual vinvalid/1.0 $apps/virt/invalid
+if {\[info exists env(TESTSUITE_STATIC_VIRT)\]} {
+    module-virtual vout/1.0 ./tgt/1.0
+    module-virtual vlate/1.0 $apps/virt/modulefile
+}"
+set virtlimrcc "#%Module
+module-virtual vlimrc/1.0 $apps/virt/modulefile"
+# other modulepath
+set mpv2 $env(HOME)/mpvirt2
+set mpv2cache $mpv2/.modulecache
+set virtrc2c "#%Module
+if {\[module-info mode scan\]} {
+    puts stderr {rc file evaluated in scan mode}
+}
+module-virtual vother/1.0 $apps/virt/modulefile"
+create_modulefile $mpv/tgt/1.0 $virtc
+create_modulefile $mpv/limtgt/1.0 $virtc
+create_modulefile $mpv/ign/generic $virtc
+create_modulefile $mpv/.modulerc $virtrcc
+create_modulefile $mpv/sub/.modulerc $virtlimrcc
+create_modulefile $mpv2/.modulerc $virtrc2c
+create_modulefile $apps/virt/modulefile $virtextc
+create_modulefile $apps/virt/limfile $virtextc
+create_modulefile $apps/virt/invalid {no magic cookie}
+create_modulefile $apps/lim/modulefile $virtextc
+file attributes $mpv/limtgt/1.0 -permissions 0600
+file attributes $mpv/sub/.modulerc -permissions 0600
+file attributes $apps/virt/limfile -permissions 0600
+foreach f [list tgt/bin/xtgt tgt/vbin/xtgtv vin/bin/xvin vign/bin/xvign\
+    vlimin/bin/xvlimin vout/bin/xvoutin vout/vbin/xvout\
+    vlimfile/vbin/xvlimfile vlimdir/vbin/xvlimdir vlimrc/vbin/xvlimrc\
+    limtgt/vbin/xlimtgt vlate/vbin/xvlate vglob/vbin/xvglob] {
+    create_cmd_file $apps/$f 0755
+}
+
+# get static elements expected to be recorded for module mod providing cmd
+proc get_virt_static {mod cmd elt_list} {
+    set name [file dirname $mod]
+    set tscache {}
+    if {{cmd} in $elt_list && $cmd ne {}} {
+        append tscache \n[list modulefile-cmd $mod $cmd]
+    }
+    if {{shell-cmd} in $elt_list} {
+        append tscache \n[list modulefile-shell-cmd $mod bash a$name]
+    }
+    if {{use} in $elt_list} {
+        append tscache \n[list modulefile-use $mod /path/to/$name]
+    }
+    return $tscache
+}
+
+# get expected content of mpv cache file when elt_list is recorded
+proc get_virt_cache {elt_list} {
+    set tscache "#%Module$::static_mcookie_version"
+    append tscache \n[list static-elements $elt_list]
+    append tscache \n[list modulerc-content .modulerc #%Module\
+        $::virtrcc\n]
+    append tscache "\nlimited-access-file limtgt/1.0"
+    append tscache "\nlimited-access-file sub/.modulerc"
+    append tscache \n[list modulefile-content tgt/1.0 [file mtime\
+        $::mpv/tgt/1.0] #%Module $::virtc\n]
+    # virtual module named like an entry that is not a recorded modulefile
+    append tscache \n[list virtual-module limtgt/1.0]
+    # virtual module named like a recorded modulefile
+    append tscache \n[list virtual-module tgt/1.0]
+    # virtual module is recorded by name, wherever is the file it targets
+    append tscache \n[list virtual-module vign/1.0]
+    append tscache \n[list virtual-module vin/1.0]
+    append tscache \n[list virtual-module vout/1.0]
+    # elements come last: those of modulefiles then those of virtual modules.
+    # elements recorded under the name of a modulefile are those of the
+    # virtual module named like it
+    foreach {mod cmd} [list tgt/1.0 xtgtv limtgt/1.0 xlimtgt vign/1.0 xvign\
+        vin/1.0 xvin vout/1.0 xvout] {
+        append tscache [get_virt_static $mod $cmd $elt_list]
+    }
+    return $tscache
+}
+
+# modulepath located in another modulepath: same file is a different module
+set mpn $env(HOME)/mpnest
+create_modulefile $mpn/sub/tool "#%Module
+prepend-path PATH $apps/nest/\[module-info name\]/bin"
+create_cmd_file $apps/nest/sub/tool/bin/xsubtool 0755
+create_cmd_file $apps/nest/tool/bin/xtool 0755
+
+# commands expected to be recorded for each modulefile: hidden file is left
+# out. names found in several directories are gathered in a sorted list where
+# each of them appears once
+set open_name_list [list xgone xopen]
+if {$is_symlink_supported} {
+    set open_name_list [list xgone xlink xopen]
+}
+array set static_cmd [list\
+    lim/1.0 [list [list limited-access-cmd-directory lim/1.0 [list\
+        $apps/lim/bin]]]\
+    multi/1.0 [list [list modulefile-cmd multi/1.0 [list xdup\
+        {*}$open_name_list]] [list limited-access-cmd multi/1.0\
+        $apps/open/bin [list xgroup xowner] $apps/dup/bin [list xduplim]]\
+        [list limited-access-cmd-directory multi/1.0 [list $apps/lim/bin\
+        $apps/lim/nodir]]]\
+    open/1.0 [list [list modulefile-cmd open/1.0 $open_name_list] [list\
+        limited-access-cmd open/1.0 $apps/open/bin [list xgroup xowner]]]\
+]
+array set static_shell-cmd [list\
+    err/1.0 [list [list modulefile-shell-cmd err/1.0 bash xerr]]\
+    multi/1.0 [list [list modulefile-shell-cmd multi/1.0 bash xmulti]]\
+    sh/1.0 [list [list modulefile-shell-cmd sh/1.0 bash xalias bash xfunc\
+        bash xfonly]]\
+]
+# modulepaths are recorded in their absolute form, once variable references
+# are resolved
+array set static_use [list\
+    use/1.0 [list [list modulefile-use use/1.0 [list $mp2 /path/to/other\
+        /path/to/static/ref $mp1/use/relmp]]]\
+]
+
+# get expected content of mp1 cache file when elt_list is recorded
+proc get_static_cache {elt_list} {
+    set tscache "#%Module$::static_mcookie_version"
+    append tscache \n[list static-elements $elt_list]
+    append tscache \n[list modulerc-content .modulerc #%Module\
+        $::modrcc\n]
+    # elements of modulefiles are recorded after all the file records
+    set tsstatic {}
+    foreach mod [lsort [array names ::modc]] {
+        if {$mod eq {limmod/1.0}} {
+            append tscache "\nlimited-access-file $mod"
+            continue
+        }
+        append tscache \n[list modulefile-content $mod [file mtime\
+            $::mp1/$mod] #%Module $::modc($mod)\n]
+        foreach elt $elt_list {
+            if {[info exists ::static_${elt}($mod)]} {
+                foreach entry [set ::static_${elt}($mod)] {
+                    append tsstatic \n$entry
+                }
+            }
+        }
+    }
+    return $tscache$tsstatic
+}
+
+# check sorted lines of stderr, as modulefiles are scanned in any order
+proc test_sorted_err {shell cmd line_list} {
+    _test_sub $shell $cmd
+    set err_line_list [lsort [split [string trimright $::comp_error \n] \n]]
+    if {$err_line_list eq [lsort $line_list]} {
+        pass "$cmd ($shell)"
+    } else {
+        fail "$cmd ($shell)"
+        send_user "ERR: '$err_line_list'#>\nEXP: '[lsort $line_list]'#>\n"
+    }
+}
+
+# check that the cache commands recording static elements are not traced
+# when cachefile is evaluated in debug mode, like the other cache commands
+proc test_cache_cmd_not_traced {shell cmd cachefile} {
+    _test_sub $shell $cmd
+    set cache_cmd_re "execute-cachefile: ([join [list static-elements\
+        virtual-module modulefile-cmd limited-access-cmd\
+        limited-access-cmd-directory modulefile-shell-cmd modulefile-use]\
+        |]) "
+    if {[string first "Evaluate cache file: '$cachefile'" $::comp_error] !=\
+        -1 && ![regexp $cache_cmd_re $::comp_error]} {
+        pass "$cmd ($shell)"
+    } else {
+        fail "$cmd ($shell)"
+        send_user "ERR: '$::comp_error'#>\n"
+    }
+}
+
+# scan messages obtained when cache is built or when no cache file is used
+set scan_cache_list [list]
+set scan_all_list [list]
+foreach mod [lsort [array names modc]] {
+    lappend scan_all_list "scan $mod"
+    if {$mod ne {limmod/1.0}} {
+        lappend scan_cache_list "scan $mod"
+    }
+}
+# modulefile with limited access is evaluated when cache file is used
+set scan_lim "scan limmod/1.0"
+
+setenv_var MODULEPATH $mp1
+setenv_var TESTSUITE_STATIC_DIR /path/to/static
+
+
+#
+# cache build
+#
+
+# option value
+set tserr "$error_msgs: Invalid element in value list for config. option\
+    'cache_static_elements'\n  Allowed elements are: cmd shell-cmd use\
+    (separated by ':')"
+testouterr_cmd sh {config cache_static_elements cmd:foo} ERR $tserr
+set ans [list]
+lappend ans [list set MODULES_CACHE_STATIC_ELEMENTS cmd:use]
+testouterr_cmd sh {config cache_static_elements cmd:use} $ans {}
+
+# no static element recorded when option is empty: no scan evaluation and
+# regular minimal version required
+setenv_var MODULES_CACHE_STATIC_ELEMENTS {}
+set tscache "#%Module$cache_mcookie_version"
+append tscache \n[list modulerc-content .modulerc #%Module $modrcc\n]
+foreach mod [lsort [array names modc]] {
+    if {$mod eq {limmod/1.0}} {
+        append tscache "\nlimited-access-file $mod"
+    } else {
+        append tscache \n[list modulefile-content $mod [file mtime\
+            $mp1/$mod] #%Module $modc($mod)\n]
+    }
+}
+testouterrfile_cmd bash "cachebuild $mp1" OK [msg_create $mp1cache]\
+    $mp1cache $tscache
+
+# all elements recorded
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd:use
+set tserr [join $scan_cache_list \n]\n[msg_create $mp1cache]
+testouterrfile_cmd bash "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list cmd shell-cmd use]]
+
+# each element alone
+foreach elt [list cmd shell-cmd use] {
+    setenv_var MODULES_CACHE_STATIC_ELEMENTS $elt
+    testouterrfile_cmd bash "cachebuild $mp1" OK $tserr $mp1cache\
+        [get_static_cache [list $elt]]
+}
+
+# aliases and functions recorded for the shell cache is built from
+setenv_var MODULES_CACHE_STATIC_ELEMENTS shell-cmd
+array set static_shell_cmd_bash [array get static_shell-cmd]
+# function is not recorded from a shell where it cannot be defined
+array set static_shell-cmd [list\
+    err/1.0 [list [list modulefile-shell-cmd err/1.0 tcsh xerr]]\
+    multi/1.0 [list [list modulefile-shell-cmd multi/1.0 tcsh xmulti]]\
+    sh/1.0 [list [list modulefile-shell-cmd sh/1.0 tcsh xalias tcsh xfunc]]\
+]
+testouterrfile_cmd tcsh "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list shell-cmd]]
+# nothing recorded from a shell unable to run them
+array unset static_shell-cmd
+testouterrfile_cmd python "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list shell-cmd]]
+testouterrfile_cmd cmd "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list shell-cmd]]
+array set static_shell-cmd [array get static_shell_cmd_bash]
+
+# file whose permissions cannot be fetched is not recorded
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd
+setenv_var TESTSUITE_STATIC_NOATTR 1
+array set static_cmd_all [array get static_cmd]
+foreach mod [list multi/1.0 open/1.0] {
+    lset static_cmd($mod) 0 2 [lsearch -all -inline -not -exact [lindex\
+        $static_cmd($mod) 0 2] xopen]
+}
+testouterrfile_cmd bash "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list cmd]]
+array set static_cmd [array get static_cmd_all]
+unsetenv_var TESTSUITE_STATIC_NOATTR
+
+# elements of a module forbidden for the user building cache are recorded:
+# this module may not be forbidden for the users of cache file
+setenv_var TESTSUITE_STATIC_RC forbid
+testouterrfile_cmd bash "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list cmd]]
+unsetenv_var TESTSUITE_STATIC_RC
+
+# scan evaluation is made on behalf of cachebuild sub-command
+setenv_var TESTSUITE_STATIC_INFO 1
+testouterr_cmd bash "cachebuild $mp1" OK [string map [list "scan\
+    open/1.0" "scan open/1.0\ncommand cachebuild"] $tserr]
+unsetenv_var TESTSUITE_STATIC_INFO
+
+# modules loaded when cache is built are not taken into account
+setenv_var MODULES_CACHE_STATIC_ELEMENTS shell-cmd
+setenv_loaded_module [list open/1.0] [list $mp1/open/1.0]
+testouterrfile_cmd bash "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list shell-cmd]]
+unsetenv_loaded_module
+
+# nothing to record in modulepath
+file mkdir $env(HOME)/mpempty
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd:use
+testouterr_cmd bash "cachebuild $env(HOME)/mpempty" OK [msg_create\
+    $env(HOME)/mpempty/.modulecache $warn_cache_nothingtorec]
+# warning is reported once the modulefiles of another modulepath are evaluated
+testouterr_cmd bash "cachebuild $mp1 $env(HOME)/mpempty" OK\
+    $tserr\n\n[msg_create $env(HOME)/mpempty/.modulecache\
+    $warn_cache_nothingtorec]
+file delete $env(HOME)/mpempty
+
+# no modulefile content recorded in cache file: no static element and regular
+# minimal version required
+create_modulefile $env(HOME)/mpnomod/.modulerc #%Module
+set tscache "#%Module$cache_mcookie_version"
+append tscache \n[list modulerc-content .modulerc #%Module #%Module\n]
+testouterrfile_cmd bash "cachebuild $env(HOME)/mpnomod" OK [msg_create\
+    $env(HOME)/mpnomod/.modulecache] $env(HOME)/mpnomod/.modulecache $tscache
+# unless a virtual module is recorded
+set tsmodrc "#%Module\nmodule-virtual vout/1.0 $apps/virt/modulefile"
+create_modulefile $env(HOME)/mpnomod/.modulerc $tsmodrc
+set tscache "#%Module$static_mcookie_version"
+append tscache \n[list static-elements [list cmd shell-cmd use]]
+append tscache \n[list modulerc-content .modulerc #%Module $tsmodrc\n]
+append tscache \n[list virtual-module vout/1.0]
+append tscache [get_virt_static vout/1.0 xvout [list cmd shell-cmd use]]
+testouterrfile_cmd bash "cachebuild $env(HOME)/mpnomod" OK "scan\
+    vout/1.0\n[msg_create $env(HOME)/mpnomod/.modulecache]"\
+    $env(HOME)/mpnomod/.modulecache $tscache
+file delete -force $env(HOME)/mpnomod
+
+
+#
+# cache use: all elements recorded
+#
+
+testouterrfile_cmd bash "cachebuild $mp1" OK $tserr $mp1cache\
+    [get_static_cache [list cmd shell-cmd use]]
+# modulefiles of a modulepath without cache file are evaluated, to collect
+# modulepaths then to get the commands they provide
+testouterr_cmd bash {spider -t cmd:xvia} OK "$scan_lim\nscan\
+    viamod/1.0\n$scan_lim\nscan viamod/1.0\nviamod/1.0"
+testouterr_cmd bash "cachebuild $mp2" OK "scan viamod/1.0\n[msg_create\
+    $mp2cache]"
+# option only affects cache build
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+
+# cache commands recording static elements are known by linter
+set nagelfar_script [glob -nocomplain nagelfar*/nagelfar.tcl]
+if {[string length $nagelfar_script]} {
+    setenv_var MODULES_TCL_LINTER $nagelfar_script
+    testouterr_cmd sh "lint $mp1cache" OK {}
+    unsetenv_var MODULES_TCL_LINTER
+}
+# variable references in modulepaths are resolved when cache is built
+unsetenv_var TESTSUITE_STATIC_DIR
+
+# commands found without evaluating modulefiles described by cache file
+testouterr_cmd bash {avail -t cmd:xopen} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+# hidden file is not recorded
+testouterr_cmd bash {avail -t cmd:.xhid} OK $scan_lim
+testouterr_cmd bash {avail -t cmd:nexec} OK $scan_lim
+testouterr_cmd bash {avail -t cmd:xdir} OK $scan_lim
+testouterr_cmd bash {avail -t cmd:xunk} OK $scan_lim
+if {$is_symlink_supported} {
+    testouterr_cmd bash {avail -t cmd:xlink} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+    testouterr_cmd bash {avail -t cmd:xlinknoexec} OK $scan_lim
+}
+testouterr_cmd bash {avail -t open cmd:xopen} OK open/1.0
+testouterr_cmd bash {avail -t cmd:xunk,xopen} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+testouterr_cmd bash {avail -t cmd:xopen cmd:xlim} OK "$scan_lim\nmulti/1.0"
+testouterr_cmd bash {avail -t not:cmd:xopen} OK "$scan_lim\nerr/1.0\nlim/1.0\nlimmod/1.0\nplain/1.0\nsh/1.0\nuse/1.0"
+# tags are not defined by modulefiles
+setenv_loaded_module [list open/1.0] [list $mp1/open/1.0]
+testouterr_cmd bash {avail -t cmd:xopen tag:loaded} OK "$scan_lim\nopen/1.0 <L>"
+unsetenv_loaded_module
+testouterr_cmd bash {paths open cmd:xopen} [list [list text\
+    $mp1/open/1.0]] {}
+# command found in several directories of a modulefile
+testouterr_cmd bash {avail -t cmd:xdup} OK "$scan_lim\nmulti/1.0"
+
+# command only some users can execute: file is tested
+testouterr_cmd bash {avail -t cmd:xowner} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+testouterr_cmd bash {avail -t cmd:xgroup} OK $scan_lim
+file attributes $apps/open/bin/xgroup -permissions 0750
+testouterr_cmd bash {avail -t cmd:xgroup} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+# in each directory recorded for a modulefile
+testouterr_cmd bash {avail -t cmd:xduplim} OK "$scan_lim\nmulti/1.0"
+
+# directory with limited access: content is searched
+testouterr_cmd bash {avail -t cmd:xlim} OK "$scan_lim\nlim/1.0\nmulti/1.0"
+create_cmd_file $apps/lim/bin/xlimnew 0755
+testouterr_cmd bash {avail -t cmd:xlimnew} OK "$scan_lim\nlim/1.0\nmulti/1.0"
+file delete $apps/lim/bin/xlimnew
+
+# command added after cache build is not known, command removed is still
+create_cmd_file $apps/open/bin/xnew 0755
+testouterr_cmd bash {avail -t cmd:xnew} OK $scan_lim
+file delete $apps/open/bin/xgone
+testouterr_cmd bash {avail -t cmd:xgone} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+
+# modulefile with limited access is evaluated
+testouterr_cmd bash {avail -t cmd:xlimmod} OK "$scan_lim\nlimmod/1.0"
+
+# aliases and functions known for the shell cache is built from
+testouterr_cmd bash {avail -t cmd:xalias} OK "$scan_lim\nsh/1.0"
+testouterr_cmd bash {avail -t cmd:xfunc} OK "$scan_lim\nsh/1.0"
+testouterr_cmd bash {avail -t cmd:xfonly} OK "$scan_lim\nsh/1.0"
+testouterr_cmd bash {avail -t cmd:xmulti} OK "$scan_lim\nmulti/1.0"
+testouterr_cmd zsh {avail -t cmd:xalias} OK $scan_lim
+testouterr_cmd tcsh {avail -t cmd:xalias} OK $scan_lim
+# what modulefile defines before raising an error is recorded
+testouterr_cmd bash {avail -t cmd:xerr} OK "$scan_lim\nerr/1.0"
+
+# enabled modulepaths
+testouterr_cmd bash "avail -t use:$mp2" OK "$scan_lim\nuse/1.0"
+testouterr_cmd bash {avail -t use:/path/to/other} OK "$scan_lim\nuse/1.0"
+testouterr_cmd bash {avail -t use:/path/to/static/ref} OK "$scan_lim\nuse/1.0"
+testouterr_cmd bash "avail -t use:$mp1/use/relmp" OK "$scan_lim\nuse/1.0"
+testouterr_cmd bash {avail -t use:/path/to/unk} OK $scan_lim
+
+# no evaluation to collect modulepaths
+set tserr "$scan_lim\nerr/1.0\nlim/1.0\nlimmod/1.0\nmulti/1.0\nopen/1.0\nplain/1.0\nsh/1.0\nuse/1.0\nviamod/1.0"
+testouterr_cmd bash {spider -t} OK $tserr
+# modulefile not described by cache file is evaluated to collect modulepaths
+# then to get the commands it provides
+testouterr_cmd bash {spider -t cmd:xvia} OK "$scan_lim\n$scan_lim\nviamod/1.0"
+testouterr_cmd bash {spider -t cmd:xopen} OK "$scan_lim\n$scan_lim\nmulti/1.0\nopen/1.0"
+
+# command run without evaluating modulefiles apart from the load
+set ansre "(.*\n)*LOADEDMODULES='use/1.0:viamod/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xvia';\ntest 0;"
+testouterr_cmd_re bash {exec-cmd xvia} $ansre "$scan_lim\n[msg_load\
+    use/1.0]\n[msg_load viamod/1.0]"
+
+# debug mode
+test_cache_cmd_not_traced bash {avail -t -D cmd:xopen} $mp1cache
+# elements of a modulefile are copied once from cache file, even if several
+# searches are made on its modulepath
+_test_sub bash {avail -t -D sh cmd:xalias sh cmd:xfunc}
+if {[regexp -all {Module sh/1\.0 defines shell-cmd:xalias} $comp_error] ==\
+    1 && [regexp -line {^sh/1\.0$} $comp_error]} {
+    pass {avail -t -D sh cmd:xalias sh cmd:xfunc (bash)}
+} else {
+    fail {avail -t -D sh cmd:xalias sh cmd:xfunc (bash)}
+    send_user "ERR: '$comp_error'#>\n"
+}
+
+# forbidden modulefile is not retained
+setenv_var TESTSUITE_STATIC_RC forbid
+testouterr_cmd bash {avail -t cmd:xopen} OK "$scan_lim\nmulti/1.0"
+# virtual module that is not recorded in cache file is evaluated
+setenv_var TESTSUITE_STATIC_RC virtual
+testouterr_cmd bash {avail -t cmd:xopen} OK "$scan_lim\nscan virt/1.0\nmulti/1.0\nopen/1.0\nvirt/1.0"
+# unless it is named like a modulefile described by cache file: elements
+# recorded under this name are used
+setenv_var TESTSUITE_STATIC_RC override
+testouterr_cmd bash {avail -t cmd:xopen} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+testouterr_cmd bash {avail -t cmd:aopen} OK $scan_lim
+unsetenv_var TESTSUITE_STATIC_RC
+
+# search requiring something that is not recorded: all modulefiles evaluated
+test_sorted_err bash {avail -t cmd:xopen setenv:FOO} [concat $scan_all_list\
+    [list open/1.0]]
+test_sorted_err bash {avail -t setenv:FOO} [concat $scan_all_list [list\
+    open/1.0]]
+test_sorted_err bash {avail -t -o variant cmd:xopen} [concat $scan_all_list\
+    [list multi/1.0 open/1.0]]
+test_sorted_err bash {avail -t -o provided-alias cmd:xopen} [concat\
+    $scan_all_list [list multi/1.0 open/1.0]]
+test_sorted_err bash {avail -t cmd:xopen foo=bar} $scan_all_list
+# directories are analyzed in this case
+test_sorted_err bash {avail -t cmd:xnew envvar:PATH} [concat $scan_all_list\
+    [list multi/1.0 open/1.0]]
+
+# cache file ignored
+test_sorted_err bash {avail -t cmd:xnew --ignore-cache} [concat\
+    $scan_all_list [list multi/1.0 open/1.0]]
+# hidden file is found by directory analysis
+test_sorted_err bash {avail -t cmd:.xhid --ignore-cache} [concat\
+    $scan_all_list [list multi/1.0 open/1.0]]
+
+# cache file requires a newer version
+setenv_var TESTSUITE_STATIC_RELEASE 5.6.0
+test_sorted_err bash {avail -t cmd:xnew} [concat $scan_all_list [list\
+    multi/1.0 open/1.0]]
+setenv_var TESTSUITE_STATIC_RELEASE $static_mcookie_version.0
+
+# name is known on every shell of the list it is recorded with
+set static_shell-cmd(sh/1.0) [list [list modulefile-shell-cmd sh/1.0 [list\
+    bash zsh] xalias tcsh xfunc]]
+set fid [open $mp1cache w]
+puts $fid [get_static_cache [list cmd shell-cmd use]]
+close $fid
+testouterr_cmd bash {avail -t cmd:xalias} OK "$scan_lim\nsh/1.0"
+testouterr_cmd zsh {avail -t cmd:xalias} OK "$scan_lim\nsh/1.0"
+testouterr_cmd tcsh {avail -t cmd:xalias} OK $scan_lim
+testouterr_cmd bash {avail -t cmd:xfunc} OK $scan_lim
+testouterr_cmd tcsh {avail -t cmd:xfunc} OK "$scan_lim\nsh/1.0"
+array set static_shell-cmd [array get static_shell_cmd_bash]
+
+# virtual module recorded in cache file whose name designates a modulefile
+# when cache file is used: elements recorded under this name are used
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd:use
+setenv_var TESTSUITE_STATIC_RC override
+testouterr_cmd bash "cachebuild $mp1" OK [join $scan_cache_list \n]\n[msg_create\
+    $mp1cache]
+unsetenv_var TESTSUITE_STATIC_RC
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+testouterr_cmd bash {avail -t cmd:aopen} OK "$scan_lim\nopen/1.0"
+testouterr_cmd bash {avail -t cmd:xopen} OK "$scan_lim\nmulti/1.0"
+
+
+#
+# cache use: some elements recorded
+#
+
+# no element recorded: modulefiles are evaluated and directories analyzed
+setenv_var MODULES_CACHE_STATIC_ELEMENTS {}
+testouterr_cmd bash "cachebuild $mp1" OK [msg_create $mp1cache]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+test_sorted_err bash {avail -t cmd:xnew} [concat $scan_all_list [list\
+    multi/1.0 open/1.0]]
+
+# only commands found in directories: modulefiles are evaluated to get their
+# aliases and functions but directories are not analyzed
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd
+testouterr_cmd bash "cachebuild $mp1" OK [join $scan_cache_list \n]\n[msg_create\
+    $mp1cache]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+create_cmd_file $apps/open/bin/xnewer 0755
+test_sorted_err bash {avail -t cmd:xopen} [concat $scan_all_list [list\
+    multi/1.0 open/1.0]]
+test_sorted_err bash {avail -t cmd:xnew} [concat $scan_all_list [list\
+    multi/1.0 open/1.0]]
+test_sorted_err bash {avail -t cmd:xnewer} $scan_all_list
+test_sorted_err bash {avail -t cmd:xalias} [concat $scan_all_list [list\
+    sh/1.0]]
+test_sorted_err bash {avail -t cmd:xlim} [concat $scan_all_list [list\
+    lim/1.0 multi/1.0]]
+test_sorted_err bash "avail -t use:$mp2" [concat $scan_all_list [list\
+    use/1.0]]
+
+# only enabled modulepaths
+setenv_var MODULES_CACHE_STATIC_ELEMENTS use
+testouterr_cmd bash "cachebuild $mp1" OK [join $scan_cache_list \n]\n[msg_create\
+    $mp1cache]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+testouterr_cmd bash "avail -t use:$mp2" OK "$scan_lim\nuse/1.0"
+test_sorted_err bash {avail -t cmd:xnewer} [concat $scan_all_list [list\
+    multi/1.0 open/1.0]]
+# enabled modulepaths are known but not the commands
+test_sorted_err bash {spider -t cmd:xvia} [concat $scan_all_list [list\
+    $scan_lim viamod/1.0]]
+
+# only aliases and functions: modulefiles are evaluated and directories
+# analyzed
+setenv_var MODULES_CACHE_STATIC_ELEMENTS shell-cmd
+testouterr_cmd bash "cachebuild $mp1" OK [join $scan_cache_list \n]\n[msg_create\
+    $mp1cache]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+test_sorted_err bash {avail -t cmd:xnewer} [concat $scan_all_list [list\
+    multi/1.0 open/1.0]]
+test_sorted_err bash {avail -t cmd:xalias} [concat $scan_all_list [list\
+    sh/1.0]]
+
+# enabled modulepaths not recorded: modulefiles are evaluated to walk through
+# modulepaths
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd
+testouterr_cmd bash "cachebuild $mp1" OK [join $scan_cache_list \n]\n[msg_create\
+    $mp1cache]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+testouterr_cmd bash {avail -t cmd:xnewer} OK "$scan_lim\nmulti/1.0\nopen/1.0"
+# modulepaths are collected first: commands are then found without evaluating
+# modulefiles again
+test_sorted_err bash {spider -t cmd:xnewer} [concat $scan_all_list [list\
+    $scan_lim multi/1.0 open/1.0]]
+_test_sub bash {exec-cmd xvia}
+if {[lsort [lrange [split [string trimright $comp_error \n] \n] 0 end-2]]\
+    eq $scan_all_list && [string match "*\n_mlexec='xvia';\n*"\
+    $comp_output]} {
+    pass {exec-cmd xvia (bash)}
+} else {
+    fail {exec-cmd xvia (bash)}
+    send_user "OUT: '$comp_output'#>\nERR: '$comp_error'#>\n"
+}
+
+
+#
+# virtual modules
+#
+
+setenv_var MODULEPATH $mpv
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd:use
+
+# virtual module is recorded if anyone gets it defined and can read the file
+# it targets: rc file and targeted file have no limited access. it is
+# evaluated in place of the modulefile it is named like
+set elt_list [list cmd shell-cmd use]
+set tserr "scan tgt/1.0\nscan limtgt/1.0\nscan vign/1.0\nscan\
+    vin/1.0\nscan vout/1.0\n[msg_create $mpvcache]"
+# virtual module defined in another modulepath is not recorded
+set tserr2 "scan vother/1.0\n[msg_create $mpv2cache]"
+testouterrfile_cmd bash "cachebuild $mpv2 $mpv" OK $tserr2\n$tserr $mpvcache\
+    [get_virt_cache $elt_list]
+set tscache2 "#%Module$static_mcookie_version"
+append tscache2 \n[list static-elements $elt_list]
+append tscache2 \n[list modulerc-content .modulerc #%Module $virtrc2c\n]
+append tscache2 \n[list virtual-module vother/1.0]
+append tscache2 [get_virt_static vother/1.0 {} $elt_list]
+testouterrfile_cmd bash "cachebuild $mpv $mpv2" OK $tserr\n$tserr2\
+    $mpv2cache $tscache2
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+if {[string length $nagelfar_script]} {
+    setenv_var MODULES_TCL_LINTER $nagelfar_script
+    testouterr_cmd sh "lint $mpvcache" OK {}
+    unsetenv_var MODULES_TCL_LINTER
+}
+file delete $mpv2cache
+
+# modulepath located in a directory with limited access: a virtual module
+# targeting a modulefile whose content is recorded is recorded, as anyone
+# using cache file gets this content
+set mpl $apps/lim/mplim
+set virtlrcc "#%Module\nmodule-virtual vin/1.0 ./tgt/1.0"
+create_modulefile $mpl/.modulerc $virtlrcc
+create_modulefile $mpl/tgt/1.0 $virtc
+setenv_var MODULES_CACHE_STATIC_ELEMENTS use
+set tscache "#%Module$static_mcookie_version"
+append tscache \n[list static-elements [list use]]
+append tscache \n[list modulerc-content .modulerc #%Module $virtlrcc\n]
+append tscache \n[list modulefile-content tgt/1.0 [file mtime $mpl/tgt/1.0]\
+    #%Module $virtc\n]
+append tscache \n[list virtual-module vin/1.0]
+append tscache [get_virt_static tgt/1.0 {} [list use]]
+append tscache [get_virt_static vin/1.0 {} [list use]]
+testouterrfile_cmd bash "cachebuild $mpl" OK "scan tgt/1.0\nscan\
+    vin/1.0\n[msg_create $mpl/.modulecache]" $mpl/.modulecache $tscache
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+
+# virtual modules recorded are not evaluated, the other ones are
+set scan_virt_list [list {scan vlimdir/1.0} {scan vlimfile/1.0} {scan\
+    vlimin/1.0} {scan vlimrc/1.0}]
+test_sorted_err bash {avail -t cmd:xvin} [concat $scan_virt_list [list\
+    vin/1.0]]
+test_sorted_err bash {avail -t cmd:xvout} [concat $scan_virt_list [list\
+    vout/1.0]]
+test_sorted_err bash {avail -t cmd:avout} [concat $scan_virt_list [list\
+    vout/1.0]]
+test_sorted_err bash {avail -t use:/path/to/vout} [concat $scan_virt_list\
+    [list vout/1.0]]
+test_sorted_err bash {avail -t cmd:xlimtgt} [concat $scan_virt_list [list\
+    limtgt/1.0]]
+test_sorted_err bash {avail -t cmd:xvign} [concat $scan_virt_list [list\
+    vign/1.0]]
+test_sorted_err bash {avail -t not:cmd:xvin} [concat $scan_virt_list [list\
+    limtgt/1.0 tgt/1.0 vign/1.0 vlimdir/1.0 vlimfile/1.0 vlimin/1.0\
+    vlimrc/1.0 vout/1.0]]
+# virtual module replaces the modulefile it is named like: elements recorded
+# under this name are those of the virtual module
+test_sorted_err bash {avail -t cmd:xtgtv} [concat $scan_virt_list [list\
+    tgt/1.0]]
+test_sorted_err bash {avail -t cmd:xtgt} $scan_virt_list
+# file with limited access
+test_sorted_err bash {avail -t cmd:xvlimfile} [concat $scan_virt_list [list\
+    vlimfile/1.0]]
+test_sorted_err bash {avail -t cmd:xvlimdir} [concat $scan_virt_list [list\
+    vlimdir/1.0]]
+test_sorted_err bash {avail -t cmd:xvlimin} [concat $scan_virt_list [list\
+    vlimin/1.0]]
+# rc file with limited access
+test_sorted_err bash {avail -t cmd:xvlimrc} [concat $scan_virt_list [list\
+    vlimrc/1.0]]
+# content of the file a virtual module targets is not recorded: this module
+# is not found if file does not exist anymore
+file delete $mpv/ign/generic
+test_sorted_err bash {avail -t cmd:xvign} $scan_virt_list
+create_modulefile $mpv/ign/generic $virtc
+# debug mode
+test_cache_cmd_not_traced bash {avail -t -D cmd:xvin} $mpvcache
+
+# virtual module defined in global rc file is not part of the modulepath: it
+# is not recorded
+create_modulefile $apps/virt/globalrc "#%Module\nmodule-virtual vglob/1.0\
+    $apps/virt/modulefile"
+setenv_var MODULERCFILE $apps/virt/globalrc
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd:use
+testouterrfile_cmd bash "cachebuild $mpv" OK $tserr $mpvcache\
+    [get_virt_cache $elt_list]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+test_sorted_err bash {avail -t cmd:xvglob} [concat $scan_virt_list [list\
+    {scan vglob/1.0} vglob/1.0]]
+setenv_var MODULERCFILE $ORIG_MODULERCFILE
+
+# cache file used from another location of the modulepath: virtual modules
+# are recorded by name
+if {$is_symlink_supported} {
+    file link -symbolic $env(HOME)/mpvirtlink $mpv
+    setenv_var MODULEPATH $env(HOME)/mpvirtlink
+    test_sorted_err bash {avail -t cmd:xvin} [concat $scan_virt_list [list\
+        vin/1.0]]
+    test_sorted_err bash {avail -t cmd:xvign} [concat $scan_virt_list [list\
+        vign/1.0]]
+    test_sorted_err bash {avail -t cmd:xvout} [concat $scan_virt_list [list\
+        vout/1.0]]
+    setenv_var MODULEPATH $mpv
+    file delete $env(HOME)/mpvirtlink
+}
+
+# command run without evaluating the virtual module providing it apart from
+# the load
+_test_sub bash {exec-cmd xvout}
+if {[lsort [split [string trimright $comp_error \n] \n]] eq [lsort [concat\
+    $scan_virt_list [list [msg_load vout/1.0]]]] && [string match\
+    "*\n_mlexec='xvout';\n*" $comp_output]} {
+    pass {exec-cmd xvout (bash)}
+} else {
+    fail {exec-cmd xvout (bash)}
+    send_user "OUT: '$comp_output'#>\nERR: '$comp_error'#>\n"
+}
+
+# virtual module is known as it was defined when cache file was built, even
+# if it targets another file when cache file is used. virtual module that is
+# not defined when cache file is built is evaluated
+setenv_var TESTSUITE_STATIC_VIRT 1
+set scan_virt_other_list [concat $scan_virt_list [list {scan vlate/1.0}]]
+test_sorted_err bash {avail -t cmd:xvout} [concat $scan_virt_other_list\
+    [list vout/1.0]]
+test_sorted_err bash {avail -t cmd:xvoutin} $scan_virt_other_list
+test_sorted_err bash {avail -t cmd:xvlate} [concat $scan_virt_other_list\
+    [list vlate/1.0]]
+test_sorted_err bash {avail -t cmd:xvin} [concat $scan_virt_other_list [list\
+    vin/1.0]]
+unsetenv_var TESTSUITE_STATIC_VIRT
+
+# only commands found in directories: virtual modules are evaluated to get
+# their aliases and functions but directories of those recorded are not
+# analyzed
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd
+testouterrfile_cmd bash "cachebuild $mpv" OK $tserr $mpvcache\
+    [get_virt_cache [list cmd]]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+create_cmd_file $apps/vout/vbin/xvoutnew 0755
+create_cmd_file $apps/vlimfile/vbin/xvlimfilenew 0755
+set scan_virt_all_list [concat $scan_virt_list [list {scan limtgt/1.0} {scan\
+    tgt/1.0} {scan vign/1.0} {scan vin/1.0} {scan vout/1.0}]]
+test_sorted_err bash {avail -t cmd:xvout} [concat $scan_virt_all_list [list\
+    vout/1.0]]
+test_sorted_err bash {avail -t cmd:avout} [concat $scan_virt_all_list [list\
+    vout/1.0]]
+test_sorted_err bash {avail -t cmd:xvoutnew} $scan_virt_all_list
+test_sorted_err bash {avail -t cmd:xvlimfilenew} [concat $scan_virt_all_list\
+    [list vlimfile/1.0]]
+
+file delete $mpvcache
+
+
+#
+# modulepath located in another modulepath
+#
+
+# what is recorded for a file under the name it has in a modulepath does not
+# apply to the module it is in the other modulepath
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd:use
+testouterr_cmd bash "cachebuild $mpn $mpn/sub" OK [msg_create\
+    $mpn/.modulecache]\n[msg_create $mpn/sub/.modulecache]
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+foreach modpath_list [list [list $mpn $mpn/sub] [list $mpn/sub $mpn]] {
+    setenv_var MODULEPATH [join $modpath_list :]
+    testouterr_cmd bash {avail -t cmd:xsubtool} OK sub/tool
+    testouterr_cmd bash {avail -t cmd:xtool} OK tool
+}
+
+file delete $mpn/sub/.modulecache
+file delete $mpn/.modulecache
+setenv_var MODULEPATH $mp1
+
+
+#
+# Windows platform
+#
+
+# cmd and shell-cmd elements are not recorded on this platform
+set fid [open $staticconf a]
+puts $fid {if {[info exists ::env(TESTSUITE_STATIC_WIN)]} {
+    proc initStateIsWin {} {return 1}
+}}
+close $fid
+
+create_cmd_file $apps/win/bin/wexe.exe 0755
+set mp3 $env(HOME)/mp3
+set winc "$header
+prepend-path PATH $apps/win/bin
+set-alias walias {echo alias}
+module use /path/to/win"
+create_modulefile $mp3/win/1.0 $winc
+set tsmodrc "#%Module\nmodule-virtual wvirt/1.0 $apps/lim/modulefile"
+create_modulefile $mp3/.modulerc $tsmodrc
+setenv_var MODULEPATH $mp3
+set tsfile \n[list modulerc-content .modulerc #%Module $tsmodrc\n]
+append tsfile \n[list modulefile-content win/1.0 [file mtime $mp3/win/1.0]\
+    #%Module $winc\n]
+
+# other elements are recorded. virtual module is recorded whatever the access
+# to the file it targets
+setenv_var TESTSUITE_STATIC_WIN 1
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd:use
+set tscache "#%Module$static_mcookie_version"
+append tscache \n[list static-elements [list use]]
+append tscache $tsfile
+append tscache \n[list virtual-module wvirt/1.0]
+append tscache \n[list modulefile-use win/1.0 /path/to/win]
+append tscache \n[list modulefile-use wvirt/1.0 /path/to/wvirt]
+testouterrfile_cmd pwsh "cachebuild $mp3" OK "scan win/1.0\nscan\
+    wvirt/1.0\n[msg_create $mp3/.modulecache]" $mp3/.modulecache $tscache
+# no static element to record: no modulefile is evaluated
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd
+set tscache "#%Module$cache_mcookie_version$tsfile"
+testouterrfile_cmd pwsh "cachebuild $mp3" OK [msg_create\
+    $mp3/.modulecache] $mp3/.modulecache $tscache
+
+file delete $mp3/.modulecache
+file delete -force $mp3
+unsetenv_var TESTSUITE_STATIC_WIN
+setenv_var MODULEPATH $mp1
+
+
+#
+#  Cleanup
+#
+
+file delete $mp1cache
+file delete $mp2cache
+file attributes $apps/lim -permissions 0755
+file delete -force $mp1 $mp2 $mpv $mpv2 $mpn $apps
+file delete $staticconf
+
+rename create_cmd_file {}
+rename create_modulefile {}
+rename get_static_cache {}
+rename get_virt_cache {}
+rename get_virt_content {}
+rename get_virt_static {}
+rename test_sorted_err {}
+rename test_cache_cmd_not_traced {}
+
+}
+
+reset_test_env

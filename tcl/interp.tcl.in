@@ -787,7 +787,9 @@ proc initInterpCommands {itrp fresh aliasesVN aliasesPassArgVN tracesVN\
                reportCmdTrace incrErrorCount reportInternalBug\
                formatErrStackTrace isVerbosityLevel modulefile-content\
                modulerc-content modulefile-invalid limited-access-file\
-               limited-access-directory}} {
+               limited-access-directory static-elements virtual-module\
+               modulefile-cmd limited-access-cmd limited-access-cmd-directory\
+               modulefile-shell-cmd modulefile-use}} {
                interp eval $itrp [list trace add execution $alias enter\
                   reportTraceExecEnter]
             }
