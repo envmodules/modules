@@ -72,3 +72,10 @@ if errorlevel 1 (
     echo "'ml' test failed"
     exit /b 1
 )
+
+:: cmd extra specifier is not supported on Windows platform
+module avail cmd:xprobe 2>&1 | %FIND% "not supported on Windows platform"
+if errorlevel 1 (
+    echo "'module avail cmd:xprobe' test failed"
+    exit /b 1
+)

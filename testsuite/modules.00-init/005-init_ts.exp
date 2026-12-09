@@ -810,7 +810,7 @@ proc err_extraspec {xtspec} {
 
 proc err_extraspecifier {xtspec} {
     return "$::error_msgs: Invalid extra specifier '$xtspec'\n  Valid extra\
-        specifiers are: always-load append-path chdir complete conflict\
+        specifiers are: always-load append-path chdir cmd complete conflict\
         depends-on depends-on-any envvar family incompat load load-any\
         prepend-path prereq prereq-all prereq-any provide provided-alias\
         pushenv remove-path require set-alias set-function setenv switch\

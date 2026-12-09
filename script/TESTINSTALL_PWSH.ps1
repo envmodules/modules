@@ -63,4 +63,24 @@ Invoke-Expression "ml -null"
 Run-Command "envmodule list" "No Modulefiles Currently Loaded."
 Run-Command "ml" "No Modulefiles Currently Loaded."
 
+# Function to run a command and check the error it returns
+function Check-Error {
+   param (
+      [string]$command,
+      [string]$expectedError
+   )
+   try {
+      $output = Invoke-Expression $command 2>&1 | Out-String
+   } catch {
+      $output = "$_"
+   }
+   if ($output -notmatch $expectedError) {
+      Write-Host "'$command' test failed"
+      exit 1
+   }
+}
+
+# cmd extra specifier is not supported on Windows platform
+Check-Error "envmodule avail cmd:xprobe" "Extra specifier 'cmd' not supported"
+
 Write-Host "Powershell (pwsh) environment works!"

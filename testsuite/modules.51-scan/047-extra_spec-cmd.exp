@@ -1,0 +1,466 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.51-scan/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/09
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		avail, spider, paths, whatis
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Tests cmd extra specifier
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+set mp1 $env(HOME)/mp1
+set mp2 $env(HOME)/mp2
+set apps $env(HOME)/apps
+# path name of apps directory relative to current working directory
+set relapps $apps
+if {[string first [pwd]/ $apps] == 0} {
+    set relapps [string range $apps [string length [pwd]/] end]
+}
+
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+setenv_var MODULES_AVAIL_INDEPTH 1
+setenv_var MODULES_SPIDER_INDEPTH 1
+setenv_var MODULES_IMPLICIT_DEFAULT 1
+setenv_var MODULES_AVAIL_TERSE_OUTPUT alias:dirwsym:sym:tag
+setenv_var MODULES_SPIDER_TERSE_OUTPUT alias:dirwsym:sym:tag
+
+# create files of file_list in directory, with execution right set if name
+# starts with 'x'. such file holds a script header: where permissions cannot
+# be changed (MSYS), file system reports a file starting this way executable
+proc create_cmd_files {dir file_list} {
+    file mkdir $dir
+    foreach f $file_list {
+        set fid [open $dir/$f w]
+        if {[string index $f 0] eq {x}} {
+            puts $fid {#!/bin/sh}
+            set perms 0755
+        } else {
+            set perms 0644
+        }
+        close $fid
+        file attributes $dir/$f -permissions $perms
+    }
+}
+
+create_cmd_files $apps/prep/bin [list xprep xshared nprep]
+create_cmd_files $apps/app/bin [list xapp xshared]
+create_cmd_files $apps/multi/bin1 [list xmulti1]
+create_cmd_files $apps/multi/bin2 [list xmulti2]
+create_cmd_files $apps/multi/bin3 [list xmulti3]
+create_cmd_files $apps/multi/bin4 [list xmulti4]
+create_cmd_files $apps/other/bin [list xsetenv xpushenv xtclset]
+create_cmd_files $apps/rel/bin [list xrelative]
+create_cmd_files $apps/kind/bin [list xowner xplain]
+create_cmd_files $apps/kind/bin/xdir [list xsub]
+create_cmd_files $apps/var/root/bin [list xvar]
+create_cmd_files $apps/var/dfl/bin [list xvariant]
+create_cmd_files $apps/src/bin [list xsrcprep]
+create_cmd_files $apps/src/binapp [list xsrcapp]
+create_cmd_files $apps/src/binset [list xsrcset]
+create_cmd_files $apps/cond/sh/bin [list xcondsh]
+create_cmd_files $apps/cond/csh/bin [list xcondcsh]
+create_cmd_files $apps/limit/bin [list xloadonly]
+create_cmd_files $apps/hid/bin [list xhid]
+create_cmd_files $apps/forb/bin [list xforb]
+create_cmd_files $apps/via/bin [list xvia xshared]
+create_cmd_files "$apps/w s/bin" [list {x space}]
+file attributes $apps/kind/bin/xowner -permissions 0700
+
+if {$is_symlink_supported} {
+    file link -symbolic $apps/kind/bin/xlink $apps/prep/bin/xprep
+    file link -symbolic $apps/kind/bin/xlinknoexec $apps/prep/bin/nprep
+    file link -symbolic $apps/kind/bin/xlinkdir $apps/kind/bin/xdir
+    # target of a link has to exist when this link is created
+    close [open $apps/kind/bin/xgone w]
+    file link -symbolic $apps/kind/bin/xlinkbroken $apps/kind/bin/xgone
+    file delete $apps/kind/bin/xgone
+}
+
+# shell scripts changing PATH for source-sh tests
+foreach {script value} [list prep "$apps/src/bin:\$PATH" app\
+    "\$PATH:$apps/src/binapp" set $apps/src/binset] {
+    set fid [open $apps/src/$script.sh w]
+    puts $fid "PATH=$value"
+    close $fid
+}
+
+set header {#%Module}
+create_scan_modulefiles $mp1 [list\
+    prep/1 "$header
+module-whatis {prep tool}
+prepend-path PATH $apps/prep/bin"\
+    app/1 "$header
+append-path PATH $apps/app/bin"\
+    app/2 "$header
+append-path PATH $apps/app/bin"\
+    multi/1 "$header
+prepend-path PATH $apps/multi/bin1:$apps/multi/bin2 $apps/multi/bin3
+append-path --delim , PATH /path/to/unk,$apps/multi/bin4"\
+    other/1 "$header
+setenv PATH $apps/other/bin:\$env(PATH)
+pushenv PATH $apps/other/bin:\$env(PATH)
+set env(PATH) $apps/other/bin:\$env(PATH)
+append-path OTHERPATH $apps/other/bin
+setenv CDPATH $apps/other/bin"\
+    other/2 "$header
+remove-path PATH $apps/prep/bin
+unsetenv PATH"\
+    other/3 "$header
+prepend-path PATH {} . bin ../bin $relapps/rel/bin
+append-path PATH :bin::"\
+    kind/1 "$header
+prepend-path PATH $apps/kind/bin"\
+    shcmd/1 "$header
+set-alias xalias {echo alias}
+set-function xfunc {echo func}
+set-alias xboth {echo alias}
+set-function xboth {echo func}
+unset-alias xunalias
+unset-function xunfunc"\
+    var/1 "$header
+variant --default dfl name dfl oth
+setenv VAR_ROOT $apps/var/root
+prepend-path PATH \$env(VAR_ROOT)/bin
+prepend-path PATH $apps/var/\[getvariant name\]/bin"\
+    src/1 "$header
+source-sh sh $apps/src/prep.sh"\
+    src/2 "$header
+source-sh sh $apps/src/app.sh"\
+    src/3 "$header
+source-sh sh $apps/src/set.sh"\
+    cond/1 "$header
+if {\[module-info shelltype\] eq {csh}} {
+    prepend-path PATH $apps/cond/csh/bin
+} else {
+    prepend-path PATH $apps/cond/sh/bin
+}"\
+    limit/1 "$header
+if {\[module-info mode load\]} {
+    prepend-path PATH $apps/limit/bin
+}"\
+    hid/1 "$header
+prepend-path PATH $apps/hid/bin"\
+    forb/1 "$header
+prepend-path PATH $apps/forb/bin"\
+    .modulerc "$header
+module-hide hid
+module-forbid forb"\
+    space/1 "$header
+prepend-path PATH {$apps/w s/bin}"\
+    via/1 "$header
+module use $mp2"\
+]
+create_scan_modulefiles $mp2 [list\
+    viamod/1 "$header
+prepend-path PATH $apps/via/bin"\
+]
+
+setenv_var MODULEPATH $mp1
+
+
+#
+# commands found in directories added to PATH
+#
+
+testouterr_cmd sh {avail -t cmd:xprep} OK prep/1
+testouterr_cmd sh {avail -t cmd:xapp} OK "app/1
+app/2"
+# directory shared by several modulefiles
+testouterr_cmd sh {avail -t app@2 cmd:xapp} OK app/2
+testouterr_cmd sh {avail -t cmd:xshared} OK "app/1
+app/2
+prep/1"
+
+# several directories added by a single command
+testouterr_cmd sh {avail -t cmd:xmulti1} OK multi/1
+testouterr_cmd sh {avail -t cmd:xmulti2} OK multi/1
+testouterr_cmd sh {avail -t cmd:xmulti3} OK multi/1
+testouterr_cmd sh {avail -t cmd:xmulti4} OK multi/1
+
+# file that cannot be executed, unknown file
+testouterr_cmd sh {avail -t cmd:nprep} OK {}
+testouterr_cmd sh {avail -t cmd:xunk} OK {}
+testouterr_cmd sh {avail -t unk cmd:xprep} OK {}
+# full name is matched, wildcard character is not interpreted
+testouterr_cmd sh {avail -t cmd:xpre} OK {}
+testouterr_cmd sh {avail -t cmd:xpre*} OK {}
+testouterr_cmd sh {avail -t cmd:xpre?} OK {}
+# letter case is told apart unless file system ignores it
+testouterr_cmd sh {avail -t cmd:XPREP} OK [expr {$is_filesystem_icase ?\
+    {prep/1} : {}}]
+
+# space character in directory and command name
+testouterr_cmd sh {avail -t cmd:x\ space} OK space/1
+
+# variable and variant defined by modulefile used in directory name
+testouterr_cmd sh {avail -t cmd:xvar} OK var/1
+testouterr_cmd sh {avail -t cmd:xvariant} OK var/1
+
+
+#
+# kind of directory entry
+#
+
+testouterr_cmd sh {avail -t cmd:xowner} OK kind/1
+if {$is_file_perms_editable && $tcl_platform(user) ne {root}} {
+    file attributes $apps/kind/bin/xowner -permissions 0070
+    testouterr_cmd sh {avail -t cmd:xowner} OK {}
+    file attributes $apps/kind/bin/xowner -permissions 0700
+}
+testouterr_cmd sh {avail -t cmd:xdir} OK {}
+if {$is_symlink_supported} {
+    testouterr_cmd sh {avail -t cmd:xlink} OK kind/1
+    testouterr_cmd sh {avail -t cmd:xlinknoexec} OK {}
+    testouterr_cmd sh {avail -t cmd:xlinkdir} OK {}
+    testouterr_cmd sh {avail -t cmd:xlinkbroken} OK {}
+}
+# directory is not searched recursively
+testouterr_cmd sh {avail -t cmd:xsub} OK {}
+# entry is tested without listing the content of directory
+set perms [file attributes $apps/kind/bin -permissions]
+file attributes $apps/kind/bin -permissions 0311
+testouterr_cmd sh {avail -t cmd:xplain} OK kind/1
+file attributes $apps/kind/bin -permissions $perms
+
+
+#
+# changes of PATH that are not taken into account
+#
+
+testouterr_cmd sh {avail -t cmd:xsetenv} OK {}
+testouterr_cmd sh {avail -t cmd:xpushenv} OK {}
+testouterr_cmd sh {avail -t cmd:xtclset} OK {}
+testouterr_cmd sh {avail -t other cmd:xprep} OK {}
+
+# relative and empty directories are not searched
+if {$relapps ne $apps} {
+    testouterr_cmd sh {avail -t cmd:xrelative} OK {}
+    testouterr_cmd sh {avail -t cmd:bin} OK {}
+}
+# empty and '.' directory names designate current working directory
+if {[file isfile configure] && [file executable configure]} {
+    testouterr_cmd sh {avail -t cmd:configure} OK {}
+}
+
+
+#
+# directories added by shell script
+#
+
+if {[find_bin sh] ne {}} {
+    testouterr_cmd sh {avail -t cmd:xsrcprep} OK src/1
+    testouterr_cmd sh {avail -t cmd:xsrcapp} OK src/2
+    # variable set to an unrelated value is translated into setenv
+    testouterr_cmd sh {avail -t cmd:xsrcset} OK {}
+}
+
+
+#
+# conditional code in modulefile
+#
+
+testouterr_cmd sh {avail -t cmd:xcondsh} OK cond/1
+testouterr_cmd sh {avail -t cmd:xcondcsh} OK {}
+testouterr_cmd csh {avail -t cmd:xcondcsh} OK cond/1
+testouterr_cmd csh {avail -t cmd:xcondsh} OK {}
+
+# code restricted to load mode is not seen
+testouterr_cmd sh {avail -t cmd:xloadonly} OK {}
+
+
+#
+# hidden and forbidden modules
+#
+
+testouterr_cmd sh {avail -t cmd:xhid} OK {}
+testouterr_cmd sh {avail -t -a cmd:xhid} OK {hid/1 <H>}
+# forbidden module is not evaluated in scan mode
+testouterr_cmd sh {avail -t forb} OK {forb/1 <F>}
+testouterr_cmd sh {avail -t cmd:xforb} OK {}
+
+
+#
+# shell aliases and functions
+#
+
+foreach shell [list sh bash ksh zsh fish pwsh] {
+    testouterr_cmd $shell {avail -t cmd:xalias} OK shcmd/1
+    testouterr_cmd $shell {avail -t cmd:xfunc} OK shcmd/1
+    testouterr_cmd $shell {avail -t cmd:xboth} OK shcmd/1
+}
+foreach shell [list csh tcsh] {
+    testouterr_cmd $shell {avail -t cmd:xalias} OK shcmd/1
+    testouterr_cmd $shell {avail -t cmd:xfunc} OK {}
+    testouterr_cmd $shell {avail -t cmd:xboth} OK shcmd/1
+}
+# alias cannot be run by module command on cmd shell
+foreach shell [list cmd python perl ruby tcl cmake r lisp] {
+    testouterr_cmd $shell {avail -t cmd:xalias} OK {}
+    testouterr_cmd $shell {avail -t cmd:xfunc} OK {}
+    testouterr_cmd $shell {avail -t cmd:xprep} OK prep/1
+}
+testouterr_cmd sh {avail -t cmd:xunalias} OK {}
+testouterr_cmd sh {avail -t cmd:xunfunc} OK {}
+
+# alias and function specifiers do not depend on current shell
+testouterr_cmd python {avail -t set-alias:xalias} OK shcmd/1
+testouterr_cmd csh {avail -t set-function:xfunc} OK shcmd/1
+
+
+#
+# query grammar
+#
+
+testouterr_cmd sh {avail -t cmd:xunk,xprep,xalias} OK "prep/1
+shcmd/1"
+testouterr_cmd sh {avail -t cmd:xprep cmd:xshared} OK prep/1
+testouterr_cmd sh {avail -t cmd:xprep cmd:xapp} OK {}
+testouterr_cmd sh {avail -t cmd:xshared envvar:PATH} OK "app/1
+app/2
+prep/1"
+testouterr_cmd sh {avail -t cmd:xalias envvar:PATH} OK {}
+testouterr_cmd sh {avail -t not:cmd:xshared} OK "cond/1
+kind/1
+limit/1
+multi/1
+other/1
+other/2
+other/3
+shcmd/1
+space/1
+src/1
+src/2
+src/3
+var/1
+via/1"
+testouterr_cmd sh {avail -t app not:cmd:xapp} OK {}
+testouterr_cmd sh {avail -t app not:cmd:xprep} OK "app/1
+app/2"
+
+# command specified as a path name
+set tserr "$error_msgs: Invalid command name '/bin/xprep'"
+testouterr_cmd sh {avail -t cmd:/bin/xprep} ERR $tserr
+set tserr "$error_msgs: Invalid command name 'bin/xprep'"
+testouterr_cmd sh {avail -t cmd:xapp,bin/xprep} ERR $tserr
+set tserr "$error_msgs: Invalid command name './xprep'"
+testouterr_cmd sh {avail -t not:cmd:./xprep} ERR $tserr
+# command name starting with a home directory reference
+set tserr "$error_msgs: Invalid command name '~xprep'"
+testouterr_cmd sh {avail -t cmd:~xprep} ERR $tserr
+set tserr "$error_msgs: Invalid command name '~'"
+testouterr_cmd sh {avail -t cmd:xapp,~} ERR $tserr
+set tserr "$error_msgs: Invalid command name '~/xprep'"
+testouterr_cmd sh {avail -t not:cmd:~/xprep} ERR $tserr
+set tserr "$error_msgs: Invalid extra specification 'cmd:'"
+testouterr_cmd sh {avail -t cmd:} ERR $tserr
+set tserr "$error_msgs: Invalid extra specification 'cmd:xprep,'"
+testouterr_cmd sh {avail -t cmd:xprep,} ERR $tserr
+# backslash is a regular character
+testouterr_cmd sh {avail -t cmd:bin\xprep} OK {}
+
+testouterr_cmd sh {avail -t command:xprep} ERR [err_extraspecifier command]
+# keys recording directories and shell commands are not extra specifiers
+testouterr_cmd sh {avail -t cmd-dir:/bin} ERR [err_extraspecifier cmd-dir]
+testouterr_cmd sh {avail -t shell-cmd:xalias} ERR\
+    [err_extraspecifier shell-cmd]
+
+# extra specifier not allowed on module selection context
+set tserr "$error_msgs: No extra specification allowed on this command"
+testouterr_cmd sh {load cmd:xprep} ERR $tserr
+
+
+#
+# other search sub-commands
+#
+
+testouterr_cmd sh {spider -t cmd:xvia} OK viamod/1
+testouterr_cmd sh {spider -t cmd:xshared} OK "app/1
+app/2
+prep/1
+viamod/1"
+testouterr_cmd sh {avail -t cmd:xvia} OK {}
+
+set ans [list]
+lappend ans [list text $mp1/prep/1]
+testouterr_cmd sh {paths prep cmd:xprep} $ans {}
+testouterr_cmd sh {paths prep cmd:xapp} OK {}
+
+set tserr "$modlin [escre $mp1] $modlin\n\\s+prep/1: prep tool"
+testouterr_cmd_re sh {whatis cmd:xprep} OK $tserr
+testouterr_cmd_re sh {whatis prep cmd:xshared} OK $tserr
+testouterr_cmd sh {whatis app cmd:xprep} ERR "$err_path'app cmd:xprep'"
+
+
+#
+# module cache
+#
+
+if {$os_name ne {cygwin}} {
+    testouterr_cmd sh cachebuild OK [msg_create $mp1/.modulecache]
+    # modulefile is evaluated from the content recorded in cache
+    file rename $mp1/prep/1 $mp1/prep/1.orig
+    testouterr_cmd sh {avail -t cmd:xprep} OK prep/1
+    file rename $mp1/prep/1.orig $mp1/prep/1
+    testouterr_cmd sh {avail -t cmd:xalias} OK shcmd/1
+    testouterr_cmd sh {avail -t cmd:xhid} OK {}
+    testouterr_cmd sh {spider -t cmd:xvia} OK viamod/1
+    file delete $mp1/.modulecache
+}
+
+
+#
+# Windows platform
+#
+
+if {![is_config_locked extra_siteconfig]} {
+    set winconf $env(HOME)/siteconfig-win.tcl
+    set fid [open $winconf w]
+    puts $fid {proc initStateIsWin {} {return 1}}
+    close $fid
+    setenv_var MODULES_SITECONFIG $winconf
+
+    # extra specifier is not supported on this platform, whatever the shell
+    # and the sub-command
+    set tserr "$error_msgs: Extra specifier 'cmd' not supported on Windows\
+        platform"
+    testouterr_cmd cmd {avail -t cmd:xprep} ERR $tserr
+    testouterr_cmd pwsh {avail -t cmd:xprep} ERR $tserr
+    testouterr_cmd sh {avail -t prep cmd:xprep} ERR $tserr
+    testouterr_cmd sh {avail -t not:cmd:xprep} ERR $tserr
+    testouterr_cmd sh {avail -t cmd:/bin/xprep} ERR $tserr
+    testouterr_cmd sh {spider -t cmd:xprep} ERR $tserr
+    testouterr_cmd sh {whatis cmd:xprep} ERR $tserr
+    testouterr_cmd sh {paths cmd:xprep} ERR $tserr
+    # other extra specifiers are supported
+    testouterr_cmd sh {avail -t prep prepend-path:PATH} OK prep/1
+
+    unsetenv_var MODULES_SITECONFIG
+    file delete $winconf
+}
+
+
+#
+#  Cleanup
+#
+
+delete_scan_modulefiles $mp1
+delete_scan_modulefiles $mp2
+file delete -force $apps
+
+rename create_cmd_files {}
+
+reset_test_env
