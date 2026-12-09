@@ -3121,29 +3121,14 @@ proc cmdModuleCacheclear {} {
 proc cmdModuleSpider {show_oneperline show_mtime show_filter search_filter\
    search_match args} {
 
-   # recursively collect all modulepath used among available modules
+   # recursively collect all modulepath used among available modules. search
+   # queries passed cannot be used for that, as they may not scan every
+   # modulefile: a dedicated query is searched first
    inhibitErrorReport
    setConf advanced_version_spec 1
    defineParseModuleSpecificationProc 1
-   set modpath_list [getModulePathList exiterronundef]
-   set use_xt_query [parseModuleSpecification 0 1 1 0 use:*]
-   for {set i -1} {$i < [llength $modpath_list]} {incr i} {
-      if {$i < 0} {
-         set modpath {}
-         getModules $modpath $use_xt_query 0 {rc_alias_only}
-      } else {
-         set modpath [lindex $modpath_list $i]
-         getModules $modpath $use_xt_query
-      }
-      foreach {new_modpath from_mod_list} [getScanModuleElt $modpath use] {
-         if {[string length $new_modpath] && $new_modpath ni $modpath_list} {
-            lappend modpath_list $new_modpath
-            set via_mod [lindex $from_mod_list 0]
-            setLoadedUse $via_mod $new_modpath
-            setViaModuleModulepath $via_mod $modpath
-         }
-      }
-   }
+   lassign [searchSpiderModulePaths [parseModuleSpecification 0 1 1 0 use:*]\
+      {} {}] modpath_list
    unsetConf advanced_version_spec
    defineParseModuleSpecificationProc [getConf advanced_version_spec]
    uninhibitErrorReport
@@ -3152,6 +3137,66 @@ proc cmdModuleSpider {show_oneperline show_mtime show_filter search_filter\
    # perform an avail on all collected modulepaths
    cmdModuleAvail $show_oneperline $show_mtime $show_filter $search_filter\
       $search_match $modpath_list {*}$args
+}
+
+# Find the module providing command cmd, load it then make the module shell
+# function or alias run this command with the arguments passed
+proc cmdModuleExecCmd {cmd args} {
+   checkCmdName $cmd
+   # shells whose module function or alias is able to run a command line
+   if {[getState shelltype] ni {sh csh fish pwsh}} {
+      knerror "Command 'exec-cmd' not supported on [getState shell] shell"
+   }
+   # no shell function or batch file runs a command line on this platform
+   if {[getState is_win]} {
+      knerror {Command 'exec-cmd' not supported on Windows platform}
+   }
+
+   set res_list [getModulesProvidingCmd $cmd]
+   set res_count [expr {[llength $res_list] / 3}]
+   if {!$res_count} {
+      knerror "No module provides '$cmd' command"
+   } elseif {$res_count > 1} {
+      reportModulesProvidingCmd $cmd $res_list
+      # answer must not be read from a standard input that is not a terminal:
+      # it may be the data piped to the command to run
+      if {![getState is_stdin_tty] || ![getState is_stderr_tty]} {
+         knerror {Module to load cannot be selected, session is not\
+            interactive}
+      }
+      report "Select module to load \[1-$res_count\]: " 1
+      flush [getState reportfd]
+      set answer [string trim [gets stdin]]
+      # answer has to be written like the index numbers reported
+      if {$answer eq {}} {
+         knerror {No module selected}
+      } elseif {![regexp {^[1-9][0-9]*$} $answer] || $answer > $res_count} {
+         knerror "Invalid selection '$answer'"
+      }
+      set res_list [lrange $res_list [expr {($answer - 1) * 3}] [expr\
+         {$answer * 3 - 1}]]
+   }
+   lassign $res_list modpath mod modfile
+
+   # load the modules enabling modulepath of selected module prior this
+   # module, which is designated by its name and version
+   set load_list [list {*}[getViaListModuleForModulepath $modpath] $mod]
+   # modulepaths these modules enable are recorded when they load: forget
+   # those collected from their scan evaluation
+   foreach load_mod $load_list {
+      if {![isModuleLoaded $load_mod]} {
+         unsetLoadedUse $load_mod
+      }
+   }
+   pushSettings
+   set ret [cmdModuleLoad load 1 0 0 {} {} {*}$load_list]
+   # no module is left loaded if one load fails
+   if {$ret} {
+      restoreSettings
+   } else {
+      set ::g_execCmd [list $cmd {*}$args]
+   }
+   popSettings
 }
 
 # ;;; Local Variables:

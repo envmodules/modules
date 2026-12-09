@@ -3865,6 +3865,87 @@ proc getMatchingAnyModules {dir pattern_list fetch_mtime search filter} {
    return $mod_list
 }
 
+# Search modules matching query in global and user rc definitions, in enabled
+# modulepaths then in the modulepaths enabled by the modulefiles stored there,
+# recursively. Enabled modulepaths are not read from search result, which only
+# retains the modules matching query: they are recorded by the scan
+# evaluation of modulefiles, which occurs before result is filtered. Query
+# has thus to trigger the scan evaluation of every modulefile: it should not
+# hold a module name, as only the modulefiles matching this name are then
+# scanned, and it should hold an extra specifier, as modulefiles may not be
+# scanned without one. Module enabling a modulepath is recorded as its via
+# module. Returns list of modulepaths searched and list made of each of these
+# modulepaths followed by the result obtained for it.
+proc searchSpiderModulePaths {query search filter} {
+   set modpath_list [getModulePathList exiterronundef]
+   set res_list [list]
+   for {set i -1} {$i < [llength $modpath_list]} {incr i} {
+      if {$i < 0} {
+         set modpath {}
+         set modpath_search [list {*}$search rc_alias_only]
+      } else {
+         set modpath [lindex $modpath_list $i]
+         set modpath_search $search
+      }
+      lappend res_list $modpath [getModules $modpath $query 0\
+         $modpath_search $filter]
+      foreach {new_modpath from_mod_list} [getScanModuleElt $modpath use] {
+         if {[string length $new_modpath] && $new_modpath ni $modpath_list} {
+            lappend modpath_list $new_modpath
+            set via_mod [lindex $from_mod_list 0]
+            setLoadedUse $via_mod $new_modpath
+            setViaModuleModulepath $via_mod $modpath
+         }
+      }
+   }
+   return [list $modpath_list $res_list]
+}
+
+# Get modules providing command cmd among all available modules, like spider
+# sub-command does when the cmd extra specifier is set to this name and only
+# default versions are asked. Result is a list made, for each module, of its
+# modulepath, its name and version and the path name of its modulefile.
+proc getModulesProvidingCmd {cmd} {
+   # extra specifier is parsed even if advanced version specifiers are
+   # disabled
+   setConf advanced_version_spec 1
+   defineParseModuleSpecificationProc 1
+   lassign [parseModuleSpecification 0 1 1 0 cmd:$cmd] query
+   unsetConf advanced_version_spec
+   defineParseModuleSpecificationProc [getConf advanced_version_spec]
+
+   # search is the one of spider sub-command: same extra match search
+   # triggers, same case sensitivity and tags collected for the result
+   lappendState commandname spider
+   # default version is selected among those providing command even if no
+   # implicit default is configured
+   setConf implicit_default 1
+   inhibitErrorReport
+   # modules are searched in depth. unlike on spider sub-command, modulepaths
+   # are not collected by a prior search: query holds no module name and an
+   # extra specifier, thus every modulefile is scanned. modulepaths enabled
+   # are known for all of them, including those not providing command, which
+   # are withdrawn from result after the scan
+   lassign [searchSpiderModulePaths $query [list [getConf search_match]\
+      wild] onlydefaults] modpath_list modpath_res_list
+   uninhibitErrorReport
+   unsetConf implicit_default
+   lpopState commandname
+   reportTrace $modpath_list {Collect modulepaths}
+
+   set res_list [list]
+   foreach {modpath mod_arrser} $modpath_res_list {
+      array unset mod_list
+      array set mod_list $mod_arrser
+      foreach mod [lsort -dictionary [array names mod_list]] {
+         if {[lindex $mod_list($mod) 0] in {modulefile virtual}} {
+            lappend res_list $modpath $mod [lindex $mod_list($mod) 2]
+         }
+      }
+   }
+   return $res_list
+}
+
 # ;;; Local Variables:
 # ;;; Mode: tcl-mode
 # ;;; tcl-indent-level: 3

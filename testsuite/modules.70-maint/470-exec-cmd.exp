@@ -1,0 +1,880 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.70-maint/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/09
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		exec-cmd
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Tests exec-cmd sub-command
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+set mp1 $env(HOME)/mp1
+set mp2 $env(HOME)/mp2
+set mp3 $env(HOME)/mp3
+set mp4 $env(HOME)/mp4
+set mp5 $env(HOME)/mp5
+set mp6 $env(HOME)/mp6
+set apps $env(HOME)/apps
+foreach mpname [list mp1 mp2 mp3 mp5] {
+    set ${mpname}re [regsub -all "\(\[.+?\]\)" [set $mpname] {\\\1}]
+}
+
+# create files of file_list in directory with execution right set. they hold
+# a script header: where permissions cannot be changed (MSYS), file system
+# reports a file starting this way executable
+proc create_cmd_files {dir file_list} {
+    file mkdir $dir
+    foreach f $file_list {
+        set fid [open $dir/$f w]
+        puts $fid {#!/bin/sh}
+        close $fid
+        file attributes $dir/$f -permissions 0755
+    }
+}
+
+# create the modulefiles of content_list (module name then file content) in mp
+proc create_modulefiles {mp content_list} {
+    foreach {f content} $content_list {
+        file mkdir [file dirname $mp/$f]
+        set fid [open $mp/$f w]
+        puts $fid $content
+        close $fid
+    }
+}
+
+create_cmd_files $apps/foo/bin [list xfoo x@1+y]
+create_cmd_files $apps/vers1/bin [list xvers xold]
+create_cmd_files $apps/vers2/bin [list xvers]
+create_cmd_files $apps/vers3/bin [list xnew]
+create_cmd_files $apps/multi/bin [list xmulti]
+create_cmd_files $apps/via/bin [list xvia xmulti]
+create_cmd_files $apps/via3/bin [list xmulti xvia3]
+create_cmd_files $apps/deep/bin [list xold]
+create_cmd_files $apps/hid/bin [list xhidden xforbid xmulti]
+create_cmd_files $apps/err/bin [list xerr]
+create_cmd_files $apps/flat/bin [list xflat]
+create_cmd_files $apps/alt/bin [list xalt]
+create_cmd_files $apps/virt/bin [list xvirt]
+create_cmd_files $apps/at/bin [list xat]
+create_cmd_files $apps/var/bin [list xvar]
+
+set header {#%Module}
+create_modulefiles $mp1 [list\
+    foo/1.0 "$header
+prepend-path PATH $apps/foo/bin
+if {\[info exists env(TESTSUITE_EXECCMD_INFO)\]} {
+    puts stderr \"cmd=\[module-info command\] mode=\[module-info mode\]\"
+}"\
+    vers/1.0 "$header
+prepend-path PATH $apps/vers1/bin"\
+    vers/1.5 "$header
+prepend-path PATH $apps/vers2/bin"\
+    vers/2.0 "$header
+prepend-path PATH $apps/vers3/bin"\
+    vers/.modulerc "$header
+if {\[info exists env(TESTSUITE_EXECCMD_DFL)\]} {
+    module-version vers/\$env(TESTSUITE_EXECCMD_DFL) default
+}
+if {\[info exists env(TESTSUITE_EXECCMD_VERSHID)\]} {
+    module-hide vers/\$env(TESTSUITE_EXECCMD_VERSHID)
+}"\
+    deep/sub/1.0 "$header
+prepend-path PATH $apps/deep/bin"\
+    multia/1.0 "$header
+prepend-path PATH $apps/multi/bin"\
+    multib/2.0 "$header
+append-path PATH $apps/multi/bin"\
+    shcmd/1.0 "$header
+set-alias xalias {echo alias}
+set-function xfunc {echo func}"\
+    comp/1.0 "$header
+module use $mp2"\
+    hid/1.0 "$header
+prepend-path PATH $apps/hid/bin"\
+    hid/.modulerc "$header
+if {\[info exists env(TESTSUITE_EXECCMD_HID)\]} {
+    module-\$env(TESTSUITE_EXECCMD_HID) hid/1.0
+}"\
+    err/1.0 "$header
+prepend-path PATH $apps/err/bin
+if {\[module-info mode load\]} {
+    error {load issue}
+}"\
+    mfcall/1.0 "$header
+module exec-cmd xfoo arg"\
+    softerr/1.0 "$header
+set-alias xsofterr {echo softerr}
+if {\[module-info mode load\]} {
+    catch {module load unk/1.0}
+}"\
+    req/1.0 "$header
+set-alias xreq {echo req}
+prereq foo/1.0"\
+    cfl/1.0 "$header
+set-alias xcfl {echo cfl}
+conflict foo"\
+    flat "$header
+prepend-path PATH $apps/flat/bin"\
+    .modulerc "$header
+if {\[info exists env(TESTSUITE_EXECCMD_FLATSYM)\]} {
+    module-version flat sym
+}
+if {\[info exists env(TESTSUITE_EXECCMD_ALIAS)\]} {
+    module-alias afoo foo/1.0
+}
+if {\[info exists env(TESTSUITE_EXECCMD_TAG)\]} {
+    module-tag mytag multia/1.0
+}"\
+    alt/1.0 "$header
+module use $mp5"\
+    alt/2.0 "$header
+module use $mp5"\
+    virt/.modulerc "$header
+module-virtual virt/1.0 $apps/virt/modulefile"\
+    at@name/1.0 "$header
+prepend-path PATH $apps/at/bin"\
+    reqdfl/1.0 "$header
+set-alias xreqdfl {echo reqdfl}
+prereq vers"\
+    compvar/1.0 "$header
+if {\[info exists env(TESTSUITE_EXECCMD_ROOT)\]} {
+    module use {\$TESTSUITE_EXECCMD_ROOT/mp6}
+}"\
+    scanerr/1.0 "$header
+if {\[info exists env(TESTSUITE_EXECCMD_SCANERR)\]} {
+    error {scan issue}
+}"\
+    scanerr/.modulerc "$header
+if {\[info exists env(TESTSUITE_EXECCMD_SCANERR)\]} {
+    error {rc issue}
+}"\
+]
+create_modulefiles $mp2 [list\
+    viamod/1.0 "$header
+prepend-path PATH $apps/via/bin"\
+    mpi/1.0 "$header
+module use $mp3"\
+    viaerr/1.0 "$header
+set-alias xviaerr {echo viaerr}
+if {\[module-info mode load\]} {
+    error {load issue}
+}"\
+]
+create_modulefiles $mp3 [list\
+    viamod/1.0 "$header
+prepend-path PATH $apps/via3/bin"\
+]
+create_modulefiles $mp4 [list\
+    multia/1.0 "$header
+prepend-path PATH $apps/multi/bin"\
+    alt/3.0 "$header
+module use $mp5"\
+]
+create_modulefiles $mp5 [list\
+    altmod/1.0 "$header
+prepend-path PATH $apps/alt/bin"\
+]
+create_modulefiles $mp6 [list\
+    varmod/1.0 "$header
+prepend-path PATH $apps/var/bin"\
+]
+# modulefile of virtual modules, stored out of modulepaths, and global rc
+# file defining one of them
+set globalrc $env(HOME)/execcmd-rc
+create_modulefiles $apps [list\
+    virt/modulefile "$header
+prepend-path PATH $apps/virt/bin"\
+]
+create_modulefiles $env(HOME) [list\
+    execcmd-rc "$header
+module-alias gfoo foo/1.0
+module-virtual gvirt/1.0 $apps/virt/modulefile"\
+]
+
+setenv_var MODULEPATH $mp1
+setenv_var MODULES_IMPLICIT_DEFAULT 1
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+setenv_var MODULES_SPIDER_INDEPTH 1
+setenv_var MODULES_SPIDER_TERSE_OUTPUT alias:dirwsym:sym:tag
+
+
+#
+# command name
+#
+
+testouterr_cmd sh {exec-cmd} ERR "$error_msgs: Unexpected number of args for 'exec-cmd' command\n$err_typehelp"
+testouterr_cmd sh {exec-cmd /bin/xfoo} ERR "$error_msgs: Invalid command name '/bin/xfoo'"
+testouterr_cmd sh {exec-cmd ./xfoo arg} ERR "$error_msgs: Invalid command name './xfoo'"
+testouterr_cmd sh {exec-cmd bin/xfoo} ERR "$error_msgs: Invalid command name 'bin/xfoo'"
+testouterr_cmd sh {exec-cmd ~xfoo arg} ERR "$error_msgs: Invalid command name '~xfoo'"
+# separators of the cmd extra specifier command is searched with
+testouterr_cmd sh {exec-cmd xfoo,xvers} ERR "$error_msgs: Invalid command name 'xfoo,xvers'"
+testouterr_cmd sh {exec-cmd x:foo arg} ERR "$error_msgs: Invalid command name 'x:foo'"
+# other characters special in a module specification are part of the name
+set ansre "(.*\n)*_mlexec='x@1\\+y';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd x@1+y} $ansre [msg_load foo/1.0]
+# empty command name
+testouterr_cmd sh {exec-cmd } ERR "$error_msgs: Invalid command name ''"
+# switch set after sub-command name is taken as command name
+testouterr_cmd sh {exec-cmd -a xfoo} ERR "$error_msgs: Invalid command name '-a'"
+testouterr_cmd sh {exec-cmd -x xfoo} ERR "$error_msgs: Invalid command name '-x'"
+testouterr_cmd sh {exec-cmd --silent xfoo} ERR "$error_msgs: Invalid command name '--silent'"
+testouterr_cmd sh {ml exec-cmd -t xfoo} ERR "$error_msgs: Invalid command name '-t'"
+# unknown switch set before sub-command name
+testouterr_cmd sh {-x exec-cmd xfoo} ERR "$error_msgs: Invalid option '-x'\n$err_typehelp"
+
+# no module provides command
+set tserr "$error_msgs: No module provides 'xunk' command"
+testouterr_cmd sh {exec-cmd xunk} ERR $tserr
+testouterr_cmd bash {exec-cmd xunk arg} ERR $tserr
+testouterr_cmd ksh {exec-cmd xunk} ERR $tserr
+testouterr_cmd zsh {exec-cmd xunk} ERR $tserr
+testouterr_cmd fish {exec-cmd xunk} ERR $tserr
+testouterr_cmd csh {exec-cmd xunk} ERR $tserr
+testouterr_cmd tcsh {exec-cmd xunk} ERR $tserr
+testouterr_cmd pwsh {exec-cmd xunk} ERR $tserr
+
+# command found in current environment but provided by no module
+testouterr_cmd sh {exec-cmd sh} ERR "$error_msgs: No module provides 'sh' command"
+
+# no modulepath enabled, no modulepath defined
+setenv_var MODULEPATH {}
+testouterr_cmd sh {exec-cmd xfoo} ERR "$error_msgs: No module provides 'xfoo' command"
+unsetenv_var MODULEPATH
+testouterr_cmd sh {exec-cmd xfoo} ERR $err_nomodpath
+setenv_var MODULEPATH $mp1
+
+# shells where sub-command is not supported
+foreach shell [list cmd python perl ruby tcl cmake r lisp] {
+    testouterr_cmd $shell {exec-cmd xfoo} ERR "$error_msgs: Command 'exec-cmd' not supported on $shell shell"
+}
+
+# sub-command is not supported on Windows platform, whatever the shell
+if {![is_config_locked extra_siteconfig]} {
+    set winconf $env(HOME)/siteconfig-win.tcl
+    set fid [open $winconf w]
+    puts $fid {proc initStateIsWin {} {return 1}}
+    close $fid
+    setenv_var MODULES_SITECONFIG $winconf
+
+    set tserr "$error_msgs: Command 'exec-cmd' not supported on"
+    testouterr_cmd pwsh {exec-cmd xfoo} ERR "$tserr Windows platform"
+    testouterr_cmd sh {exec-cmd xfoo} ERR "$tserr Windows platform"
+    testouterr_cmd cmd {exec-cmd xfoo} ERR "$tserr cmd shell"
+
+    unsetenv_var MODULES_SITECONFIG
+    file delete $winconf
+}
+
+
+#
+# single provider: module is loaded, command line is recorded
+#
+
+setenv_var TESTSUITE_EXECCMD_INFO 1
+# module is evaluated once to search command then once to load it
+set tserr "cmd=spider mode=scan\ncmd=exec-cmd mode=load\n[msg_load foo/1.0]"
+testouterr_cmd_re sh {exec-cmd xfoo} "(.*\n)*LOADEDMODULES='foo/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xfoo';\ntest 0;" $tserr
+unsetenv_var TESTSUITE_EXECCMD_INFO
+
+# modulepaths searched are traced: those enabled then those enabled by the
+# modulefiles found, in the order these modulefiles are evaluated
+set tsre "(.*\n)*Collect modulepaths: $mp1re ($mp2re $mp3re $mp5re|$mp2re $mp5re $mp3re|$mp5re $mp2re $mp3re)\n$error_msgs: No module provides 'xunk' command"
+testouterr_cmd_re sh {-T exec-cmd xunk} ERR $tsre
+
+# module load is reported even in normal verbosity mode
+set ansre "(.*\n)*_mlexec='xfoo';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xfoo} $ansre [msg_load foo/1.0]
+setenv_var MODULES_VERBOSITY concise
+testouterr_cmd_re sh {exec-cmd xfoo} $ansre {}
+setenv_var MODULES_VERBOSITY silent
+testouterr_cmd_re sh {exec-cmd xfoo} $ansre {}
+unsetenv_var MODULES_VERBOSITY
+
+# errors raised by modulefiles and modulercs evaluated during the search are
+# not reported
+setenv_var TESTSUITE_EXECCMD_SCANERR 1
+testouterr_cmd_re sh {exec-cmd xfoo} $ansre [msg_load foo/1.0]
+unsetenv_var TESTSUITE_EXECCMD_SCANERR
+
+# switches set before sub-command name are those of module
+testouterr_cmd_re sh {-s exec-cmd xfoo} $ansre {}
+testouterr_cmd_re sh {--silent exec-cmd xfoo} $ansre {}
+# switches specific to other sub-commands are ignored
+testouterr_cmd_re sh {-t exec-cmd xfoo} $ansre [msg_load foo/1.0]
+testouterr_cmd_re sh {-j -o sym exec-cmd xfoo} $ansre [msg_load foo/1.0]
+testouterr_cmd_re sh {--ignore foo exec-cmd xfoo} $ansre [msg_load foo/1.0]
+
+# command provided through shell alias or function
+testouterr_cmd_re sh {exec-cmd xfunc arg} "(.*\n)*_mlexec='xfunc '\\\\''arg'\\\\''';\ntest 0;" [msg_load shcmd/1.0]
+testouterr_cmd_re sh {exec-cmd xalias} "(.*\n)*_mlexec='xalias';\ntest 0;" [msg_load shcmd/1.0]
+testouterr_cmd_re csh {exec-cmd xalias} "(.*\n)*set _mlexec = 'xalias';\ntest 0;" [msg_load shcmd/1.0]
+testouterr_cmd csh {exec-cmd xfunc} ERR "$error_msgs: No module provides 'xfunc' command"
+
+
+#
+# providing module already loaded: command line is just recorded
+#
+
+setenv_loaded_module [list foo/1.0] [list $mp1/foo/1.0]
+
+set ans [list]
+lappend ans [list out {_mlexec='xfoo';}]
+testouterr_cmd sh {exec-cmd xfoo} $ans {}
+
+# arguments following command name are passed as is to this command
+set ans [list]
+lappend ans [list out {_mlexec='xfoo '\''-t'\'' '\''--json'\'' '\''-D'\'' '\''--help'\'' '\''-V'\'' '\''--silent'\'' '\''-o'\'' '\''--no-redirect'\'' '\''exec-cmd'\''';}]
+testouterr_cmd sh {exec-cmd xfoo -t --json -D --help -V --silent -o --no-redirect exec-cmd} $ans {}
+
+# quoting of arguments
+set ans [list]
+lappend ans [list out {_mlexec='xfoo '\''a b'\'' '\''it'\''\'\'''\''s'\'' '\''$HOME'\'' '\''*'\'' '\''x!y'\'' '\''back\slash'\'' '\''"dq"'\''';}]
+testouterr_cmd sh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+testouterr_cmd bash {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+testouterr_cmd ksh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+testouterr_cmd zsh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+
+set ans [list]
+lappend ans [list out {set _mlexec = 'xfoo '\''a b'\'' '\''it'\''\'\'''\''s'\'' '\''$HOME'\'' '\''*'\'' '\''x\\!y'\'' '\''back\slash'\'' '\''"dq"'\''';}]
+testouterr_cmd csh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+testouterr_cmd tcsh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+
+set ans [list]
+lappend ans [list out {set -g _mlexec xfoo 'a b' 'it\'s' '$HOME' '*' 'x!y' 'back\\slash' '"dq"';}]
+testouterr_cmd fish {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+
+set ans [list]
+lappend ans [list out {$_mlexec = '& xfoo ''a b'' ''it''''s'' ''$HOME'' ''*'' ''x!y'' ''back\slash'' ''"dq"'''}]
+testouterr_cmd pwsh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+
+# no argument and empty argument
+set ans [list]
+lappend ans [list out {set -g _mlexec xfoo;}]
+testouterr_cmd fish {exec-cmd xfoo} $ans {}
+set ans [list]
+lappend ans [list out {$_mlexec = '& xfoo'}]
+testouterr_cmd pwsh {exec-cmd xfoo} $ans {}
+set ans [list]
+lappend ans [list out {_mlexec='xfoo '\'''\'' '\''end'\''';}]
+testouterr_cmd sh {exec-cmd xfoo  end} $ans {}
+set ans [list]
+lappend ans [list out {set _mlexec = 'xfoo '\'''\'' '\''end'\''';}]
+testouterr_cmd csh {exec-cmd xfoo  end} $ans {}
+set ans [list]
+lappend ans [list out {set -g _mlexec xfoo '' 'end';}]
+testouterr_cmd fish {exec-cmd xfoo  end} $ans {}
+set ans [list]
+lappend ans [list out {$_mlexec = '& xfoo '''' ''end'''}]
+testouterr_cmd pwsh {exec-cmd xfoo  end} $ans {}
+
+# call through ml command
+set ans [list]
+lappend ans [list out {_mlexec='xfoo '\''-t'\'' '\''--output'\''';}]
+testouterr_cmd sh {ml exec-cmd xfoo -t --output} $ans {}
+testouterr_cmd sh {ml -t exec-cmd xfoo -t --output} $ans {}
+testouterr_cmd sh {ml exec-cmd} ERR "$error_msgs: Unexpected number of args for 'exec-cmd' command\n$err_typehelp"
+
+# call through sub-command alias
+setenv_var MODULES_SUBCMD_ALIAS run=exec-cmd
+testouterr_cmd sh {run xfoo -t --output} $ans {}
+testouterr_cmd sh {ml run xfoo -t --output} $ans {}
+# alias name is translated once, even if its target is shadowed by an alias
+setenv_var MODULES_SUBCMD_ALIAS run=exec-cmd:exec-cmd=load
+testouterr_cmd sh {run xfoo -t --output} $ans {}
+testouterr_cmd sh {ml run xfoo -t --output} $ans {}
+unsetenv_var MODULES_SUBCMD_ALIAS
+
+# no extra match search configuration needed
+setenv_var MODULES_ADVANCED_VERSION_SPEC 0
+testouterr_cmd sh {ml exec-cmd xfoo -t --output} $ans {}
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+
+unsetenv_loaded_module
+
+# advanced version specifiers enabled for the search are disabled again for
+# the load: name of module to load is not parsed as such specifier
+setenv_var MODULES_ADVANCED_VERSION_SPEC 0
+set ansre "(.*\n)*LOADEDMODULES='at@name/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xat';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xat} $ansre [msg_load at@name/1.0]
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+
+
+#
+# default version among those providing command
+#
+
+set ansre "(.*\n)*_mlexec='xvers';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xvers} $ansre [msg_load vers/1.5]
+# explicit default version not providing command
+setenv_var TESTSUITE_EXECCMD_DFL 2.0
+set ansre "(.*\n)*_mlexec='xvers';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xvers} $ansre [msg_load vers/1.5]
+# explicit default version providing command
+setenv_var TESTSUITE_EXECCMD_DFL 1.0
+testouterr_cmd_re sh {exec-cmd xvers} $ansre [msg_load vers/1.0]
+# no version retained if explicit default version does not exist or is
+# hidden, even if other versions provide command
+set tserr "$error_msgs: No module provides 'xvers' command"
+setenv_var TESTSUITE_EXECCMD_DFL 9.9
+testouterr_cmd sh {exec-cmd xvers} ERR $tserr
+setenv_var TESTSUITE_EXECCMD_DFL 2.0
+setenv_var TESTSUITE_EXECCMD_VERSHID 2.0
+testouterr_cmd sh {exec-cmd xvers} ERR $tserr
+setenv_var TESTSUITE_EXECCMD_DFL 1.5
+setenv_var TESTSUITE_EXECCMD_VERSHID 1.5
+testouterr_cmd sh {exec-cmd xvers} ERR $tserr
+# version is reported by a search made without the default filter
+testouterr_cmd sh {spider -t cmd:xvers} OK vers/1.0
+unsetenv_var TESTSUITE_EXECCMD_DFL
+# hidden version that is not the default one is ignored
+testouterr_cmd_re sh {exec-cmd xvers} $ansre [msg_load vers/1.0]
+unsetenv_var TESTSUITE_EXECCMD_VERSHID
+
+# modulefile without version may not be retained if a symbolic version is
+# attached to it: it depends on the order modulepath elements are processed
+set flatre "(.*\n)*LOADEDMODULES='flat'; export LOADEDMODULES;\n(.*\n)*_mlexec='xflat';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xflat} $flatre [msg_load flat]
+setenv_var TESTSUITE_EXECCMD_FLATSYM 1
+testouterr_cmd sh {exec-cmd xflat} ERR "$error_msgs: No module provides 'xflat' command"
+testouterr_cmd sh {spider -t cmd:xflat} OK flat(sym)
+unsetenv_var TESTSUITE_EXECCMD_FLATSYM
+
+# highest version retained even if no implicit default is configured
+setenv_var MODULES_IMPLICIT_DEFAULT 0
+testouterr_cmd_re sh {exec-cmd xvers} $ansre [msg_load vers/1.5]
+# implicit default enabled for the search is disabled again for the load: a
+# requirement set without version is not resolved
+if {![is_config_locked implicit_default]} {
+    setenv_var MODULES_AUTO_HANDLING 1
+    set tserr [msg_load reqdfl/1.0 $err_nodefault'vers' [err_reqlo vers]]
+    testouterr_cmd sh {exec-cmd xreqdfl} ERR $tserr
+    unsetenv_var MODULES_AUTO_HANDLING
+}
+setenv_var MODULES_IMPLICIT_DEFAULT 1
+
+# modules are searched in depth
+setenv_var MODULES_SPIDER_INDEPTH 0
+setenv_var MODULES_AVAIL_INDEPTH 0
+testouterr_cmd_re sh {exec-cmd xvers} $ansre [msg_load vers/1.5]
+setenv_var MODULES_SPIDER_INDEPTH 1
+unsetenv_var MODULES_AVAIL_INDEPTH
+
+# several modules retained (input is given to get a session that is not
+# interactive even if tests are run from a terminal)
+set tserr [join [list {Several modules provide 'xold' command:}\
+    { 1) deep/sub/1.0 } { 2) vers/1.0 } {} "$error_msgs: Module to load\
+    cannot be selected, session is not interactive"] \n]
+testinouterr_cmd sh {exec-cmd xold arg} {} ERR $tserr
+
+
+#
+# hidden and forbidden modules
+#
+
+set ansre "(.*\n)*_mlexec='xhidden';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xhidden} $ansre [msg_load hid/1.0]
+setenv_var TESTSUITE_EXECCMD_HID hide
+set tserr "$error_msgs: No module provides 'xhidden' command"
+testouterr_cmd sh {exec-cmd xhidden} ERR $tserr
+setenv_var TESTSUITE_EXECCMD_HID forbid
+testouterr_cmd sh {exec-cmd xhidden} ERR $tserr
+unsetenv_var TESTSUITE_EXECCMD_HID
+
+
+#
+# virtual modules, module aliases and global rc file
+#
+
+set ansre "(.*\n)*LOADEDMODULES='virt/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xvirt';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xvirt} $ansre [msg_load virt/1.0]
+
+# module alias targeting a providing module is not a distinct result
+set ansre "(.*\n)*LOADEDMODULES='foo/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xfoo';\ntest 0;"
+setenv_var TESTSUITE_EXECCMD_ALIAS 1
+testouterr_cmd_re sh {exec-cmd xfoo} $ansre [msg_load foo/1.0]
+unsetenv_var TESTSUITE_EXECCMD_ALIAS
+
+# modules defined in global rc file are searched, before those of modulepaths
+setenv_var MODULERCFILE $globalrc
+testouterr_cmd_re sh {exec-cmd xfoo} $ansre [msg_load foo/1.0]
+set tserr [join [list {Several modules provide 'xvirt' command:}\
+    { 1) gvirt/1.0 } { 2) virt/1.0 } {} "$error_msgs: Module to load\
+    cannot be selected, session is not interactive"] \n]
+testinouterr_cmd sh {exec-cmd xvirt} {} ERR $tserr
+setenv_var MODULERCFILE $ORIG_MODULERCFILE
+
+
+#
+# via modules
+#
+
+set ansre "(.*\n)*LOADEDMODULES='comp/1.0:viamod/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xvia';\ntest 0;"
+set tserr "[msg_load comp/1.0]\n[msg_load viamod/1.0]"
+testouterr_cmd_re sh {exec-cmd xvia} $ansre $tserr
+
+# chain of via modules
+set ansre "(.*\n)*LOADEDMODULES='comp/1.0:mpi/1.0:viamod/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xvia3';\ntest 0;"
+set tserr "[msg_load comp/1.0]\n[msg_load mpi/1.0]\n[msg_load viamod/1.0]"
+testouterr_cmd_re sh {exec-cmd xvia3} $ansre $tserr
+
+# modulepath enabled with a reference to an environment variable: it is
+# recorded for via module as set by its load, like with load sub-command, not
+# in the resolved form collected by the search
+setenv_var TESTSUITE_EXECCMD_ROOT $env(HOME)
+set ansre "(.*\n)*__MODULES_LMUSE='compvar/1.0&\\\$TESTSUITE_EXECCMD_ROOT/mp6'; export __MODULES_LMUSE;\n(.*\n)*LOADEDMODULES='compvar/1.0:varmod/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xvar';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xvar} $ansre "[msg_load compvar/1.0]\n[msg_load varmod/1.0]"
+unsetenv_var TESTSUITE_EXECCMD_ROOT
+
+# via module already loaded
+setenv_loaded_module [list comp/1.0] [list $mp1/comp/1.0]
+setenv_var __MODULES_LMUSE comp/1.0&$mp2
+setenv_var MODULEPATH $mp2:$mp1
+set ansre "(.*\n)*LOADEDMODULES='comp/1.0:viamod/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xvia';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xvia} $ansre [msg_load viamod/1.0]
+unsetenv_var __MODULES_LMUSE
+setenv_var MODULEPATH $mp1
+# via module already loaded is not loaded again: selected module is not
+# located if the modulepath it is stored in has been disabled since
+testouterr_cmd sh {exec-cmd xvia} ERR $err_path'viamod/1.0'
+unsetenv_loaded_module
+
+# one via module is retained when several modules enable the same modulepath
+set ansre "(.*\n)*LOADEDMODULES='alt/\[12\]\\.0:altmod/1\\.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xalt';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xalt} $ansre "Loading alt/\[12\]\\.0\n[msg_load altmod/1.0]"
+# modulepaths are searched in order: module of the first one is retained
+setenv_var MODULEPATH $mp4:$mp1
+set ansre "(.*\n)*LOADEDMODULES='alt/3\\.0:altmod/1\\.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xalt';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xalt} $ansre "[msg_load alt/3.0]\n[msg_load altmod/1.0]"
+setenv_var MODULEPATH $mp1
+
+
+#
+# multiple providing modules
+#
+
+setenv_loaded_module [list multib/2.0] [list $mp1/multib/2.0]
+setenv_var MODULEPATH $mp1:$mp4
+
+set tslist [join [list {Several modules provide 'xmulti' command:}\
+    { 1) hid/1.0 } { 2) multia/1.0 } { 3) multib/2.0 <L> } { 4) multia/1.0 }\
+    { 5) viamod/1.0 (via comp/1.0) }\
+    { 6) viamod/1.0 (via comp/1.0 > mpi/1.0) } {}] \n]
+set tserr "$tslist
+$error_msgs: Module to load cannot be selected, session is not interactive"
+testinouterr_cmd sh {exec-cmd xmulti arg} {} ERR $tserr
+testinouterr_cmd sh {exec-cmd xmulti arg} 3 ERR $tserr
+
+# same modules, in the same order, as the spider search made in depth with the
+# cmd extra specifier and the default version filter
+setenv_var MODULES_SPIDER_TERSE_OUTPUT modulepath:alias:dirwsym:sym:tag
+setenv_var MODULES_SPIDER_INDEPTH 0
+set tsspider "$mp1:\nhid/1.0\nmultia/1.0\nmultib/2.0 <L>\n\n$mp4:\nmultia/1.0\n\n$mp2:\nviamod/1.0\n\n$mp3:\nviamod/1.0"
+testouterr_cmd sh {spider -t --default --indepth cmd:xmulti} OK $tsspider
+setenv_var MODULES_SPIDER_INDEPTH 1
+setenv_var MODULES_SPIDER_TERSE_OUTPUT alias:dirwsym:sym:tag
+
+# tags are rendered like on avail output
+setenv_var TESTSUITE_EXECCMD_TAG 1
+setenv_var __MODULES_LMTAG multib/2.0&hidden-loaded&auto-loaded
+set tstag [string map [list {multia/1.0 } {multia/1.0 <mytag> } {multib/2.0\
+    <L>} {multib/2.0 <aL>}] $tserr]
+testinouterr_cmd sh {exec-cmd xmulti arg} {} ERR $tstag
+unsetenv_var __MODULES_LMTAG
+unsetenv_var TESTSUITE_EXECCMD_TAG
+setenv_var MODULES_COLORS {L=90;47}
+setenv_var MODULES_TAG_COLOR_NAME {}
+set tscolor [string map [list {multib/2.0 <L>}\
+    "\033\[90;47mmultib/2.0\033\[0m"] $tserr]
+testinouterr_cmd sh {--color=always exec-cmd xmulti arg} {} ERR $tscolor
+setenv_var MODULES_TAG_COLOR_NAME L
+set tscolor [string map [list {multib/2.0 <L>} "multib/2.0\
+    <\033\[90;47mL\033\[0m>"] $tserr]
+testinouterr_cmd sh {--color=always exec-cmd xmulti arg} {} ERR $tscolor
+unsetenv_var MODULES_COLORS
+unsetenv_var MODULES_TAG_COLOR_NAME
+
+# run module command with a terminal attached to its standard input, output
+# and error channels, type each reply of interact_list when the string that
+# precedes it in this list is received, then compare all what has been written
+# to this terminal against answer. module command is run through a shell
+# applying the redirections of redir if any is set
+proc test_tty_cmd {cmd interact_list answer {redir {}}} {
+    set test_name "[string trimright "$cmd $redir"] (tty)"
+    set prev_log_user [log_user]
+    log_user 0
+    set timeout 30
+    set ttyout {}
+    set ended 0
+    if {$redir eq {}} {
+        spawn -noecho $::TCLSH $::MODULECMD sh {*}$cmd
+    } else {
+        spawn -noecho /bin/sh -c "\"\$@\" $redir" sh $::TCLSH $::MODULECMD\
+            sh {*}$cmd
+    }
+    foreach {question reply} $interact_list {
+        expect {
+            -ex $question {
+                append ttyout $expect_out(buffer)
+                send -- $reply
+            }
+            eof {
+                append ttyout $expect_out(buffer)
+                set ended 1
+            }
+            timeout {}
+        }
+    }
+    if {!$ended} {
+        expect {
+            eof {
+                append ttyout $expect_out(buffer)
+            }
+            timeout {
+                catch {close}
+            }
+        }
+    }
+    catch {wait}
+    log_user $prev_log_user
+    set ttyout [string map [list \r\n \n] $ttyout]
+    if {$ttyout eq $answer} {
+        pass $test_name
+    } else {
+        fail $test_name
+        send_user "TTY: '$ttyout'#>\nEXP: '$answer'#>\n"
+    }
+}
+
+# session is interactive: answer is read from terminal and pager is not
+# started even if it is enabled (a pager named cat is never started)
+setenv_var MODULES_PAGER {sed s/^/paged:/}
+set tsask "Select module to load \[1-6\]: "
+set ttyans "$tslist\n${tsask}3\n_mlexec='xmulti '\\''arg'\\''';\ntest 0;\n"
+test_tty_cmd [list exec-cmd xmulti arg] [list $tsask 3\r] $ttyans
+set ttyans "$tslist\n${tsask}\n$error_msgs: No module selected\ntest 0 = 1;\n"
+test_tty_cmd [list exec-cmd xmulti arg] [list $tsask \r] $ttyans
+set ttyans "$tslist\n${tsask}9\n$error_msgs: Invalid selection '9'\ntest 0 = 1;\n"
+test_tty_cmd [list exec-cmd xmulti arg] [list $tsask 9\r] $ttyans
+unsetenv_var MODULES_PAGER
+# session is not interactive if standard input or message channel is not
+# attached to this terminal: no answer is waited for (unless terminal
+# attachment state of message channel is forced by siteconfig)
+set ttyans "$tserr\ntest 0 = 1;\n"
+test_tty_cmd [list exec-cmd xmulti arg] {} $ttyans {</dev/null}
+if {![siteconfig_isStderrTty]} {
+    test_tty_cmd [list exec-cmd xmulti arg] {} $ttyans {2>&1 | cat}
+}
+rename test_tty_cmd {}
+
+# simulate interactive session
+if {![is_config_locked extra_siteconfig]} {
+    set ttyconf $env(HOME)/siteconfig-tty.tcl
+    set fid [open $ttyconf w]
+    puts $fid {proc initStateIsStderrTty {} {return [expr {![info exists\
+        ::env(TESTSUITE_EXECCMD_STDERR_NOTTY)]}]}}
+    puts $fid {proc initStateIsStdinTty {} {return [info exists\
+        ::env(TESTSUITE_EXECCMD_STDIN_TTY)]}}
+    close $fid
+    setenv_var MODULES_SITECONFIG $ttyconf
+
+    # standard input is not a terminal
+    testinouterr_cmd sh {exec-cmd xmulti arg} 3 ERR $tserr
+
+    setenv_var TESTSUITE_EXECCMD_STDIN_TTY 1
+    # message channel is not a terminal
+    setenv_var TESTSUITE_EXECCMD_STDERR_NOTTY 1
+    testinouterr_cmd sh {exec-cmd xmulti arg} 3 ERR $tserr
+    unsetenv_var TESTSUITE_EXECCMD_STDERR_NOTTY
+
+    # answer typed by user ends the prompt line when run from a terminal
+    set tsmenu "${tslist}\nSelect module to load \[1-6\]: "
+
+    # test command with input when stderr output does not end with newline
+    proc test_menu_cmd {cmd input answer anserr} {
+        _test_sub sh $cmd $input
+        set cmdin "$cmd << $input"
+        if {$::comp_error ne $anserr} {
+            fail "$cmdin (sh)"
+            send_user "ERR: '$::comp_error'#>\nEXP: '$anserr'#>\n"
+        } elseif {[_test_out sh $cmdin $answer fail]} {
+            _test_ok sh $cmdin
+        }
+    }
+
+    # module already loaded
+    set ans [list]
+    lappend ans [list out {_mlexec='xmulti '\''arg'\''';}]
+    test_menu_cmd {exec-cmd xmulti arg} 3 $ans $tsmenu
+    test_menu_cmd {exec-cmd xmulti arg} { 3 } $ans $tsmenu
+
+    set ansre "(.*\n)*LOADEDMODULES='multib/2.0:multia/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xmulti '\\\\''arg'\\\\''';\ntest 0;"
+    _test_sub sh {exec-cmd xmulti arg} 2
+    if {[_test_out_re sh {exec-cmd xmulti arg << 2} $ansre fail] &&\
+        [_test_err sh {exec-cmd xmulti arg << 2} $tsmenu[msg_load\
+        multia/1.0] fail]} {
+        _test_ok sh {exec-cmd xmulti arg << 2}
+    }
+
+    # first module of the list
+    set ansre "(.*\n)*LOADEDMODULES='multib/2.0:hid/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xmulti '\\\\''arg'\\\\''';\ntest 0;"
+    _test_sub sh {exec-cmd xmulti arg} 1
+    if {[_test_out_re sh {exec-cmd xmulti arg << 1} $ansre fail] &&\
+        [_test_err sh {exec-cmd xmulti arg << 1} $tsmenu[msg_load hid/1.0]\
+        fail]} {
+        _test_ok sh {exec-cmd xmulti arg << 1}
+    }
+
+    # module with via modules
+    set ansre "(.*\n)*LOADEDMODULES='multib/2.0:comp/1.0:mpi/1.0:viamod/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xmulti '\\\\''arg'\\\\''';\ntest 0;"
+    set tserr "$tsmenu[msg_load comp/1.0]\n[msg_load mpi/1.0]\n[msg_load\
+        viamod/1.0]"
+    _test_sub sh {exec-cmd xmulti arg} 6
+    if {[_test_out_re sh {exec-cmd xmulti arg << 6} $ansre fail] &&\
+        [_test_err sh {exec-cmd xmulti arg << 6} $tserr fail]} {
+        _test_ok sh {exec-cmd xmulti arg << 6}
+    }
+
+    # module is designated by its name and version: the one found in the
+    # enabled modulepath of higher precedence is loaded
+    set ansre "(.*\n)*_LMFILES_='$mp1re/multib/2.0:$mp1re/multia/1.0'; export _LMFILES_;\n(.*\n)*_mlexec='xmulti '\\\\''arg'\\\\''';\ntest 0;"
+    _test_sub sh {exec-cmd xmulti arg} 4
+    if {[_test_out_re sh {exec-cmd xmulti arg << 4} $ansre fail] &&\
+        [_test_err sh {exec-cmd xmulti arg << 4} $tsmenu[msg_load\
+        multia/1.0] fail]} {
+        _test_ok sh {exec-cmd xmulti arg << 4}
+    }
+
+    # no or invalid selection
+    set tserr "$tsmenu$error_msgs: No module selected"
+    testinouterr_cmd sh {exec-cmd xmulti arg} {} ERR $tserr
+    testinouterr_cmd sh {exec-cmd xmulti arg} "\n3" ERR $tserr
+    foreach answer [list 0 7 -1 foo 1.0 {1 2} 02 0x2 +2 99999999999999999999] {
+        set tserr "$tsmenu$error_msgs: Invalid selection '$answer'"
+        testinouterr_cmd sh {exec-cmd xmulti arg} $answer ERR $tserr
+    }
+
+    # menu is not paginated
+    setenv_var MODULES_PAGER {sed s/^/paged:/}
+    setenv_var MODULES_PAGINATE 1
+    test_menu_cmd {exec-cmd xmulti arg} 3 $ans $tsmenu
+    test_menu_cmd {ml exec-cmd xmulti arg} 3 $ans $tsmenu
+    unsetenv_var MODULES_PAGER
+    unsetenv_var MODULES_PAGINATE
+
+    rename test_menu_cmd {}
+    unsetenv_var TESTSUITE_EXECCMD_STDIN_TTY
+    unsetenv_var MODULES_SITECONFIG
+    file delete $ttyconf
+}
+
+unsetenv_loaded_module
+setenv_var MODULEPATH $mp1
+
+
+#
+# load failure: command is not run
+#
+
+# stack trace of an error raised from an if block differs on Tcl 8.5
+if {[cmpversion $tclsh_version 8.6] == -1} {
+    set custom "    invoked from within
+\"if {\[module-info mode load\]} {
+    error {load issue}
+}\""
+    set linenum 3
+} else {
+    set custom {}
+    set linenum 4
+}
+set tserr [msg_load err/1.0 [msg_moderr {load issue} {error {load issue}}\
+    $mp1/err/1.0 $linenum {} {} {} $custom]]
+testouterr_cmd sh {exec-cmd xerr} ERR $tserr
+# also when error is not reported
+testouterr_cmd sh {-s exec-cmd xerr} ERR {}
+
+# load of via module is rolled back
+set tserr "[msg_load comp/1.0]\n\n[msg_load viaerr/1.0 [msg_moderr {load\
+    issue} {error {load issue}} $mp2/viaerr/1.0 $linenum {} {} {} $custom]]"
+testouterr_cmd sh {exec-cmd xviaerr} ERR $tserr
+unset custom
+unset linenum
+
+
+#
+# module is loaded with the regular load mechanism
+#
+
+setenv_var MODULES_AUTO_HANDLING 1
+setenv_var MODULES_IMPLICIT_REQUIREMENT 1
+
+# requirement is loaded
+set ansre "(.*\n)*LOADEDMODULES='foo/1.0:req/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xreq';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xreq} $ansre [msg_top_load req/1.0 {} foo/1.0\
+    {}]
+
+# conflicting module makes load fail unless its unload is enabled
+setenv_loaded_module [list foo/1.0] [list $mp1/foo/1.0]
+setenv_var MODULES_CONFLICT_UNLOAD 0
+set tserr [msg_load cfl/1.0 [err_conflict foo/1.0]]
+testouterr_cmd sh {exec-cmd xcfl} ERR $tserr
+setenv_var MODULES_CONFLICT_UNLOAD 1
+set ansre "(.*\n)*LOADEDMODULES='cfl/1.0'; export LOADEDMODULES;\n(.*\n)*_mlexec='xcfl';\ntest 0;"
+testouterr_cmd_re sh {exec-cmd xcfl} $ansre [msg_top_load_conun cfl/1.0 {}\
+    foo/1.0 {} {} {}]
+unsetenv_var MODULES_CONFLICT_UNLOAD
+unsetenv_loaded_module
+
+# error reported during a load that yet succeeds: command is not run, module
+# stays loaded like with load sub-command
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME softerr/1.0&as|softerr/default&as|softerr/latest]
+lappend ans [list set __MODULES_LMREFRESH softerr/1.0]
+lappend ans [list set __MODULES_LMPREREQ softerr/1.0&unk/1.0]
+lappend ans [list set _LMFILES_ $mp1/softerr/1.0]
+lappend ans [list set LOADEDMODULES softerr/1.0]
+lappend ans [list alias xsofterr {echo softerr}]
+lappend ans [list ERR]
+set tserr [msg_load softerr/1.0 $err_path'unk/1.0']
+testouterr_cmd sh {exec-cmd xsofterr} $ans $tserr
+testouterr_cmd sh {load softerr/1.0} $ans $tserr
+
+unsetenv_var MODULES_IMPLICIT_REQUIREMENT
+unsetenv_var MODULES_AUTO_HANDLING
+
+
+#
+# sub-command cannot be called from a modulefile
+#
+
+set tserr [msg_load mfcall/1.0 [msg_moderr "module: Command 'exec-cmd' not\
+    supported" {module exec-cmd xfoo arg} $mp1/mfcall/1.0 2]]
+testouterr_cmd sh {load mfcall/1.0} ERR $tserr
+set tserr "$modlin\n$mp1re/mfcall/1.0:\n\nmodule\t\texec-cmd xfoo arg\n$modlin"
+testouterr_cmd_re sh {display mfcall/1.0} OK $tserr
+
+
+#
+#  Cleanup
+#
+
+file delete -force $mp1 $mp2 $mp3 $mp4 $mp5 $mp6 $apps $globalrc
+
+rename create_cmd_files {}
+rename create_modulefiles {}
+
+reset_test_env

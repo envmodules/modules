@@ -185,7 +185,7 @@ _module() {
                 -*) _module_comgen_words "@comp_shtomod_opts@" "$cur";;
                 *)  ;;               # let readline handle the completion
             esac;;
-    -h|--help|-V|--version|--dumpname|refresh|state|stashclear|cacheclear)
+    -h|--help|-V|--version|--dumpname|refresh|state|stashclear|cacheclear|exec-cmd)
                     ;;
     append-path|prepend-path)
                     COMPREPLY=( $(compgen -W "@comp_path_opts@" -- "$cur") );;
@@ -267,7 +267,7 @@ if type -t ml >/dev/null; then
                     -*) _module_comgen_words "@comp_shtomod_opts@" "$cur";;
                     *)  ;;               # let readline handle the completion
                 esac;;
-        -h|--help|-V|--version|--dumpname|refresh|state|stashclear|cacheclear)
+        -h|--help|-V|--version|--dumpname|refresh|state|stashclear|cacheclear|exec-cmd)
                         ;;
         append-path|prepend-path)
                         COMPREPLY=( $(compgen -W "@comp_path_opts@" -- "$cur") );;

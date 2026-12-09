@@ -2702,7 +2702,7 @@ proc runModuleCommandFromModulefile {command args} {
       remove-path - is-loaded - is-saved - is-used - is-avail -\
       info-loaded - clear - sh-to-mod - edit - refresh - source - state -\
       lint - mod-to-sh - reset - stash - stashpop - stashrm - stashshow -\
-      stashclear - stashlist - cachebuild - cacheclear - spider {
+      stashclear - stashlist - cachebuild - cacheclear - spider - exec-cmd {
          knerrorModule 0 "Command '$command' not supported"
       }
    }

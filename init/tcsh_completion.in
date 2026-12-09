@@ -92,6 +92,7 @@ complete module 'C,/*,f,' 'C,.*,f,' 'C,~/*,f,' \
         'n/lint/`_module_avail; echo "@comp_lint_opts@"`/' \
         'n/mod-to-sh/`_module_not_yet_loaded; echo "@comp_modtosh_opts@"`/' \
         "n/reset/(@comp_reset_opts@)/" \
+        "n/exec-cmd/n/" \
         "n/stash/(@comp_stash_opts@)/" \
         "n/stashclear/n/" \
         "n/stashlist/(@comp_stashlist_opts@)/" \

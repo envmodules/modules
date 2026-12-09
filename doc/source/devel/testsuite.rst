@@ -543,6 +543,15 @@ narrower scope (single-stream only) is actually needed.
 ``testouterrgloblist_cmd test_shell cmd answer anserr fileglob ansglob {failcmd fail} {launcher {}}``
     Checks stdout (exact), stderr (exact) and the *sorted list* of files
     matching the ``fileglob`` glob pattern (against ``ansglob``).
+``testtty_cmd_re test_shell cmd interact_list answer exitval``
+    Only available in the ``install`` tool. Runs ``cmd`` with a
+    pseudo-terminal attached to the standard input, output and error
+    channels of the shell, for what depends on such attachment (an answer
+    asked to user for instance). ``interact_list`` is made of the strings to
+    wait for, each one followed by what to type when it is received. Checks
+    the exit code and that what has been written to the terminal, where
+    stdout and stderr are mixed, ends with a text matching ``answer``
+    (regexp).
 
 For the ``ERR``/``ERR2``/``OK`` shorthands accepted as ``answer``/``anserr``:
 ``OK`` means "no output expected", ``ERR``/``ERR2`` expand to the
