@@ -198,6 +198,96 @@ description for details and the :ref:`spack-like-sub-command-names` cookbook
 recipe for a complete example that maps the command names of the Spack
 package manager.
 
+.. _Running commands provided by modules:
+
+Running commands provided by modules
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Module names do not always tell the commands a software ships with. The
+``cmd`` :ref:`extra specifier<Extra specifier>` is added to find the modules
+that provide a given command: those adding to the :envvar:`PATH` environment
+variable a directory that contains an executable file of this name and those
+defining a shell alias or a shell function of this name.
+
+.. parsed-literal::
+
+    :ps:`$` module spider cmd:samtools
+    --------------------- :sgrdi:`/path/to/modulefiles` ---------------------
+    samtools/1.20  samtools/1.21
+
+The new :subcmd:`exec-cmd` sub-command goes one step further: it searches the
+module providing a command among all available modules, loads it then runs
+the command with the arguments passed. Among the versions of a module that
+provide the command, the default one is retained.
+
+.. parsed-literal::
+
+    :ps:`$` module exec-cmd samtools --version
+    Loading :sgrhi:`samtools/1.21`
+    samtools 1.21
+
+Command is run in current shell session once module is loaded, like if it
+had been typed after a :subcmd:`load`. It gets the standard input, output
+and error channels of the :command:`module` command and its exit code is
+returned. If the module is stored in a modulepath that is not enabled, the
+modules enabling this modulepath are loaded first. When several modules
+provide the command, they are listed and the one to load is asked if the
+session is interactive.
+
+.. parsed-literal::
+
+    :ps:`$` module exec-cmd mpirun -n 4 ./a.out
+    Several modules provide 'mpirun' command:
+     1) mpich/4.2
+     2) openmpi/5.0 (via gcc/14.2)
+
+    Select module to load [1-2]:
+
+The :mconfig:`command_not_found` configuration option is introduced to call
+:subcmd:`exec-cmd` from the function shells run when a command is not found.
+When this option is enabled prior Modules initialization, typing on an
+interactive *bash*, *zsh* or *fish* session a command provided by a module
+that is not loaded gets this module loaded and the command run. Option is
+disabled by default and can be enabled at installation time with the
+:instopt:`--enable-command-not-found` option.
+
+.. parsed-literal::
+
+    :ps:`$` module config command_not_found 1
+    :ps:`$` samtools --version
+    Loading :sgrhi:`samtools/1.21`
+    samtools 1.21
+
+On *bash* and *zsh*, this function is run by the shell in a subshell: the
+module does not stay loaded once the command has ended. The message reported
+tells the module to load to get the command persistently.
+
+Finding the modules that provide a command requires to evaluate every
+available modulefile, in *scan* mode. To get an accurate result from this
+evaluation, environment variables changed by modulefile commands are now
+defined during a *scan* evaluation and variants are set to their default
+value. A modulefile that refers to a variable it has just set gets the
+expected value. Environment is restored after each modulefile evaluation.
+
+To speed up these searches, the :mconfig:`cache_static_elements`
+configuration option is added to record in :ref:`module cache<Module cache>`
+files what modulefiles define: commands found in the directories they add to
+:envvar:`PATH` (``cmd``), shell aliases and functions (``shell-cmd``) and
+enabled modulepaths (``use``). When cache files hold these elements,
+:subcmd:`exec-cmd` finds the module to load without evaluating the
+modulefiles they describe.
+
+.. parsed-literal::
+
+    :ps:`$` module config cache_static_elements cmd:shell-cmd:use
+    :ps:`$` module cachebuild
+    Creating :sgrhi:`/path/to/modulefiles/.modulecache`
+
+These elements are recorded for the user and the shell that build the cache
+file: it has to be built from the shell most users rely on and built again
+when commands are added to or removed from the software directories. A cache
+file holding such elements requires Modules 5.8 or newer.
+
 
 v5.7
 ----

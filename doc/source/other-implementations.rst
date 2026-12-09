@@ -70,6 +70,7 @@ table highlights features that are unique to each implementation.
        * :ref:`Logging activity`
        * :ref:`envml<envml(1)>` launcher
        * :ref:`Linked environment variables`
+       * :ref:`Running commands provided by modules`
 
 .. _Lua modulefile support: https://lmod.readthedocs.io/en/latest/050_lua_modulefiles.html
 .. _Inactive modules: https://lmod.readthedocs.io/en/latest/010_user.html#module-hierarchy
@@ -94,15 +95,16 @@ at the end of this section to map these equivalents.
    * - ``category``, ``last-error``, ``overview``, ``tablelist``
      - :subcmd:`aliases`, :subcmd:`append-path`, :subcmd:`cachebuild`,
        :subcmd:`cacheclear`, :subcmd:`clear`, :subcmd:`config`,
-       :subcmd:`edit`, :subcmd:`info-loaded`, :subcmd:`initadd`,
-       :subcmd:`initclear`, :subcmd:`initlist`, :subcmd:`initprepend`,
-       :subcmd:`initrm`, :subcmd:`initswitch`, :subcmd:`is-saved`,
-       :subcmd:`is-used`, :subcmd:`lint`, :subcmd:`mod-to-sh`, :subcmd:`path`,
-       :subcmd:`paths`, :subcmd:`prepend-path`, :subcmd:`remove-path`,
-       :subcmd:`saverm`, :subcmd:`saveshow`, :subcmd:`sh-to-mod`,
-       :subcmd:`source`, :subcmd:`stash`, :subcmd:`stashclear`,
-       :subcmd:`stashlist`, :subcmd:`stashpop`, :subcmd:`stashrm`,
-       :subcmd:`stashshow`, :subcmd:`state`, :subcmd:`test`
+       :subcmd:`edit`, :subcmd:`exec-cmd`, :subcmd:`info-loaded`,
+       :subcmd:`initadd`, :subcmd:`initclear`, :subcmd:`initlist`,
+       :subcmd:`initprepend`, :subcmd:`initrm`, :subcmd:`initswitch`,
+       :subcmd:`is-saved`, :subcmd:`is-used`, :subcmd:`lint`,
+       :subcmd:`mod-to-sh`, :subcmd:`path`, :subcmd:`paths`,
+       :subcmd:`prepend-path`, :subcmd:`remove-path`, :subcmd:`saverm`,
+       :subcmd:`saveshow`, :subcmd:`sh-to-mod`, :subcmd:`source`,
+       :subcmd:`stash`, :subcmd:`stashclear`, :subcmd:`stashlist`,
+       :subcmd:`stashpop`, :subcmd:`stashrm`, :subcmd:`stashshow`,
+       :subcmd:`state`, :subcmd:`test`
 
 
 The following table highlights Tcl modulefile commands that are exclusive to
@@ -149,6 +151,8 @@ implementation.
      - :mfcmd:`module-forbid`, :mfcmd:`module-warn` modulefile commands
    * - Lmod + `XALT`_
      - :ref:`Logging activity`
+   * - Lmod + `Mii`_
+     - :ref:`Running commands provided by modules`
    * - `Hook functions`_
      - :ref:`Hooks`
    * - `Module hierarchy`_
