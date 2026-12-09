@@ -894,14 +894,21 @@ Cache format
 ^^^^^^^^^^^^
 
 New commands are added to the cache file format: one describes the cache
-file, the others record the elements of a modulefile. The latter take a
-module name and version as first argument, like ``modulefile-content``.
+file, one records a virtual module and the others record the elements of a
+module. The latter take a module name and version as first argument, like
+``modulefile-content``.
 
 * ``static-elements`` lists the static elements recorded in the cache file.
-  It takes the list of these elements as argument and is set once, before the
-  records of the modulefiles::
+  It takes the list of these elements as argument and is set once, before any
+  other record::
 
       static-elements {cmd shell-cmd use}
+
+* ``virtual-module`` records a virtual module. It takes the name and version
+  of this module. Static elements of this module are recorded (see `Virtual
+  modules`_)::
+
+      virtual-module foo/2.0
 
 * ``modulefile-cmd`` records the commands found in the directories the module
   adds to :envvar:`PATH` that anyone can execute. Second argument is the list
@@ -941,10 +948,18 @@ module name and version as first argument, like ``modulefile-content``.
       modulefile-use foo/1.0 {/path/to/foo/1.0/modulefiles}
 
 ``static-elements`` command tells what is known from a cache file. An element
-it lists is recorded for every modulefile whose content is in this cache
-file: a modulefile without any record for this element does not define it. An
-element it does not list is unknown: it has to be obtained by evaluating the
-modulefiles. This command is not set when no static element is recorded.
+it lists is recorded for every modulefile whose content is in this cache file
+and for every virtual module recorded with ``virtual-module``: a module
+without any record for this element does not define it. An element it does
+not list is unknown: it has to be obtained by evaluating the modulefiles.
+This command is not set when no static element is recorded.
+
+Records are written in this order after ``static-elements``: those of the
+files of the modulepath, like in a cache file without static elements, those
+of the virtual modules, then the element records of all these modules. An
+element record designates its module by name: it does not have to follow the
+content record of this module. File records are thus produced the same way
+whether static elements are recorded or not.
 
 No static element is recorded for a modulefile that is not recorded with
 ``modulefile-content`` because of its limited access. What such modulefile
@@ -957,9 +972,16 @@ builds cache or by other users. It is recorded with
 ``limited-access-cmd-directory``. Its content is not analyzed when cache is
 built, even if user building cache is able to list it.
 
+A directory that does not exist when cache is built is not recorded. Its
+absence can only be stated if all its parent directories are accessible:
+otherwise it is a directory with limited access.
+
 In the other directories, a command can be executed by anyone if *other*
 users are granted the right to execute the file. A file that only its owner
 or its group can execute is recorded with ``limited-access-cmd``.
+
+Hidden files are not recorded. A leading dot in the name of a file tells that
+it is not meant to be seen: such a file is not a command the module exposes.
 
 These records are designed to save work when cache is used (see `Cache
 usage`_):
@@ -979,8 +1001,9 @@ to users that cannot access it.
 
 Following the rules of cache validity, adding new commands to the cache
 format raises the minimal Modules version required to use a cache file that
-contains them. Cache files built with an empty ``cache_static_elements``
-option do not contain these commands and keep the current minimal version.
+contains them: ``5.8``. Cache files built with an empty
+``cache_static_elements`` option do not contain these commands and keep the
+current minimal version (``5.3``).
 
 Aliases and functions per shell
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1025,6 +1048,68 @@ wrapped here to fit::
     modulefile-shell-cmd foo/1.0 {sh bash ksh zsh fish pwsh csh tcsh}\
        foo-setup {sh bash ksh zsh fish pwsh} foo
 
+Virtual modules
+^^^^^^^^^^^^^^^
+
+A virtual module, defined with the :mfcmd:`module-virtual` command in an rc
+file, is a module name associated to a file that may be located anywhere.
+Cache file does not hold a ``modulefile-content`` record under this name, but
+a search evaluates this module like the others. If only the modulefiles of
+the modulepath were described, a modulepath defining virtual modules would
+still require evaluations. Static elements of virtual modules are thus
+recorded too.
+
+The rc files of a modulepath are evaluated when its cache is built, so the
+virtual modules they define are known. Each of them is evaluated in ``scan``
+mode, under its name and from the file it targets. A ``virtual-module``
+record designates the module and its elements are recorded with the same
+commands as those of a modulefile. No word in the name of this command tells
+that it relates to static elements: a virtual module recorded in a cache file
+is the one defined when this cache is built.
+
+The file targeted is not part of the record. Static elements are recorded
+based on the resolution made when cache is built: those of a virtual module
+are the elements of the file it targets for the user building cache. Rc files
+are evaluated again by each user when cache is used and their code may make
+this virtual module target another file. What is recorded for its name is
+used all the same (see `Limits`_).
+
+Static elements are recorded by module name and a virtual module takes the
+place of the modulefile it is named like. Following the same resolution, the
+elements recorded under this name are those of the virtual module. Content of
+the modulefile is still recorded with ``modulefile-content``.
+
+Content of the file targeted is not recorded, unless this file is a
+modulefile of the modulepath, which has its ``modulefile-content`` record.
+Like when no static element is recorded, this file is read when cache is
+used: to check that it is a valid modulefile once the rc file defining the
+virtual module is evaluated, then to load the module. A virtual module whose
+file does not exist anymore is thus not part of a search result, whatever is
+recorded for it.
+
+FUTURE: content of the files targeted by virtual modules may be recorded to
+save these file reads, if a need is expressed for modulepaths defining many
+virtual modules that target files located elsewhere.
+
+Following the principle applied to modulefiles, what only some users can
+access is not disclosed and what is recorded is the same whoever builds
+cache. A virtual module is recorded if:
+
+* The rc file defining it is recorded with ``modulerc-content``. Virtual
+  modules defined by an rc file with limited access only exist for the users
+  able to read this file.
+* The file it targets is a valid modulefile that anyone can read: either it
+  is a modulefile of the modulepath whose content is recorded, or neither
+  this file nor one of its parent directories has limited access. This
+  cannot be tested on Windows platform, where file is considered readable by
+  anyone.
+
+The other virtual modules are evaluated when cache is used, like those
+defined in the global or user rc files, which are not part of a modulepath.
+Unless they are named like a modulefile whose content is recorded: the
+elements of this modulefile are recorded under their name and are used for
+every user.
+
 Enabled modulepaths
 ^^^^^^^^^^^^^^^^^^^
 
@@ -1046,7 +1131,8 @@ Cache usage
 ^^^^^^^^^^^
 
 When the cache file of a modulepath is used, the elements listed by its
-``static-elements`` command are known for the modulefiles it describes:
+``static-elements`` command are known for the modulefiles and the virtual
+modules it describes:
 
 * ``cmd``: names of the ``modulefile-cmd`` record of the modulefile, names of
   its ``limited-access-cmd`` record whose file current user can execute, and
@@ -1067,6 +1153,17 @@ searched:
 * The other directories that modulefiles add to :envvar:`PATH` are not
   analyzed.
 
+What is read from cache file is kept in structures indexed by modulepath and
+module name: a file found in two modulepaths, one located in the other, is a
+different module in each of them. When a search needs the ``shell-cmd`` or
+``use`` elements, they are copied into the ``g_scanModuleElt`` structure
+where the ``scan`` evaluation records what modulefiles define. Command names
+are not copied: a module may provide hundreds of them and a search only looks
+for the few names set in its query. The filtering step of the ``cmd`` extra
+specifier looks up each of these names in the records of each module
+described by cache file, in addition to the directories collected by ``scan``
+evaluations.
+
 These modulefiles are evaluated in ``scan`` mode only if the search requires
 something that is not recorded:
 
@@ -1075,14 +1172,23 @@ something that is not recorded:
   their aliases and functions, but their directories are not analyzed.
 * The ``use`` extra specifier and the collect of modulepaths made by
   :subcmd:`spider` sub-command require the ``use`` element.
-* A variant in search query, the report of variants and the other extra
-  specifiers always require a ``scan`` evaluation.
+* A variant in search query, the report of variants or provided aliases and
+  the other extra specifiers always require a ``scan`` evaluation.
 
 As a result, when ``cmd``, ``shell-cmd`` and ``use`` elements are recorded,
 ``exec-cmd`` finds the modules providing a command without evaluating any
 modulefile of the cached modulepaths. Evaluation is still needed for the
 modulepaths that have no cache file or whose cache file does not contain
-these elements, and for the modulefiles with limited access.
+these elements, for the modulefiles with limited access and for the virtual
+modules that are not recorded.
+
+Forbidden modules are left out when cache file is used, not when it is built.
+Rc files tell which modules are forbidden for the user evaluating them, at
+the time they are evaluated: a module may be forbidden for some users or for
+a period of time only. :subcmd:`cachebuild` thus records the static elements
+of a module even if it is forbidden for the user building cache. A search
+skips a module forbidden for current user, whether this module would be
+evaluated or is described by cache file.
 
 Limits
 ^^^^^^
@@ -1092,11 +1198,23 @@ Limits
   content, which is evaluated by each user, they do not adapt if modulefile
   code leads to different directories, aliases, functions or modulepaths
   depending on who evaluates it or on the shell used.
+* Elements are recorded for a module name as this name is resolved for the
+  user building cache. They are used for every user, even if rc file code
+  makes a virtual module target another file depending on who evaluates it,
+  or if this name designates a modulefile for some users and a virtual module
+  for others.
 * A command added to or removed from a directory after cache build is not
   seen until cache is built again, unless this directory has limited access.
 * Commands provided through aliases and functions are only known from cache
   by the users of the shell cache is built from (see `Aliases and functions
   per shell`_).
+* A command whose name starts with a dot is not found in a directory whose
+  commands are recorded, as hidden files are left out. It is found by the
+  directory analysis, which is made when this directory has limited access
+  or when no cache is used.
+* Recorded command names are compared exactly. On a file system that ignores
+  letter case, a name written with another case than the file name is found
+  by the directory analysis but not among the commands recorded.
 
 Windows platform
 ----------------
@@ -1184,6 +1302,9 @@ The record of commands in cache files has to be adapted:
   matched case insensitively against the recorded names.
 * Limited access cannot be tested on this platform, like for the modulefiles
   recorded in cache: all commands would be recorded with ``modulefile-cmd``.
+* Hidden files, which are not recorded, are designated on this platform by a
+  file attribute rather than by a leading dot in their name. Directory
+  listing leaves them out the same way.
 
 FUTURE: on *pwsh*, commands are also provided by the PowerShell modules found
 in the directories listed in ``PSModulePath`` environment variable, which are

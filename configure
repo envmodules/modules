@@ -44,7 +44,7 @@ stickypurge uniquenameloaded abortonerror sourcecache logger loggeropts \
 loggedevents conflictunload spideroutput spiderterseoutput spiderindepth \
 emacsdatadir emacsaddons requirevia compressedchangelog paginate initenvvars \
 setpythonpath appendpythonpath pythondir domainname domainnameopts \
-commandnotfound"
+commandnotfound cachestaticelements"
 libarglist=()
 
 # flags to know if argument has been specified on command-line
@@ -148,6 +148,7 @@ tagabbrev='auto-loaded=aL:loaded=L:hidden=H:hidden-loaded=H:forbidden=F:nearly-f
 tagcolorname=
 stickypurge=error
 abortonerror='ml:reload:switch_unload'
+cachestaticelements=
 mcookieversioncheck=y
 availoutput='modulepath:alias:dirwsym:sym:tag:variantifspec:key'
 availterseoutput='modulepath:alias:dirwsym:sym:tag:variantifspec'
@@ -407,6 +408,12 @@ Optional Packages:
                           list of paths to look at when searching the location
                           of tools required to build and configure Modules
                           [$binsearchpath]
+  --with-cache-static-elements=LIST
+                          specify the elements defined by modulefiles to
+                          record in cache files in addition to their content.
+                          elements accepted in LIST are: \`cmd', \`shell-cmd'
+                          and \`use' (elements in LIST are separated by
+                          \`:') [$cachestaticelements]
   --with-dark-background-colors=SGRLIST
                           default color set to apply if terminal background
                           color is defined to \`dark'. Each element in SGRLIST
@@ -1007,6 +1014,9 @@ for arg in "$@"; do
    --with-sticky-purge=*|--without-sticky-purge)
       allowedval=" error warning silent " ;
       check_and_get_package_value "stickypurge" "$arg" "$allowedval" ;;
+   --with-cache-static-elements=*|--without-cache-static-elements)
+      allowedval=" cmd shell-cmd use " ;
+      check_and_get_package_value_list "cachestaticelements" "$arg" "$allowedval" "" ;;
    --with-abort-on-error=*|--without-abort-on-error)
       allowedval=" load ml mod-to-sh purge reload switch switch_unload try-load unload " ;
       check_and_get_package_value_list "abortonerror" "$arg" "$allowedval" "" ;;

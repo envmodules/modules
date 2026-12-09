@@ -40,6 +40,15 @@ MODULEPATH`` modulefile commands. Found modulepaths are added to the list of
 modulepaths to scan to evaluate in turn their modulefiles to find other
 modulepaths.
 
+Starting Modules 5.8, modulefiles described by a cache file that records the
+``use`` static element are not evaluated during this collect: the modulepaths
+they enable are read from cache file (see :ref:`module-cache`).
+
+This walk through modulepaths is shared with the ``exec-cmd`` sub-command
+(``searchSpiderModulePaths`` procedure), which runs its own search query on
+each modulepath instead of the ``use:*`` query used here (see
+:ref:`exec-cmd-sub-command`).
+
 Each modulepath is converted to its absolute path name to avoid multiple scan.
 Empty strings are discarded. Symbolic link modulepath are not converted into
 their target directory. Which means this symlink modulepath will appear on its

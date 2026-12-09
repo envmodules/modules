@@ -23,6 +23,13 @@ modulerc-content
 modulefile-invalid
 limited-access-file
 limited-access-directory
+static-elements
+virtual-module
+modulefile-cmd
+limited-access-cmd
+limited-access-cmd-directory
+modulefile-shell-cmd
+modulefile-use
 }
 
 # syntax
@@ -31,5 +38,14 @@ set ::syntax(modulerc-content) 3
 set ::syntax(modulefile-invalid) 3
 set ::syntax(limited-access-file) 1
 set ::syntax(limited-access-directory) 1
+set ::syntax(static-elements) 1
+set ::syntax(virtual-module) 1
+set ::syntax(modulefile-cmd) 2
+# directory and command name list pairs
+set ::syntax(limited-access-cmd) {x x x x*}
+set ::syntax(limited-access-cmd-directory) 2
+# shell list and command name pairs
+set ::syntax(modulefile-shell-cmd) {x x x x*}
+set ::syntax(modulefile-use) 2
 
 # vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

@@ -1802,3 +1802,9 @@ scanEnvChanged
 ongoingCommandName
 testtty
 mlcnf
+cacheModuleStaticElt
+cacheStaticElt
+cacheStaticModule
+getStaticEltAnsweringSearch
+recordModuleStaticElt
+searchSpiderModulePaths

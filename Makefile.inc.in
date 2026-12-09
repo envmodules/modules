@@ -150,6 +150,7 @@ tagcolorname := @tagcolorname@
 # error behaviors
 stickypurge := @stickypurge@
 abortonerror := @abortonerror@
+cachestaticelements := @cachestaticelements@
 
 # check version on magic cookie
 mcookieversioncheck := @mcookieversioncheck@

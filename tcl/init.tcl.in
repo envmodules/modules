@@ -20,10 +20,11 @@
 
 # Runtime state properties (default value, proc to call to initialize state
 # value?)
-##nagelfar ignore +39 Found constant
+##nagelfar ignore +40 Found constant
 array set g_state_defs [list\
    autoinit {0}\
    cache_mcookie_version {5.3}\
+   cache_static_mcookie_version {5.7}\
    clock_seconds {<undef> initStateClockSeconds}\
    domainname {<undef> initStateDomainname}\
    error_count {0}\
@@ -71,7 +72,7 @@ array set g_state_defs [list\
 # value, is configuration lockable to default value, value kind, valid value
 # list?, internal value representation?, proc to call to initialize option
 # value, valid value list kind
-##nagelfar ignore #104 Too long line
+##nagelfar ignore #106 Too long line
 array set g_config_defs [list\
    contact {MODULECONTACT root@localhost 0 s}\
    abort_on_error {MODULES_ABORT_ON_ERROR {@abortonerror@} 0 l {load ml\
@@ -92,6 +93,8 @@ array set g_config_defs [list\
       {} intbe}\
    cache_expiry_secs {MODULES_CACHE_EXPIRY_SECS 0 0 i {0 31536000} {} {}\
       intbe}\
+   cache_static_elements {MODULES_CACHE_STATIC_ELEMENTS\
+      {@cachestaticelements@} 0 l {cmd shell-cmd use} {} {} eltlist}\
    collection_pin_version {MODULES_COLLECTION_PIN_VERSION 0 0 b {0 1}}\
    collection_pin_tag {MODULES_COLLECTION_PIN_TAG 0 0 b {0 1}}\
    collection_target {MODULES_COLLECTION_TARGET <undef> 0 s}\

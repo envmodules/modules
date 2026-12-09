@@ -185,6 +185,21 @@ Modules 5.8.0 (not yet released)
   :instopt:`--enable-command-not-found` option. When set, the
   :envvar:`MODULES_COMMAND_NOT_FOUND` environment variable supersedes the
   option value.
+* Add the :mconfig:`cache_static_elements` configuration option to make the
+  :subcmd:`cachebuild` sub-command record in cache files, in addition to the
+  content of modulefiles, some of the elements they define: the commands
+  found in the directories they add to :envvar:`PATH` (``cmd``), the shell
+  aliases and functions they define (``shell-cmd``) and the modulepaths they
+  enable (``use``). When a cache file holds these elements, searching the
+  modules providing a command with the ``cmd`` extra specifier or the
+  :subcmd:`exec-cmd` sub-command and collecting modulepaths on
+  :subcmd:`spider` sub-command do not evaluate the modulefiles it describes.
+  The ``cmd`` and ``shell-cmd`` elements are not supported on Windows
+  platform. Option is empty by default and can be set at installation time
+  with the :instopt:`--with-cache-static-elements` option. When set, the
+  :envvar:`MODULES_CACHE_STATIC_ELEMENTS` environment variable supersedes the
+  option value. A cache file holding such elements requires Modules 5.8 or
+  newer. (fix issue #763)
 
 
 .. _5.7 release notes:

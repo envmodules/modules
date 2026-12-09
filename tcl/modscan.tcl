@@ -166,9 +166,12 @@ proc edit-path-sc {cmd args} {
             # record directories where the commands provided by module are
             # searched. location designated by a relative or an empty
             # directory name depends on current working directory
-            foreach dir $path_list {
-               if {[file pathtype $dir] eq {absolute}} {
-                  recordScanModuleElt $dir cmd-dir
+            # unless the commands of module are already known from cache
+            if {![getState scan_skip_cmd_dir 0]} {
+               foreach dir $path_list {
+                  if {[file pathtype $dir] eq {absolute}} {
+                     recordScanModuleElt $dir cmd-dir
+                  }
                }
             }
          }
@@ -398,8 +401,14 @@ proc recordScanModuleUsePathList {path_list} {
 }
 
 proc recordScanModuleElt {name args} {
-   set mod [currentState modulename]
-   set modpath [currentState modulepath]
+   recordModuleElt [currentState modulename] [currentState modulepath] $name\
+      {*}$args
+}
+
+# Record that module mod of modulepath modpath defines name for each element
+# kind listed in args. Also used to record what is known from cache file
+# without evaluating modulefile.
+proc recordModuleElt {mod modpath name args} {
    if {![info exists ::g_scanModuleElt]} {
       set ::g_scanModuleElt [dict create]
    }
@@ -467,7 +476,41 @@ proc getModProvidingCmd {modpath name} {
          }
       }
    }
+   # modules whose commands are known from cache file: their records are
+   # searched here rather being copied in scan structure, as a module may
+   # provide hundreds of commands and only the names searched are of interest
+   if {[info exists ::g_staticCmdModule($modpath)]} {
+      foreach mod $::g_staticCmdModule($modpath) {
+         if {[isCmdInModuleStaticElt $modpath $mod $name]} {
+            lappend mod_list $mod
+         }
+      }
+   }
    return $mod_list
+}
+
+# Test if command name is part of the commands recorded in cache file of
+# modpath for module mod
+proc isCmdInModuleStaticElt {modpath mod name} {
+   # commands anyone can execute
+   if {$name in [getCacheModuleStaticElt $modpath $mod cmd]} {
+      return 1
+   }
+   # commands only some users can execute: file is tested if name is among
+   # those recorded for a directory
+   foreach {dir dir_cmd_list} [getCacheModuleStaticElt $modpath $mod\
+      limited-cmd] {
+      if {$name in $dir_cmd_list && [isCmdInDirectory $dir $name]} {
+         return 1
+      }
+   }
+   # directories only some users can access: their content is not recorded
+   foreach dir [getCacheModuleStaticElt $modpath $mod limited-cmd-dir] {
+      if {[isCmdInDirectory $dir $name]} {
+         return 1
+      }
+   }
+   return 0
 }
 
 # test given variant specification matches what scanned module defines
@@ -612,10 +655,91 @@ proc insertProvidedAliases {modpath res_arrname} {
    }
 }
 
+# Get the static elements that are enough to answer search query mod, which
+# modulefiles may have recorded in cache file. Returns an empty list if query
+# requires something only known through the scan evaluation of modulefiles.
+proc getStaticEltAnsweringSearch {mod} {
+   if {[isEltInReport variant 0] || [isEltInReport provided-alias 0] ||\
+      [llength [getVariantListFromVersSpec $mod]]} {
+      return {}
+   }
+   set elt_list [list]
+   foreach spec_xt [getExtraListFromVersSpec $mod] {
+      switch -- [lindex $spec_xt 0] {
+         cmd {
+            lappend elt_list cmd shell-cmd
+         }
+         use {
+            lappend elt_list use
+         }
+         tag {
+            # tags are not defined by modulefiles
+         }
+         default {
+            return {}
+         }
+      }
+   }
+   # modulepaths enabled by modulefiles are collected along with result
+   if {[getState ems_collect_use 0]} {
+      lappend elt_list use
+   }
+   return $elt_list
+}
+
+# Record what is known from cache file for the static elements elt_list of
+# module mod, like its scan evaluation would have done. modulename element
+# designates the record of the module itself, which any evaluation makes
+proc recordModuleStaticElt {modpath mod elt_list} {
+   foreach elt $elt_list {
+      # several searches may be performed on the same modulepath
+      if {[info exists ::g_staticEltRecorded($modpath:$mod:$elt)]} {
+         continue
+      }
+      set ::g_staticEltRecorded($modpath:$mod:$elt) 1
+      switch -- $elt {
+         cmd {
+            # command names are looked up in cache records when filtering
+            lappend ::g_staticCmdModule($modpath) $mod
+         }
+         shell-cmd {
+            foreach {shell_list name} [getCacheModuleStaticElt $modpath\
+               $mod shell-cmd] {
+               if {[getState shell] in $shell_list} {
+                  recordModuleElt $mod $modpath $name shell-cmd
+               }
+            }
+         }
+         use {
+            foreach path [getCacheModuleStaticElt $modpath $mod use] {
+               recordModuleElt $mod $modpath $path use
+            }
+         }
+         modulename {
+            # know all modules for negation pattern search
+            recordModuleElt $mod $modpath modulename all
+         }
+      }
+   }
+}
+
 # scan modulefiles from currently being built module search result if extra
 # match search is needed
 proc scanExtraMatchSearch {modpath mod res_arrname} {
    upvar $res_arrname found_list
+
+   # elements recorded in cache file of modulepath may save the evaluation of
+   # the modulefiles this cache file describes
+   set needed_elt_list [getStaticEltAnsweringSearch $mod]
+   lassign [getDiffBetweenList $needed_elt_list [getCacheStaticEltList\
+      $modpath]] missing_elt_list
+   set static_search [expr {[llength $needed_elt_list] && ![llength\
+      $missing_elt_list]}]
+   # commands found in directories may be recorded without the other elements
+   # needed: modulefiles are then evaluated to get these elements, but
+   # directories are not analyzed
+   set static_cmd [expr {{cmd} in $needed_elt_list && {cmd} ni\
+      $missing_elt_list}]
 
    # disable error reporting to avoid modulefile errors (not coping with
    # scan evaluation for instance) to pollute result
@@ -626,12 +750,31 @@ proc scanExtraMatchSearch {modpath mod res_arrname} {
    foreach elt [array names found_list] {
       switch -- [lindex $found_list($elt) 0] {
          modulefile - virtual {
-            # skip evaluation of fully forbidden modulefile
-            if {![isModuleTagged $elt forbidden 0 [lindex $found_list($elt)\
-               2]]} {
+            set modfile [lindex $found_list($elt) 2]
+            # fully forbidden modulefile is neither evaluated nor known from
+            # cache file. its static elements are recorded there, as rc files
+            # may forbid a module for some users or for some time only
+            if {[isModuleTagged $elt forbidden 0 $modfile]} {
+               continue
+            }
+            set in_cache [isCacheModuleStatic $modpath $elt]
+            if {$static_search && $in_cache} {
+               # module is not evaluated: the elements needed are taken from
+               # cache file and module is recorded like an evaluation does
+               recordModuleStaticElt $modpath $elt [list {*}$needed_elt_list\
+                  modulename]
+            } elseif {$static_cmd && $in_cache} {
+               # commands of module are taken from cache file. module is
+               # evaluated to get its aliases and functions, without
+               # recording the directories it adds to PATH
+               recordModuleStaticElt $modpath $elt [list cmd]
+               setState scan_skip_cmd_dir 1
                ##nagelfar ignore Suspicious variable name
-               execute-modulefile [lindex $found_list($elt) 2] $elt $elt $elt\
-                  0 0 0 $modpath
+               execute-modulefile $modfile $elt $elt $elt 0 0 0 $modpath
+               unsetState scan_skip_cmd_dir
+            } else {
+               ##nagelfar ignore Suspicious variable name
+               execute-modulefile $modfile $elt $elt $elt 0 0 0 $modpath
             }
          }
       }
