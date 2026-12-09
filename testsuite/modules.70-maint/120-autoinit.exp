@@ -215,7 +215,7 @@ set func_modcmd_zsh "\\s*eval \"\\\$\\\($tclshlocre '$modulecmd_pathre' zsh \"\\
 
 set func_name "_module_raw"
 set add_func_sh "\nmodule\\\(\\\) {
-\\s*local _mlredir=$is_stderr_tty;
+\\s*local _mlredir=$is_stderr_tty _mlexec='';
 \\s*if \\\[ -n \"\\\${MODULES_REDIRECT_OUTPUT\\\+x}\" \\\]; then
 \\s*if \\\[ \"\\\$MODULES_REDIRECT_OUTPUT\" = '0' \\\]; then
 \\s*_mlredir=0;
@@ -231,11 +231,16 @@ set add_func_sh "\nmodule\\\(\\\) {
 \\s*_module_raw \"\\$\\@\";
 \\s*else
 \\s*_module_raw \"\\$\\@\" 2>&1;
+\\s*fi;
+\\s*if \\\[ -n \"\\\$_mlexec\" \\\]; then
+\\s*eval \"\\\$_mlexec\";
+\\s*else
+\\s*return \\\$_mlstatus;
 \\s*fi;
 };"
 
 set add_func_ksh "\nmodule\\\(\\\) {
-\\s*typeset _mlredir=$is_stderr_tty;
+\\s*typeset _mlredir=$is_stderr_tty _mlexec='';
 \\s*if \\\[ -n \"\\\${MODULES_REDIRECT_OUTPUT\\\+x}\" \\\]; then
 \\s*if \\\[ \"\\\$MODULES_REDIRECT_OUTPUT\" = '0' \\\]; then
 \\s*_mlredir=0;
@@ -251,11 +256,17 @@ set add_func_ksh "\nmodule\\\(\\\) {
 \\s*_module_raw \"\\$\\@\";
 \\s*else
 \\s*_module_raw \"\\$\\@\" 2>&1;
+\\s*fi;
+\\s*if \\\[ -n \"\\\$_mlexec\" \\\]; then
+\\s*eval \"\\\$_mlexec\";
+\\s*else
+\\s*return \\\$_mlstatus;
 \\s*fi;
 };"
 
 set add_func_fish "\nfunction module
 \\s*set _mlredir $is_stderr_tty
+\\s*set -eg _mlexec
 \\s*if set -q MODULES_REDIRECT_OUTPUT
 \\s*if \\\[ \"\\\$MODULES_REDIRECT_OUTPUT\" = '0' \\\]
 \\s*set _mlredir 0
@@ -268,6 +279,13 @@ set add_func_fish "\nfunction module
 \\s*else
 \\s*_module_raw \\\$argv 2>&1
 \\s*end
+\\s*set -l _mlstatus \\\$status
+\\s*if set -qg _mlexec
+\\s*\\\$_mlexec
+\\s*set _mlstatus \\\$status
+\\s*set -eg _mlexec
+\\s*end
+\\s*return \\\$_mlstatus
 end"
 
 set export_func_bash "export -f _module_raw;\nexport -f module;"
@@ -282,14 +300,14 @@ set func_zsh "$func_name\\\(\\\) {\n$func_silentdbg$func_quar_zsh$func_modcmd_zs
 
 set eval_cmd_csh [expr {$install_wa277 eq {y} ? "eval `$tclshlocre '\"'\"'$modulecmd_pathre'\"'\"' csh \\\\!\\*`" : "eval \"`$tclshlocre '\"'\"'$modulecmd_pathre'\"'\"' csh \\\\!\\*:q`\""}]
 set eval_cmd_tcsh [expr {$install_wa277 eq {y} ? "eval `$tclshlocre '\"'\"'$modulecmd_pathre'\"'\"' tcsh \\\\!\\*`" : "eval \"`$tclshlocre '\"'\"'$modulecmd_pathre'\"'\"' tcsh \\\\!\\*:q`\""}]
-set func_csh "if \\\( \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'set _histchars = \\\$histchars; unset histchars; set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_csh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; set prompt=\\\$_prompt:q; unset _prompt; test 0 = \\\$_exit' ;
-if \\\( \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module 'set _histchars = \\\$histchars; unset histchars; $eval_cmd_csh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; test 0 = \\\$_exit' ;
-if \\\( \\\! \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_csh; set _exit=\"\\\$status\"; set prompt=\\\$_prompt:q; unset _prompt; test 0 = \\\$_exit' ;
-if \\\( \\\! \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module '$eval_cmd_csh;' ;"
-set func_tcsh "if \\\( \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'set _histchars = \\\$histchars; unset histchars; set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_tcsh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; set prompt=\\\$_prompt:q; unset _prompt; test 0 = \\\$_exit' ;
-if \\\( \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module 'set _histchars = \\\$histchars; unset histchars; $eval_cmd_tcsh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; test 0 = \\\$_exit' ;
-if \\\( \\\! \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_tcsh; set _exit=\"\\\$status\"; set prompt=\\\$_prompt:q; unset _prompt; test 0 = \\\$_exit' ;
-if \\\( \\\! \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module '$eval_cmd_tcsh;' ;"
+set func_csh "if \\\( \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; set _histchars = \\\$histchars; unset histchars; set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_csh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; set prompt=\\\$_prompt:q; unset _prompt; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;
+if \\\( \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; set _histchars = \\\$histchars; unset histchars; $eval_cmd_csh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;
+if \\\( \\\! \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_csh; set _exit=\"\\\$status\"; set prompt=\\\$_prompt:q; unset _prompt; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;
+if \\\( \\\! \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; $eval_cmd_csh; set _exit=\"\\\$status\"; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;"
+set func_tcsh "if \\\( \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; set _histchars = \\\$histchars; unset histchars; set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_tcsh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; set prompt=\\\$_prompt:q; unset _prompt; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;
+if \\\( \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; set _histchars = \\\$histchars; unset histchars; $eval_cmd_tcsh; set _exit=\"\\\$status\"; set histchars = \\\$_histchars; unset _histchars; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;
+if \\\( \\\! \\\$\\\?histchars && \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; set _prompt=\\\$prompt:q; set prompt=\"\"; $eval_cmd_tcsh; set _exit=\"\\\$status\"; set prompt=\\\$_prompt:q; unset _prompt; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;
+if \\\( \\\! \\\$\\\?histchars && \\\! \\\$\\\?prompt \\\) alias module 'unset _mlexec; unsetenv _mlexec; $eval_cmd_tcsh; set _exit=\"\\\$status\"; if \\\( \\\! \\\$\\\?_mlexec \\\) set _mlexec = \"test 0 = \\\$_exit\"; eval \"unset _mlexec;\" \\\$_mlexec:q' ;"
 
 if {$install_quarantinesupport eq y} {
 set func_fish "function $func_name
@@ -472,6 +490,7 @@ set func_r "module <- function\\\(...\\\){
 set func_pwsh "function global:_envmodule_common {
 \\s*param\\\(\\\[Parameter\\\(ValueFromRemainingArguments\\\)\\\] \\\[string\\\[\\\]\\\] \\\$allargs\\\)
 \\s*\\\$global:_mlstatus = \\\$true
+\\s*\\\$_mlexec = ''
 \\s*\\\$cmd_is_query = \"\\\$allargs\" -match '\\\(is-loaded\\\|is-avail\\\|is-used\\\|is-saved\\\)'
 \\s*\\\$_mlre_set = ''
 \\s*\\\$_mlre_reset = ''
@@ -542,13 +561,13 @@ set func_pwsh "function global:_envmodule_common {
 \\s*}
 \\s*}
 \\s*if \\\(\\\(\\\(\\\$_mlstatus -ne \\\$true\\\) -and \\\(\\\$_mlstatus -ne \\\$false\\\)\\\) -or \\\(\\\$cmd_is_query\\\)\\\) {
-\\s*return \\\$errmsg,\\\$_mlstatus
+\\s*return \\\$errmsg,\\\$_mlstatus,\\\$_mlexec
 \\s*}
-\\s*return \\\$errmsg,\\\$null
+\\s*return \\\$errmsg,\\\$null,\\\$_mlexec
 \\s*}
 \\s*function global:envmodule {
 \\s*param\\\(\\\[Parameter\\\(ValueFromRemainingArguments\\\)\\\] \\\[string\\\[\\\]\\\] \\\$allargs\\\)
-\\s*\\\$errmsg,\\\$retmsg = & _envmodule_common \\\$allargs
+\\s*\\\$errmsg,\\\$retmsg,\\\$execcmd = & _envmodule_common \\\$allargs
 \\s*if \\\(\"\\\$errmsg\" -ne \"\"\\\) {
 \\s*\\\$PSCmdlet.ThrowTerminatingError\\\(
 \\s*\\\[System.Management.Automation.ErrorRecord\\\]::new\\\(
@@ -560,6 +579,9 @@ set func_pwsh "function global:_envmodule_common {
 \\s*}
 \\s*if \\\(\"\\\$retmsg\" -ne \"\"\\\) {
 \\s*return \\\$retmsg
+\\s*}
+\\s*if \\\(\"\\\$execcmd\" -ne \"\"\\\) {
+\\s*Invoke-Expression \\\$execcmd
 \\s*}
 \\s*}"
 } else {
@@ -640,6 +662,7 @@ set func_r "module <- function\\\(...\\\){
 set func_pwsh "function global:_envmodule_common {
 \\s*param\\\(\\\[Parameter\\\(ValueFromRemainingArguments\\\)\\\] \\\[string\\\[\\\]\\\] \\\$allargs\\\)
 \\s*\\\$global:_mlstatus = \\\$true
+\\s*\\\$_mlexec = ''
 \\s*\\\$cmd_is_query = \"\\\$allargs\" -match '\\\(is-loaded\\\|is-avail\\\|is-used\\\|is-saved\\\)'
 \\s*\\\$output = & \"$tclshlocre\" \"$modulecmd_pathre\" pwsh \\\$allargs 2>&1
 \\s*\\\$outmsg = \\\(\\\$output \\\| \\\? {\\\$_.gettype\\\(\\\).Name -ne \"ErrorRecord\"}\\\) -join \"`n\"
@@ -681,13 +704,13 @@ set func_pwsh "function global:_envmodule_common {
 \\s*}
 \\s*}
 \\s*if \\\(\\\(\\\(\\\$_mlstatus -ne \\\$true\\\) -and \\\(\\\$_mlstatus -ne \\\$false\\\)\\\) -or \\\(\\\$cmd_is_query\\\)\\\) {
-\\s*return \\\$errmsg,\\\$_mlstatus
+\\s*return \\\$errmsg,\\\$_mlstatus,\\\$_mlexec
 \\s*}
-\\s*return \\\$errmsg,\\\$null
+\\s*return \\\$errmsg,\\\$null,\\\$_mlexec
 \\s*}
 \\s*function global:envmodule {
 \\s*param\\\(\\\[Parameter\\\(ValueFromRemainingArguments\\\)\\\] \\\[string\\\[\\\]\\\] \\\$allargs\\\)
-\\s*\\\$errmsg,\\\$retmsg = & _envmodule_common \\\$allargs
+\\s*\\\$errmsg,\\\$retmsg,\\\$execcmd = & _envmodule_common \\\$allargs
 \\s*if \\\(\"\\\$errmsg\" -ne \"\"\\\) {
 \\s*\\\$PSCmdlet.ThrowTerminatingError\\\(
 \\s*\\\[System.Management.Automation.ErrorRecord\\\]::new\\\(
@@ -699,6 +722,9 @@ set func_pwsh "function global:_envmodule_common {
 \\s*}
 \\s*if \\\(\"\\\$retmsg\" -ne \"\"\\\) {
 \\s*return \\\$retmsg
+\\s*}
+\\s*if \\\(\"\\\$execcmd\" -ne \"\"\\\) {
+\\s*Invoke-Expression \\\$execcmd
 \\s*}
 \\s*}"
 }
@@ -756,7 +782,7 @@ append func_pwsh "
 \\s*if \\\(\\\$allargs.Length\\\) {
 \\s*\\\$mlargs \\\+= \\\$allargs
 \\s*}
-\\s*\\\$errmsg,\\\$retmsg = _envmodule_common \\\$mlargs
+\\s*\\\$errmsg,\\\$retmsg,\\\$execcmd = _envmodule_common \\\$mlargs
 \\s*if \\\(\"\\\$errmsg\" -ne \"\"\\\) {
 \\s*\\\$PSCmdlet.ThrowTerminatingError\\\(
 \\s*\\\[System.Management.Automation.ErrorRecord\\\]::new\\\(
@@ -768,6 +794,9 @@ append func_pwsh "
 \\s*}
 \\s*if \\\(\"\\\$retmsg\" -ne \"\"\\\) {
 \\s*return \\\$retmsg
+\\s*}
+\\s*if \\\(\"\\\$execcmd\" -ne \"\"\\\) {
+\\s*Invoke-Expression \\\$execcmd
 \\s*}
 \\s*}"
 }

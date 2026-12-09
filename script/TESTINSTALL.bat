@@ -79,3 +79,10 @@ if errorlevel 1 (
     echo "'module avail cmd:xprobe' test failed"
     exit /b 1
 )
+
+:: exec-cmd sub-command is not supported on cmd shell
+module exec-cmd xprobe 2>&1 | %FIND% "not supported on cmd shell"
+if errorlevel 1 (
+    echo "'module exec-cmd' test failed"
+    exit /b 1
+)

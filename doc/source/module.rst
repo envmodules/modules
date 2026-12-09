@@ -2089,6 +2089,81 @@ Module Sub-Commands
 
     .. versionadded:: 4.8
 
+.. subcmd:: exec-cmd cmd [arg...]
+
+ Find among all available modules the one that provides command *cmd*, load
+ it then run *cmd* with the specified *arg* arguments.
+
+ Modules providing *cmd* are searched like done by the :subcmd:`spider`
+ sub-command with the ``cmd`` :ref:`extra specifier<Extra specifier>` set to
+ *cmd* and the :option:`--default` option: all enabled modulepaths and the
+ modulepaths enabled by the modules found are searched, in depth. When several
+ versions of a module provide *cmd*, only one is retained: the default version
+ among them or the highest one if this default version does not provide *cmd*.
+ Hidden modules are not part of the result. Search does not check whether
+ *cmd* is already available in current environment.
+
+ If one module is retained, it is loaded then *cmd* is run. If its modulepath
+ is not enabled, the modules that enable this modulepath are loaded first.
+ Module loads are reported even if :mconfig:`verbosity` is set to ``normal``.
+ *cmd* is not run if a module load fails or reports an error. If the module
+ retained is already loaded, *cmd* is directly run.
+
+ If several modules are retained, they are listed with an index number. When
+ both the standard input and the message output channel of :command:`module`
+ are attached to a terminal, the index of the module to load is asked. An
+ empty or an invalid answer cancels the execution. When one of these channels
+ is not attached to a terminal, an error is returned after the list: selection
+ cannot be made.
+
+ .. parsed-literal::
+
+     :ps:`$` module exec-cmd mpirun -n 4 ./a.out
+     Several modules provide 'mpirun' command:
+      1) mpich/4.2
+      2) openmpi/5.0 (via gcc/14.2)
+
+     Select module to load [1-2]:
+
+ An error is returned if no module provides *cmd*.
+
+ *cmd* is run by its name in current shell session once the environment
+ changes of the module load are applied. It may this way be a shell alias or
+ a shell function defined by the loaded module. It gets the standard input,
+ output and error channels of the :command:`module` command, even when the
+ messages of this command are redirected (see :option:`--redirect` option).
+ Exit code of :command:`module` is then the exit code of *cmd*.
+
+ *cmd* is a command name: an error is returned if it is specified as a path
+ name or if it contains a comma or a colon character. All arguments following
+ *cmd* are passed as is to this command, even if they correspond to a
+ command-line switch of :command:`module`. Command-line switches intended to
+ :command:`module` have to be set before :subcmd:`exec-cmd`.
+
+ During the load evaluation of modulefiles, :mfcmd:`module-info
+ command<module-info>` returns ``exec-cmd``. It returns ``spider`` during
+ their *scan* evaluation made to search *cmd*.
+
+ This sub-command relies on the :command:`module` shell function or alias to
+ run *cmd*. It is available on *sh*, *bash*, *ksh*, *zsh*, *csh*, *tcsh*,
+ *fish* and *pwsh* shells and cannot be called from a *modulefile*. It is not
+ supported on Windows platform. On *bash*, shell aliases are not expanded in
+ non-interactive shells: a command provided as an alias cannot be run there.
+ On *csh* and *tcsh*, a redirection set on the :command:`module` command line
+ or a pipe feeding it does not apply to *cmd*, unless they are set on a
+ subshell running :command:`module`. On *pwsh*, the module to load cannot be
+ selected: an error is returned if several modules are retained. Still on
+ *pwsh*, objects piped to the shell function are not passed to *cmd* and, on
+ Unix systems, an argument that is a wildcard pattern matching files or that
+ starts with a tilde character is expanded by PowerShell, even if quoted.
+
+ As every available modulefile is evaluated to find those providing *cmd*, it
+ is advised to build and use :ref:`Module cache` to improve search speed.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
 .. subcmd:: help [modulefile...]
 
  Print the usage of each sub-command. If an argument is given, print the
@@ -4572,6 +4647,9 @@ EXIT STATUS
 
 The :command:`module` command exits with ``0`` if its execution succeed.
 Otherwise ``1`` is returned.
+
+The :subcmd:`exec-cmd` sub-command exits with the exit code of the command it
+runs.
 
 
 .. _module ENVIRONMENT:

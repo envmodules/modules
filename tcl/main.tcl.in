@@ -123,7 +123,7 @@ proc parseModuleCommandName {command defaultcmd} {
       append-path remove-path is-loaded is-saved is-used is-avail info-loaded\
       sh-to-mod edit try-load refresh state load-any lint mod-to-sh reset\
       stash stashpop stashrm stashshow stashclear stashlist cachebuild\
-      cacheclear spider]}]
+      cacheclear spider exec-cmd]}]
 
    reportDebug "(command=$command, cmdvalid=$cmdvalid, cmdempty=$cmdempty)"
    return [list $command $cmdvalid $cmdempty]
@@ -146,7 +146,10 @@ proc parseModuleCommandArgs {topcall cmd ignerr ml_spec args} {
 
    # parse argument list
    foreach arg $args {
-      if {[info exists nextargisval]} {
+      # arguments of exec-cmd are the command to run and its own arguments
+      if {$cmd eq {exec-cmd}} {
+         lappend otherargs $arg
+      } elseif {[info exists nextargisval]} {
          ##nagelfar vartype nextargisval varName
          set $nextargisval $arg
          unset nextargisval
@@ -364,7 +367,7 @@ proc parseModuleCommandArgs {topcall cmd ignerr ml_spec args} {
 proc checkModuleCommandNbArgs {topcall command nb_args} {
    if {[switch -- $command {
       unload - source - display - initadd - initprepend - initrm - test -\
-      is-avail - try-load - load-any {
+      is-avail - try-load - load-any - exec-cmd {
          expr {!$nb_args}
       }
       refresh - reload - aliases - purge - initlist - initclear - autoinit -\
@@ -416,7 +419,7 @@ proc formatModuleCommand {topcall command mode tag_list addpath_pos\
       initadd - initprepend - initswitch - initrm - initlist - initclear {
          return -level 0 Init
       }
-      sh-to-mod - mod-to-sh {
+      sh-to-mod - mod-to-sh - exec-cmd {
          # procedure name is made of the capitalized words of sub-command
          set proc_suffix {}
          foreach word [split $command -] {
@@ -556,6 +559,13 @@ proc moduleTop {command args} {
 }
 
 proc ml {args} {
+   # arguments following exec-cmd are not options: they are the command to
+   # run and its own arguments
+   if {[resolveSubcmdAlias [lindex $args 0]] eq {exec-cmd}} {
+      moduleTop exec-cmd {*}[lrange $args 1 end]
+      return {}
+   }
+
    # filter out all known options from argument list to guess command name
    # without them in the way
    lassign [parseModuleCommandArgs 1 ml 1 0 {*}$args] show_oneperline\
@@ -716,14 +726,30 @@ if {[catch {
          ##nagelfar vartype nextargisval varName
          set $nextargisval $arg
          unset nextargisval
+      } elseif {[info exists execcmd_args]} {
+         # arguments following exec-cmd are the command to run and its own
+         # arguments: they are passed as is even if they correspond to a
+         # command-line switch
+         lappend otherargv $arg
       } else {
          # translate sub-command name if it is an alias. when ml is used,
-         # sub-command name is translated later by ml procedure
-         if {![llength $otherargv] && [string index $arg 0] ne {-}} {
-            set arg [resolveSubcmdAlias $arg]
-         } elseif {$otherargv eq {ml} && [resolveSubcmdAlias $arg] in\
-            {append-path prepend-path remove-path}} {
-            set ddelimarg 1
+         # sub-command name is left untouched: it is translated later by ml
+         # procedure and a name must not be translated twice
+         if {(![llength $otherargv] || $otherargv eq {ml}) && [string index\
+            $arg 0] ne {-}} {
+            set subcmdarg [resolveSubcmdAlias $arg]
+            if {![llength $otherargv]} {
+               set arg $subcmdarg
+            }
+            switch -- $subcmdarg {
+               append-path - prepend-path - remove-path {
+                  # detect *-path commands to say -d means --delim
+                  set ddelimarg 1
+               }
+               exec-cmd {
+                  set execcmd_args 1
+               }
+            }
          }
          switch -glob -- $arg {
             -T - --trace {
@@ -850,11 +876,6 @@ if {[catch {
                   set nextargisfirstargv 1
                }
             }
-            append-path - prepend-path - remove-path {
-               # detect *-path commands to say -d means --delim, not --default
-               set ddelimarg 1
-               lappend otherargv $arg
-            }
             -i - --icase {
                set asked_icase always
             }
@@ -940,6 +961,13 @@ if {[catch {
             '$term_width_arg'\nValue should be an integer comprised between\
             [lindex $rangewidth 0] and [lindex $rangewidth 1]"
       }
+   }
+
+   # switches specific to other sub-commands must not be taken for the
+   # command to run by exec-cmd or for one of its arguments
+   if {[info exists execcmd_args]} {
+      set firstargv {}
+      set extraargv {}
    }
 
    setState subcmd [lindex $otherargv 0]

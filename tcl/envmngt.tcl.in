@@ -144,6 +144,47 @@ proc renderText {text} {
    }
 }
 
+# Render code recording in a variable of the shell the command line to run
+# once the generated code is evaluated. Module shell function or alias takes
+# the command line out of this variable to run it: a command run from the
+# generated code would get the redirections, pipes or output captures this
+# code is evaluated under. Unlike its arguments, command name is not quoted:
+# it is expected not to hold any character special to shell and a quoted word
+# is not expanded as an alias on sh and csh shells.
+proc renderExecCmd {cmd args} {
+   switch -- [getState shelltype] {
+      sh - csh {
+         # history substitution applies even within single quotes on csh
+         set quote_map [expr {[getState shelltype] eq {sh} ? {' '\\''} : {'\
+            '\\'' ! \\!}}]
+         set line $cmd
+         foreach arg $args {
+            append line " '[string map $quote_map $arg]'"
+         }
+         # command line is evaluated twice: when variable is defined then
+         # when command line is run
+         set line '[string map $quote_map $line]'
+         lappend ::g_shcode_out [expr {[getState shelltype] eq {sh} ?\
+            "_mlexec=$line;" : "set _mlexec = $line;"}]
+      }
+      fish {
+         # variable is a list holding the words of command line
+         set line "set -g _mlexec $cmd"
+         foreach arg $args {
+            append line " '[string map {\\ \\\\ ' \\'} $arg]'"
+         }
+         lappend ::g_shcode_out "$line;"
+      }
+      pwsh {
+         set line "& $cmd"
+         foreach arg $args {
+            append line " '[string map {' ''} $arg]'"
+         }
+         lappend ::g_shcode_out "\$_mlexec = '[string map {' ''} $line]'"
+      }
+   }
+}
+
 # Render code merging a string into X resource database. This string is made
 # of resource name var, a colon and val, which is either resource value
 # preceded by a space or an empty string to unset resource.
@@ -206,7 +247,8 @@ proc renderSettings {} {
       g_stateFunctions] || [array size g_stateCompletes] || [array size\
       g_delXResources] || [info exists ::g_changeDir] || [info exists\
       ::g_changeUmask] || [info exists ::g_stdoutPuts] || [info exists\
-      ::g_prestdoutPuts] || [info exists ::g_return_text]} {
+      ::g_prestdoutPuts] || [info exists ::g_return_text] || [info exists\
+      ::g_execCmd]} {
       switch -- [getState shelltype] {
          python {
             lappend g_shcode_out {import os}
@@ -668,6 +710,11 @@ proc renderSettings {} {
       }
    }
 
+   # record command line to run once environment changes are applied
+   if {[info exists ::g_execCmd] && [getState error_count] == 0} {
+      renderExecCmd {*}$::g_execCmd
+   }
+
    # if currently processing mod-to-sh subcmd, send shell code to the message
    # channel then reset code and shell state to get evaluation result shell
    # code on stdout channel
@@ -730,16 +777,24 @@ proc renderAutoinit {} {
          set eval_cmd [expr {[getConf wa_277] ? "eval `$tclshbin\
             '\"'\"'$::argv0'\"'\"' [getState shell] \\!*`;" : "eval\
             \"`$tclshbin '\"'\"'$::argv0'\"'\"' [getState shell] \\!*:q`\";"}]
+         # clear variable recording the command line to run after evaluation
+         # of generated code, whether it is a shell or environment variable
+         set pre_mx {unset _mlexec; unsetenv _mlexec;}
          set pre_ex {set _exit="$status";}
-         set post_ex {test 0 = $_exit}
+         # run command line recorded by generated code as last command, once
+         # the variable holding it is erased, or return evaluation status
+         set post_ex {if ( ! $?_mlexec ) set _mlexec = "test 0 = $_exit";\
+            eval "unset _mlexec;" $_mlexec:q}
 
          set fdef "if ( \$?histchars && \$?prompt )\
-alias module '$pre_hi $pre_pr $eval_cmd $pre_ex $post_hi $post_pr $post_ex' ;
+alias module '$pre_mx $pre_hi $pre_pr $eval_cmd $pre_ex $post_hi $post_pr\
+   $post_ex' ;
 if ( \$?histchars && ! \$?prompt )\
-alias module '$pre_hi $eval_cmd $pre_ex $post_hi $post_ex' ;
+alias module '$pre_mx $pre_hi $eval_cmd $pre_ex $post_hi $post_ex' ;
 if ( ! \$?histchars && \$?prompt )\
-alias module '$pre_pr $eval_cmd $pre_ex $post_pr $post_ex' ;
-if ( ! \$?histchars && ! \$?prompt ) alias module '$eval_cmd' ;"
+alias module '$pre_mx $pre_pr $eval_cmd $pre_ex $post_pr $post_ex' ;
+if ( ! \$?histchars && ! \$?prompt )\
+alias module '$pre_mx $eval_cmd $pre_ex $post_ex' ;"
          if {[getConf ml]} {
             append fdef {
 alias ml 'module ml \!*' ;}
@@ -833,9 +888,13 @@ alias ml 'module ml \!*' ;}
          # use local/typeset variable in this context as we cannot unset it
          # afterward (since _module_raw should be the cmd to return status)
          set localcmd [expr {[getState shell] eq {ksh} ? {typeset} : {local}}]
+         # _mlexec records the command line to run once generated code is
+         # evaluated: variable is cleared for a value inherited from
+         # environment never to be run. command line it holds is the last
+         # command of function
          ##nagelfar ignore Unescaped close brace
          append fdef "\n};\nmodule() {
-   $localcmd _mlredir=[getState is_stderr_tty];\n"
+   $localcmd _mlredir=[getState is_stderr_tty] _mlexec='';\n"
          append fdef {   if [ -n "${MODULES_REDIRECT_OUTPUT+x}" ]; then
       if [ "$MODULES_REDIRECT_OUTPUT" = '0' ]; then
          _mlredir=0;
@@ -851,6 +910,11 @@ alias ml 'module ml \!*' ;}
       _module_raw "$@";
    else
       _module_raw "$@" 2>&1;
+   fi;
+   if [ -n "$_mlexec" ]; then
+      eval "$_mlexec";
+   else
+      return $_mlstatus;
    fi;}
          append fdef "\n};"
          if {[getState shell] eq {bash}} {
@@ -902,6 +966,7 @@ export -f mogui;}
          append fdef "end
 function module
    set _mlredir [getState is_stderr_tty]
+   set -eg _mlexec
    if set -q MODULES_REDIRECT_OUTPUT
       if \[ \"\$MODULES_REDIRECT_OUTPUT\" = '0' \]
          set _mlredir 0
@@ -915,6 +980,13 @@ function module
    else
       _module_raw \$argv 2>&1
    end
+   set -l _mlstatus \$status
+   if set -qg _mlexec
+      \$_mlexec
+      set _mlstatus \$status
+      set -eg _mlexec
+   end
+   return \$_mlstatus
 end"
          if {[getConf ml]} {
             append fdef {
@@ -1222,10 +1294,14 @@ ml <- function(...){
                on Windows}
          }
 
+         # _mlexec is local to the function evaluating the generated code,
+         # which returns the command line it records for function called by
+         # user to run it as its last command
          set fdef "function global:_envmodule_common {"
          append fdef {
    param([Parameter(ValueFromRemainingArguments)] [string[]] $allargs)
    $global:_mlstatus = $true
+   $_mlexec = ''
    $cmd_is_query = "$allargs" -match '(is-loaded|is-avail|is-used|is-saved)'}
          if {[getConf quarantine_support]} {
             append fdef {
@@ -1310,13 +1386,13 @@ ml <- function(...){
    }
    if ((($_mlstatus -ne $true) -and ($_mlstatus -ne $false)) -or\
        ($cmd_is_query)) {
-      return $errmsg,$_mlstatus
+      return $errmsg,$_mlstatus,$_mlexec
    }
-   return $errmsg,$null}
+   return $errmsg,$null,$_mlexec}
          append fdef "\n}\nfunction global:envmodule {"
          append fdef {
    param([Parameter(ValueFromRemainingArguments)] [string[]] $allargs)
-   $errmsg,$retmsg = & _envmodule_common $allargs
+   $errmsg,$retmsg,$execcmd = & _envmodule_common $allargs
    if ("$errmsg" -ne "") {
       $PSCmdlet.ThrowTerminatingError(
          [System.Management.Automation.ErrorRecord]::new(
@@ -1328,6 +1404,9 @@ ml <- function(...){
    }
    if ("$retmsg" -ne "") {
       return $retmsg
+   }
+   if ("$execcmd" -ne "") {
+      Invoke-Expression $execcmd
    }}
          append fdef "\n}"
          if {[getConf ml]} {
@@ -1338,7 +1417,7 @@ ml <- function(...){
    if ($allargs.Length) {
       $mlargs += $allargs
    }
-   $errmsg,$retmsg = _envmodule_common $mlargs
+   $errmsg,$retmsg,$execcmd = _envmodule_common $mlargs
    if ("$errmsg" -ne "") {
       $PSCmdlet.ThrowTerminatingError(
          [System.Management.Automation.ErrorRecord]::new(
@@ -1350,6 +1429,9 @@ ml <- function(...){
    }
    if ("$retmsg" -ne "") {
       return $retmsg
+   }
+   if ("$execcmd" -ne "") {
+      Invoke-Expression $execcmd
    }}
             append fdef "\n}"
          }

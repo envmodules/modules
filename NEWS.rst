@@ -166,6 +166,16 @@ Modules 5.8.0 (not yet released)
   :envvar:`PATH` a directory that contains an executable file named after
   this command and those defining a shell alias or a shell function named
   this way. This extra specifier is not supported on Windows platform.
+* Add the :subcmd:`exec-cmd` sub-command that searches among all available
+  modules the one providing a given command, loads it, along with the modules
+  enabling its modulepath if any, then runs this command with the arguments
+  passed. When several modules provide the command, they are listed and the
+  module to load is asked if session is interactive. Command is run by the
+  :command:`module` shell function or alias once environment changes are
+  applied: it gets the standard channels of the :command:`module` call and
+  its exit code is returned. Sub-command is available on *sh*, *bash*, *ksh*,
+  *zsh*, *csh*, *tcsh*, *fish* and *pwsh* shells and is not supported on
+  Windows platform. (fix issue #541)
 
 
 .. _5.7 release notes:

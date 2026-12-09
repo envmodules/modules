@@ -965,6 +965,8 @@ The following module sub-commands appeared on Modules 5.
 | 5.6        | :subcmd:`spider`, :subcmd:`update`, :subcmd:`disable`,          |
 |            | :subcmd:`describe`                                              |
 +------------+-----------------------------------------------------------------+
+| 5.8        | :subcmd:`exec-cmd`                                              |
++------------+-----------------------------------------------------------------+
 
 :subcmd:`list`
 

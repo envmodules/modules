@@ -894,7 +894,7 @@ the *modulefile* is being loaded.
   ``source``, ``switch``, ``display``, ``avail``, ``aliases``, ``list``,
   ``whatis``, ``search``, ``purge``, ``restore``, ``help``, ``test``,
   ``try-load``, ``load-any``, ``mod-to-sh``, ``reset``, ``stash``,
-  ``stashpop`` or ``spider``.
+  ``stashpop``, ``spider`` or ``exec-cmd``.
 
   .. only:: html or latex
 

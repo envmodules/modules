@@ -82,5 +82,7 @@ function Check-Error {
 
 # cmd extra specifier is not supported on Windows platform
 Check-Error "envmodule avail cmd:xprobe" "Extra specifier 'cmd' not supported"
+# exec-cmd sub-command is not supported on Windows platform
+Check-Error "envmodule exec-cmd xprobe" "Command 'exec-cmd' not supported"
 
 Write-Host "Powershell (pwsh) environment works!"

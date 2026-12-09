@@ -82,4 +82,93 @@ proc _test_sub {test_shell cmd {input noinput} {launcher {}}} {
    }
 }
 
+# Run command list on shell with a terminal attached to the standard input,
+# output and error channels of this shell. interact_list is made of the
+# strings to wait for, each one followed by what to type when it is received.
+# What has been written to terminal, where output and error channels are
+# mixed, has to end with a text matching answer regexp.
+proc testtty_cmd_re {test_shell cmd interact_list answer exitval} {
+   global shell_path shell_opts shell_test shell_init verbose
+
+   set cmd_to_exec [list $shell_path($test_shell)]
+   if {[info exists shell_opts($test_shell)]} {
+      lappend cmd_to_exec $shell_opts($test_shell)
+   }
+   lappend cmd_to_exec $shell_test($test_shell) $shell_init($test_shell) top\
+      $shell_path($test_shell) $cmd
+   set test_name "$cmd ($test_shell on terminal)"
+   if {$verbose} {
+      send_user "   ...  Testing '$test_name'\n"
+   }
+
+   set prev_log_user [log_user]
+   log_user 0
+   set timeout 30
+   set ttyout {}
+   set ended 0
+   set timedout 0
+   spawn -noecho {*}$cmd_to_exec
+   set shell_pid [exp_pid]
+   foreach {question reply} $interact_list {
+      if {$ended || $timedout} {
+         break
+      }
+      expect {
+         -ex $question {
+            append ttyout $expect_out(buffer)
+            send -- $reply
+         }
+         eof {
+            append ttyout $expect_out(buffer)
+            set ended 1
+         }
+         timeout {
+            set timedout 1
+         }
+      }
+   }
+   if {!$ended && !$timedout} {
+      expect {
+         eof {
+            append ttyout $expect_out(buffer)
+         }
+         timeout {
+            set timedout 1
+         }
+      }
+   }
+   if {$timedout} {
+      # report what has been written so far
+      expect -timeout 0 -re {.+} {
+         append ttyout $expect_out(buffer)
+      }
+      # shell is spawned as the leader of a process group: kill it and the
+      # commands it started. they may stay blocked reading terminal on some
+      # platforms, even once it is closed, and shell would be waited forever
+      catch {exec kill -KILL -$shell_pid}
+      catch {exec kill -KILL $shell_pid}
+      catch {close}
+   }
+   set ttyexit {}
+   catch {set ttyexit [lindex [wait] 3]}
+   log_user $prev_log_user
+   set ttyout [string map [list \r\n \n] $ttyout]
+
+   if {$verbose > 1} {
+      send_user "TTY\[[string length $ttyout]\]: '$ttyout'#>\n"
+      send_user "EXIT: '$ttyexit'#>\n"
+   }
+   if {!$timedout && [regexp -- "(^|\n)$answer\$" $ttyout] && $ttyexit eq\
+      $exitval} {
+      pass $test_name
+   } else {
+      fail $test_name
+      if {$timedout} {
+         send_user "no answer received from shell\n"
+      }
+      send_user "TTY: '$ttyout'#>\nEXP: '$answer'#>\n"
+      send_user "EXIT: '$ttyexit'#> EXP: '$exitval'#>\n"
+   }
+}
+
 # vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

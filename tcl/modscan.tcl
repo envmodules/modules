@@ -430,8 +430,10 @@ proc getScanModuleElt {modpath elt} {
 # the directories of PATH
 proc checkCmdName {name} {
    # leading ~ is expanded into a home directory by shells. it is tested
-   # first, as file commands of Tcl 8 expand it too
-   if {[string index $name 0] in {{} ~} || [file tail $name] ne $name} {
+   # first, as file commands of Tcl 8 expand it too. comma and colon are
+   # separators in the cmd extra specifier a command is searched with
+   if {[string index $name 0] in {{} - ~} || [file tail $name] ne $name ||\
+      [string match {*[,:]*} $name]} {
       knerror "Invalid command name '$name'"
    }
 }

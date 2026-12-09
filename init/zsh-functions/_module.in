@@ -214,6 +214,7 @@ _module() {
             'lint:Check syntax of modulefile'
             'mod-to-sh:Make shell code from modulefile env changes'
             'reset:Restore initial environment'
+            'exec-cmd:Load module providing cmd then run cmd'
             'stash:Save current environment and reset'
             'stashclear:Remove all stash collections'
             'stashlist:List all stash collections'
@@ -367,6 +368,11 @@ _module() {
             (reset)
                _arguments \
                   '(-f --force)'{-f,--force}'[By-pass dependency consistency]' && ret=0
+               ;;
+            (exec-cmd)
+               _arguments \
+                  '1:command:' \
+                  '*::argument:_files' && ret=0
                ;;
             (stash)
                _arguments \

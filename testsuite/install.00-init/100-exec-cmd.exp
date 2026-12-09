@@ -1,0 +1,424 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:       modules.00-init/%M%
+#   Revision:       %I%
+#   First Edition:  2026/12/09
+#   Last Mod.:      %U%, %G%
+#
+#   Authors:        Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:    Testuite testsequence
+#   Command:        exec-cmd
+#   Sub-Command:
+#
+#   Comment:    %C{
+#           Check command run by exec-cmd sub-command on all shells
+#       }C%
+#
+##############################################################################
+
+if {$verbose} {
+   send_user "\tChecking command run by exec-cmd sub-command\n"
+}
+
+set mp $env(TESTSUITEDIR)/mp-execcmd
+set apps $env(TESTSUITEDIR)/apps-execcmd
+
+# command reporting what it receives
+file mkdir $apps/bin $mp/execcmd $mp/execcmdalt
+set fid [open $apps/bin/xprobe w]
+puts $fid {#!/bin/sh
+for arg in "$@"; do
+   echo "arg:$arg"
+done
+if [ "${1:-}" = 'stdin' ]; then
+   cat
+fi
+if [ "${1:-}" = 'line' ]; then
+   read -r line
+   echo "line:$line"
+fi
+echo 'probe err' >&2
+if env | grep '^_mlexec=' >/dev/null; then
+   echo 'record seen' >&2
+fi}
+close $fid
+set fid [open $apps/bin/xexit w]
+puts $fid "#!/bin/sh\nexit 3"
+close $fid
+file attributes $apps/bin/xprobe -permissions 0755
+file attributes $apps/bin/xexit -permissions 0755
+
+# content sent to the standard input of command
+set infile $apps/input
+set fid [open $infile w]
+puts $fid "one\ntwo"
+close $fid
+
+# command lines whose arguments hold characters special to the shells. test
+# scripts alter such characters when they evaluate their command list, so
+# these command lines are read from a file sourced by these scripts
+set fid [open $apps/args.sh w]
+puts $fid {module exec-cmd xprobe 'a b' "it's" '$HOME' '*' 'x!y' 'back\slash' '"dq"' '' 'semi;colon' '{a,b}' '`bq`' '#c' '&|<>' '~' 'new
+line'}
+close $fid
+# arguments go through the module alias on csh shells, like for the other
+# sub-commands: history substitution character has to be escaped twice and a
+# newline character is turned into a space
+set fid [open $apps/args.csh w]
+puts $fid [string map [list NL "\\\n"] {module exec-cmd xprobe 'a b' "it's" '$HOME' '*' 'x\\!y' 'back\slash' '"dq"' '' 'semi;colon' '{a,b}' '`bq`' '#c' '&|<>' '~' 'newNLline'}]
+close $fid
+set tsargs "arg:a b\narg:it's\narg:\$HOME\narg:*\narg:x!y\narg:back\\slash\narg:\"dq\"\narg:\narg:semi;colon\narg:{a,b}\narg:`bq`\narg:#c\narg:&|<>\narg:~"
+
+set fid [open $mp/execcmd/1.0 w]
+puts $fid "#%Module
+prepend-path PATH $apps/bin
+set-alias xalias {echo alias}
+set-alias xaliasin {cat}
+switch -- \[module-info shelltype\] {
+   fish {
+      set-function xfunc {echo func \$argv}
+      set-function xfuncin {cat; return 4}
+      set-function xseen {echo \"seen=\$_mlexec\"}
+   }
+   csh {
+      set-alias xseen {echo seen=\$?_mlexec}
+   }
+   pwsh {
+      set-function xfunc {Write-Output \"func \$args\"}
+      set-function xseen {Write-Output \"seen=\$_mlexec\"}
+   }
+   default {
+      set-function xfunc {echo func \"\$@\"}
+      set-function xfuncin {cat; return 4}
+      set-function xseen {echo \"seen=\${_mlexec-unset}\"}
+      set-function xifs {echo \"ifs=\$IFS\"}
+   }
+}"
+close $fid
+# modulefile leaving a global record variable in a pwsh session
+set mpglob $env(TESTSUITEDIR)/mp-execcmd-glob
+file mkdir $mpglob/execcmdglob
+set fid [open $mpglob/execcmdglob/1.0 w]
+puts $fid "#%Module
+if {\[module-info shelltype\] eq {pwsh}} {
+   puts stdout {\$global:_mlexec = 'Write-Output leftover'}
+}"
+close $fid
+set fid [open $mp/execcmdalt/1.0 w]
+puts $fid "#%Module\nprepend-path PATH $apps/bin"
+close $fid
+set fid [open $mp/execcmdalt/.modulerc w]
+puts $fid "#%Module
+if {!\[info exists env(TESTSUITE_EXECCMD_ALT)\]} {
+   module-hide --hard execcmdalt
+}"
+close $fid
+
+set tsload "Loading execcmd/1.0"
+
+# get messages of module on stderr even if stderr terminal attachment state
+# is forced by siteconfig
+setenv_var MODULES_REDIRECT_OUTPUT 0
+
+foreach shell $shell_list {
+   # command gets its arguments and the channels of module command, module
+   # stays loaded and record variable is not seen by command
+   set tserr "$tsload\nprobe err\n$cur_loaded\nexeccmd/1.0"
+   testall_cmd $shell "module use $mp\; module purge\; module exec-cmd xprobe foo -t --json\; module list -t" "arg:foo\narg:-t\narg:--json" $tserr 0
+
+   # command reads what is sent to the standard input of module, data piped
+   # or content of a file, also when this command is an alias
+   if {$shell ni {csh tcsh}} {
+      testall_cmd $shell "module use $mp\; echo piped | module exec-cmd xprobe stdin" "arg:stdin\npiped" "$tsload\nprobe err" 0
+      testall_cmd $shell "module use $mp\; module exec-cmd xprobe stdin <$infile" "arg:stdin\none\ntwo" "$tsload\nprobe err" 0
+      testall_cmd $shell "module use $mp\; echo piped | module exec-cmd xaliasin" piped $tsload 0
+   # pipe or redirection set on module alias of csh shells does not apply to
+   # command. set on a subshell running this alias, it applies to all its
+   # commands: command reads this input and module is loaded in subshell
+   # (not tested on Cygwin and MSYS platforms, where shell stays blocked when
+   # data is piped to such subshell)
+   } elseif {$os_name ni {cygwin msys}} {
+      testall_cmd $shell "module use $mp\; module purge\; echo piped | (module exec-cmd xprobe stdin)\; module list -t" "arg:stdin\npiped" "$tsload\nprobe err\n$no_loaded" 0
+      testall_cmd $shell "module use $mp\; (module exec-cmd xaliasin) <$infile" "one\ntwo" $tsload 0
+   }
+
+   # arguments are passed verbatim to command
+   switch -- $shell {
+      csh - tcsh {
+         # alias quotes neither its arguments nor the generated code it
+         # evaluates when wa_277 workaround is enabled
+         if {$install_wa277 ne {y}} {
+            testall_cmd $shell "module use $mp\; source $apps/args.csh" "$tsargs\narg:new line" "$tsload\nprobe err" 0
+         }
+      }
+      fish {
+         testall_cmd $shell "module use $mp\; source $apps/args.sh" "$tsargs\narg:new\nline" "$tsload\nprobe err" 0
+      }
+      default {
+         testall_cmd $shell "module use $mp\; . $apps/args.sh" "$tsargs\narg:new\nline" "$tsload\nprobe err" 0
+      }
+   }
+
+   # exit code of command is returned, also when called through ml command
+   testall_cmd $shell "module use $mp\; module exec-cmd xexit" {} $tsload 3
+   if {$install_ml eq {y}} {
+      testall_cmd $shell "module use $mp\; ml exec-cmd xexit" {} $tsload 3
+   }
+
+   # command provided by an already loaded module
+   testall_cmd $shell "module use $mp\; module load execcmd/1.0\; module exec-cmd xprobe foo" arg:foo "probe err" 0
+
+   # alias defined by module, which gets the arguments of command
+   testall_cmd $shell "module use $mp\; module exec-cmd xalias foo bar" {alias foo bar} $tsload 0
+
+   # record variable is seen by a command that is an alias or a function,
+   # unless on csh shells where it is erased before command is run
+   set ans [expr {$shell in {csh tcsh} ? {seen=0} : {seen=xseen}}]
+   testall_cmd $shell "module use $mp\; module exec-cmd xseen" $ans $tsload 0
+
+   # no module provides command
+   set tserr "$error_msgs: No module provides 'xunk' command"
+   testall_cmd $shell "module use $mp\; module exec-cmd xunk" {} $tserr 1
+
+   # command line is not run when session is not interactive and several
+   # modules provide command (redirection set on module alias of csh shells
+   # is passed as argument)
+   if {$shell ni {csh tcsh}} {
+      setenv_var TESTSUITE_EXECCMD_ALT 1
+      set tserr "Several modules provide 'xexit' command:\n 1) execcmd/1.0 \n 2) execcmdalt/1.0 \n\n$error_msgs: Module to load cannot be selected, session is not interactive"
+      testall_cmd $shell "module use $mp\; module exec-cmd xexit </dev/null" {} $tserr 1
+      # list and error are sent to stdout when output is redirected
+      if {$shell in $shell_redir_list} {
+         testall_cmd $shell "module use $mp\; module --redirect exec-cmd xexit </dev/null" $tserr {} 1
+      }
+      unsetenv_var TESTSUITE_EXECCMD_ALT
+   }
+
+   # messages of module are sent to stdout when output is redirected, also
+   # when redirection switch is found among the arguments of command
+   if {$shell in $shell_redir_list} {
+      testall_cmd $shell "module use $mp\; module --redirect exec-cmd xprobe foo" "$tsload\narg:foo" "probe err" 0
+      testall_cmd $shell "module use $mp\; module exec-cmd xprobe --redirect" "$tsload\narg:--redirect" "probe err" 0
+   }
+}
+
+foreach shell [concat $shell_sh_family [expr {{fish} in $shell_list ? {fish}\
+   : {}}]] {
+   # function defined by module
+   testall_cmd $shell "module use $mp\; module exec-cmd xfunc foo bar" {func foo bar} $tsload 0
+   # function reads the data piped to module and its exit code is returned
+   testall_cmd $shell "module use $mp\; echo piped | module exec-cmd xfuncin" piped $tsload 4
+}
+
+# what module function changes in shell session to evaluate generated code
+# is restored when command is run
+foreach shell $shell_sh_family {
+   testall_cmd $shell "module use $mp\; IFS=: && module exec-cmd xifs" ifs=: $tsload 0
+}
+
+# bash does not expand aliases in a non-interactive shell, unless this
+# expansion is enabled like test script does: alias is not found without it
+foreach shell [list bash basheu] {
+   if {$shell in $shell_list} {
+      testall_cmd_re $shell "module use $mp\; shopt -u expand_aliases\; module exec-cmd xalias" {} "$tsload\n.*xalias: command not found" 127
+   }
+}
+
+foreach shell $shell_sh_family {
+   # record variable is local to module function: it does not remain in shell
+   # session, except on ksh93 where typeset does not make a variable local to
+   # this kind of function
+   set ans [expr {$shell eq {ksh} && !$ksh_is_mksh ? {mlexec=xprobe} : {mlexec=unset}}]
+   testall_cmd $shell "module use $mp\; module exec-cmd xprobe\; echo \"mlexec=\${_mlexec-unset}\"" $ans "$tsload\nprobe err" 0
+}
+
+# record variable is erased on the other shells
+foreach shell [list csh tcsh] {
+   if {$shell in $shell_list} {
+      testall_cmd $shell "module use $mp\; module exec-cmd xprobe\; set | sed -n /^_mlexec/p" {} "$tsload\nprobe err" 0
+   }
+}
+if {{fish} in $shell_list} {
+   testall_cmd fish "module use $mp\; module exec-cmd xprobe\; not set -q _mlexec" {} "$tsload\nprobe err" 0
+}
+
+foreach shell [list csh tcsh] {
+   if {$shell ni $shell_list} {
+      continue
+   }
+   # module alias is defined differently when prompt or histchars variables
+   # are set at the time Modules initializes: these variables are changed for
+   # the evaluation of generated code then restored before command is run
+   foreach {setvars ansvars aliasvars} [list {set prompt=xp} "prompt\txp"\
+      _prompt= {set histchars=\\!^} "histchars\t!^" _histchars {set\
+      prompt=xp; set histchars=\\!^} "histchars\t!^\nprompt\txp" [list\
+      _prompt= _histchars]] {
+      set initcmd "$setvars\; source \"$shell_init($shell)\"\; module use $mp\; module purge"
+      # alias defined is the one that handles the variables set
+      set aliascmd {}
+      set ansalias {}
+      foreach aliasvar $aliasvars {
+         append aliascmd "\; alias module | grep -c $aliasvar"
+         append ansalias \n1
+      }
+      testall_cmd $shell "$initcmd\; module exec-cmd xprobe foo\; set | sed -n -e /^prompt/p -e /^histchars/p -e /^_prompt/p -e /^_histchars/p -e /^_mlexec/p$aliascmd" "arg:foo\n$ansvars$ansalias" "$tsload\nprobe err" 0
+      testall_cmd $shell "$initcmd\; module exec-cmd xexit" {} $tsload 3
+      testall_cmd $shell "$initcmd\; module exec-cmd xunk" {} "$error_msgs: No module provides 'xunk' command" 1
+      testall_cmd $shell "$initcmd\; module load execcmd/1.0\; module list -t" {} "$cur_loaded\nexeccmd/1.0" 0
+   }
+
+   # arguments of module alias are those of the modulecmd.tcl call: an output
+   # redirection applies to this call, generated code is not evaluated
+   testall_cmd $shell "module use $mp\; module purge\; module exec-cmd xprobe foo >/dev/null\; module list -t" {} "$tsload\n$no_loaded" 0
+   # command is the last command of module alias: a pipe applies to it
+   testall_cmd $shell "module use $mp\; module exec-cmd xprobe foo | sed s/arg/piped/" piped:foo "$tsload\nprobe err" 0
+}
+
+# value inherited from environment is not run
+setenv_var _mlexec {echo injected}
+foreach shell $shell_list {
+   testall_cmd $shell "module use $mp\; module purge\; module load execcmd/1.0\; module list -t" {} "$cur_loaded\nexeccmd/1.0" 0
+}
+unsetenv_var _mlexec
+
+# same for a value left in shell session. generated code evaluated out of
+# module function or alias defines such value: module is loaded but command is
+# not run, neither by this evaluation nor by next module call
+foreach shell $shell_list {
+   if {$shell in {csh tcsh}} {
+      testall_cmd $shell "module use $mp\; module purge\; set _mlexec=xprobe\; module load execcmd/1.0\; module list -t" {} "$cur_loaded\nexeccmd/1.0" 0
+   } else {
+      testall_cmd $shell "module use $mp\; module purge\; _module_raw exec-cmd xprobe foo\; module list -t" {} "$tsload\n$cur_loaded\nexeccmd/1.0" 0
+   }
+}
+
+# messages of module are kept on stderr with --no-redirect switch when output
+# redirection is enabled
+setenv_var MODULES_REDIRECT_OUTPUT 1
+foreach shell $shell_list {
+   if {$shell in $shell_redir_list} {
+      testall_cmd $shell "module use $mp\; module exec-cmd xprobe foo" "$tsload\narg:foo" "probe err" 0
+      testall_cmd $shell "module use $mp\; module --no-redirect exec-cmd xprobe foo" arg:foo "$tsload\nprobe err" 0
+   }
+}
+setenv_var MODULES_REDIRECT_OUTPUT 0
+
+# pwsh is tested like a scripting language: test script runs a list of module
+# commands. messages of module are reported before command is run
+if {{pwsh} in $othlang_list} {
+   testall_cmd pwsh "use,$mp:purge:exec-cmd,xprobe,foo,-t,--json:list,-t" "arg:foo\narg:-t\narg:--json" "$tsload\nprobe err\n$cur_loaded\nexeccmd/1.0" 0
+   testall_cmd pwsh "use,$mp:exec-cmd,xexit" {} $tsload 3
+   testall_cmd pwsh "use,$mp:load,execcmd/1.0:exec-cmd,xprobe,foo" arg:foo "probe err" 0
+   testall_cmd pwsh "use,$mp:exec-cmd,xalias" alias $tsload 0
+   testall_cmd pwsh "use,$mp:exec-cmd,xfunc,foo,bar" {func foo bar} $tsload 0
+   # record variable is local to the function evaluating generated code: it
+   # is not seen by command
+   testall_cmd pwsh "use,$mp:exec-cmd,xseen" seen= $tsload 0
+   # value left in a global variable of shell session is not run
+   testall_cmd pwsh "use,$mpglob:purge:load,execcmdglob/1.0:list,-t" {} "$cur_loaded\nexeccmdglob/1.0" 0
+   # arguments holding characters special to the shell
+   testall_cmd pwsh "use,$mp:exec-cmd,xprobe,foo bar,it's,\$HOME" "arg:foo bar\narg:it's\narg:\$HOME" "$tsload\nprobe err" 0
+   # PowerShell expands wildcard pattern and leading tilde when shell function
+   # passes its arguments to modulecmd.tcl, even if these arguments are quoted
+   testall_cmd pwsh "use,$mp:exec-cmd,xprobe,$apps/bin/xprob*,nomatch*" "arg:$apps/bin/xprobe\narg:nomatch*" "$tsload\nprobe err" 0
+   if {[info exists env(HOME)]} {
+      testall_cmd pwsh "use,$mp:exec-cmd,xprobe,~" "arg:$env(HOME)" "$tsload\nprobe err" 0
+   }
+   # no module provides command
+   testall_cmd pwsh "use,$mp:exec-cmd,xunk" {} "envmodule: $error_msgs: No module provides 'xunk' command" 1
+   # choice menu is not offered when several modules provide command, as shell
+   # function collects the messages of module
+   if {![siteconfig_isStderrTty]} {
+      setenv_var TESTSUITE_EXECCMD_ALT 1
+      testall_cmd_re pwsh "use,$mp:exec-cmd,xexit" {} "envmodule: Several modules provide 'xexit' command:\n 1\\) execcmd/1.0 \n 2\\) execcmdalt/1.0 \n+$error_msgs: Module to load cannot be selected, session is not interactive" 1
+      unsetenv_var TESTSUITE_EXECCMD_ALT
+   }
+   # messages of module are sent to stdout when output is redirected, also
+   # when redirection switch is found among the arguments of command
+   testall_cmd pwsh "use,$mp:--redirect,exec-cmd,xprobe,foo" "$tsload\narg:foo" "probe err" 0
+   testall_cmd pwsh "use,$mp:exec-cmd,xprobe,--redirect" "$tsload\narg:--redirect" "probe err" 0
+   if {$install_ml eq {y}} {
+      testall_cmd pwsh "use,$mp:ml:exec-cmd,xprobe,foo" arg:foo "$tsload\nprobe err" 0
+   }
+   # command reads the standard input of the PowerShell process, also when it
+   # is an alias. test script cannot pipe data to the shell function: process
+   # is started through a script feeding its standard input
+   set fid [open $apps/pwshin w]
+   puts $fid "#!/bin/sh\necho piped | '$shell_path(pwsh)' \"\$@\""
+   close $fid
+   file attributes $apps/pwshin -permissions 0755
+   set pwsh_path $shell_path(pwsh)
+   set shell_path(pwsh) $apps/pwshin
+   testall_cmd pwsh "use,$mp:exec-cmd,xprobe,stdin" "arg:stdin\npiped" "$tsload\nprobe err" 0
+   testall_cmd pwsh "use,$mp:exec-cmd,xaliasin" piped $tsload 0
+   set shell_path(pwsh) $pwsh_path
+}
+
+
+#
+#  Session attached to a terminal
+#
+
+# no pager started for the messages of the other module commands
+setenv_var MODULES_PAGER cat
+
+set tsask {Select module to load [1-2]: }
+set tsaskre {Select module to load \[1-2\]: }
+set tslistre "Several modules provide 'xprobe' command:\n 1\\) execcmd/1.0 \n 2\\) execcmdalt/1.0 \n\n"
+set outfile $env(TESTSUITEDIR)/execcmd.out
+
+setenv_var TESTSUITE_EXECCMD_ALT 1
+foreach shell $shell_list {
+   # module to load is selected from menu, then command is run
+   testtty_cmd_re $shell "module use $mp\; module exec-cmd xprobe foo" [list $tsask 2\r] "$tslistre${tsaskre}2\nLoading execcmdalt/1.0\narg:foo\nprobe err\n" 0
+   testtty_cmd_re $shell "module use $mp\; module exec-cmd xprobe foo" [list $tsask 3\r] "$tslistre${tsaskre}3\n$error_msgs: Invalid selection '3'\n" 1
+   # answer to menu is read by modulecmd.tcl, next line typed is read by
+   # command
+   testtty_cmd_re $shell "module use $mp\; module exec-cmd xprobe line" [list $tsask 2\r arg:line typed\r] "$tslistre${tsaskre}2\nLoading execcmdalt/1.0\narg:line\ntyped\nline:typed\nprobe err\n" 0
+
+   # data piped to module is not read as the answer to menu: session is not
+   # interactive (pipe set on module alias of csh shells does not apply to
+   # modulecmd.tcl call)
+   if {$shell ni {csh tcsh}} {
+      testtty_cmd_re $shell "module use $mp\; echo 2 | module exec-cmd xprobe stdin" {} "$tslistre$error_msgs: Module to load cannot be selected, session is not interactive\n" 1
+   }
+
+   # output of module is sent to a file: session is not interactive, unless
+   # terminal attachment state is forced by siteconfig (commands following a
+   # failed one are not run on shell started in errexit mode)
+   if {$shell in $shell_redir_list && $shell ne {basheu} &&\
+      ![siteconfig_isStderrTty]} {
+      testtty_cmd_re $shell "module use $mp\; module --redirect exec-cmd xprobe foo >$outfile\; cat $outfile" {} "$tslistre$error_msgs: Module to load cannot be selected, session is not interactive\n" 1
+   }
+}
+unsetenv_var TESTSUITE_EXECCMD_ALT
+file delete $outfile
+
+# data piped to module alias of csh shells does not reach command, which reads
+# its input from terminal (shell may report the job number of the pipeline)
+set jobre {(\[\d+\] \d+\n)?}
+foreach shell [list csh tcsh] {
+   if {$shell in $shell_list} {
+      testtty_cmd_re $shell "module use $mp\; echo piped | module exec-cmd xprobe line" [list arg:line typed\r] "$jobre$tsload\n${jobre}arg:line\n${jobre}typed\n${jobre}line:typed\n${jobre}probe err\n" 0
+      # same for an input redirection, which applies to modulecmd.tcl call
+      testtty_cmd_re $shell "module use $mp\; module exec-cmd xprobe line <$infile" [list arg:line typed\r] "$tsload\narg:line\ntyped\nline:typed\nprobe err\n" 0
+   }
+}
+
+unsetenv_var MODULES_PAGER
+
+
+#
+#  Clean up variables used in this test case
+#
+
+file delete -force $mp $mpglob $apps
+
+unsetenv_var MODULES_REDIRECT_OUTPUT
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

@@ -284,7 +284,7 @@ proc reportMsgRecord {header {hidden 0}} {
    # if hidden flag is enabled report only if verbosity >= verbose2
    } elseif {(!$hidden && ([isVerbosityLevel verbose] || ([isVerbosityLevel\
       normal] && [ongoingCommandName restore source reset stash stashpop\
-      cacheclear cachebuild] && $recid eq [topState msgrecordid])))\
+      cacheclear cachebuild exec-cmd] && $recid eq [topState msgrecordid])))\
       || ($hidden && [isVerbosityLevel verbose2])} {
       report $header
    }
@@ -1625,6 +1625,27 @@ proc reportModules {search_queries header hsgrkey hstyle show_mtime show_idx\
       $display_list $len_list $via_list
 }
 
+# Report the modules found providing a command, one per line and each
+# prefixed by an index number, along with the tags applying to them and the
+# modules that enable their modulepath.
+proc reportModulesProvidingCmd {cmd res_list} {
+   getConf tag_abbrev
+   getConf tag_color_name
+   set display_list [list]
+   foreach {modpath mod modfile} $res_list {
+      set tag_list [abbrevTagList [replaceFromList [getTagList $mod $modfile]\
+         hidden-loaded]]
+      lassign [formatListEltToDisplay $mod {} {} {} {} 0 0 $tag_list 1 {} {}\
+         0] disp dispsgr
+      if {[llength [set via_list [getViaListModuleForModulepath $modpath]]]} {
+         append dispsgr " (via [join $via_list { > }])"
+      }
+      lappend display_list $dispsgr
+   }
+   report "Several modules provide '$cmd' command:"
+   displayElementList noheader {} {} 1 1 1 $display_list
+}
+
 proc showModulePath {} {
    set modpathlist [getModulePathList]
    if {[llength $modpathlist]} {
@@ -2054,7 +2075,7 @@ See 'module --help' to get available commands and options.}
 
 proc reportUsage {} {
    reportVersion
-   ##nagelfar ignore #141 Too long line
+   ##nagelfar ignore #142 Too long line
    report {Usage: module [options] [command] [args ...]
 
 Loading / Unloading commands:
@@ -2072,6 +2093,7 @@ Loading / Unloading commands:
                                     Unload mod1 and load mod2
   refresh                           Refresh loaded module volatile components
   reset [-f]                        Restore initial environment
+  exec-cmd        cmd [arg ...]     Load module providing cmd then run cmd
 
 Listing / Searching commands:
   list   [-a] [-t|-l|-j] [-S|-C] [-o LIST] [mod ...]

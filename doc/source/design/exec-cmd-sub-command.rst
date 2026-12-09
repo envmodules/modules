@@ -70,13 +70,27 @@ the shell in :envvar:`PATH`, thus no module can be said to provide it. A
 ``~`` into the path of a home directory, and so do the file commands of Tcl
 prior to version 9.
 
-An error is also obtained if *cmd* is an empty string.
+An error is also obtained if *cmd* is an empty string or if it starts with
+``-``. A command-line switch set after ``exec-cmd`` is this way not searched
+as a command.
+
+*cmd* cannot contain a comma or a colon character: an error is returned.
+These characters are separators in the extra specifier *cmd* is searched with
+(see `Search of providing modules`_). A comma delimits the alternative
+values of a specifier, thus ``foo,bar`` would be searched as command ``foo``
+or command ``bar``.
 
 Everything following ``exec-cmd`` on the command line is *cmd* and its
 arguments. These arguments are passed as is to the command and are not
 interpreted by :command:`module`, even if they correspond to one of its
 command-line switches. As a consequence, the command-line switches intended
 to :command:`module` have to be set before ``exec-cmd`` on the command line.
+Among them, the switches specific to other sub-commands (like
+:option:`--terse`) are ignored.
+
+Command-line parsing stops as soon as ``exec-cmd`` is found, whether it is
+called directly, through the :command:`ml` command or through a sub-command
+alias.
 
 Search of providing modules
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -87,11 +101,35 @@ modulepaths enabled by the modules found are searched. Query corresponds to
 the new ``cmd`` extra specifier (see `cmd extra specifier`_) set to the
 command name. The search performed is equivalent to::
 
-    module spider --default cmd:<cmd>
+    module spider --default --indepth cmd:<cmd>
 
 The modules returned are those that can be reported by :subcmd:`spider`.
 Hidden modules are not part of the result, nor are the forbidden modules that
-are not evaluated in ``scan`` mode.
+are not evaluated in ``scan`` mode. Errors raised by the modulefiles and the
+modulepath rc files evaluated during the search are not reported, like on a
+search made with :subcmd:`avail` or :subcmd:`spider`.
+
+Modulefiles are the elements to find: search is made in depth whatever the
+value of the :mconfig:`spider_indepth` configuration option. The search query
+is the ``cmd:<cmd>`` module specification, parsed like the queries passed to
+the other sub-commands. Advanced version specifiers are enabled the time to
+parse it: ``exec-cmd`` does not require :mconfig:`advanced_version_spec` to
+be enabled. The other characters that are special in a module specification
+(like ``@`` or ``+``) are accepted in *cmd*, as the value of an extra
+specifier is not split on them.
+
+:subcmd:`spider` first scans modulefiles to collect the modulepaths they
+enable, then performs its search on all the modulepaths found, which scans
+modulefiles again if the search query requires it. ``exec-cmd`` walks through
+the modulepaths once: the scan triggered by its search query on a modulepath
+gives both the modules providing *cmd* and the modulepaths to search next. A
+modulefile is evaluated once in ``scan`` mode.
+
+During the search, the name of the running sub-command is ``spider`` for the
+code that depends on it (extra match search trigger, case sensitivity of the
+search, tags collected for the result). :mfcmd:`module-info
+command<module-info>` returns this name during the ``scan`` evaluation of
+modulefiles.
 
 ``exec-cmd`` does not distinguish loaded modules from those that are not
 loaded. A loaded module that provides *cmd* is part of the result.
@@ -122,6 +160,11 @@ For instance if ``foo/1.0`` and ``foo/1.5`` provide the ``bar`` command and
 ``foo/2.0`` does not, ``foo/1.5`` is retained even if ``foo/2.0`` is the
 default version of ``foo``. ``foo/1.0`` is retained if it is set as the
 default version.
+
+The highest version is retained even if :mconfig:`implicit_default` is
+disabled. This option tells if a module can be designated without its
+version. Here module to load is not designated by user and one version has to
+be retained among those providing *cmd*.
 
 This filter has limits:
 
@@ -169,7 +212,9 @@ mode.
     samtools 1.21
 
 *cmd* is not run if the module load fails. Error is reported and
-:command:`module` returns an error exit code.
+:command:`module` returns an error exit code. No module is left loaded in
+this case: if a *via* module has been loaded prior the failure, its load is
+rolled back.
 
 *cmd* is not run either if an error is reported during a load that yet
 succeeds, when modulefile catches the error raised by one of its commands for
@@ -193,6 +238,10 @@ available via ``foo/1.0``, the load performed is equivalent to::
 
 *Via* modules are those collected during the spider search. When several
 modules enable the same modulepath, the first one evaluated is retained.
+
+A *via* module that is already loaded is not loaded again. If the modulepath
+it enables has been disabled since, selected module cannot be located and an
+error is returned.
 
 Running the command
 """""""""""""""""""
@@ -218,7 +267,8 @@ Generated code only records the command line in a shell variable named
 
 1. Shell function clears ``_mlexec`` prior calling :file:`modulecmd.tcl`. A
    value inherited from the environment or left by a previous call is never
-   run.
+   run. On *csh* and *tcsh*, where an environment variable is seen like a
+   shell variable, both kinds of variable are unset.
 2. :file:`modulecmd.tcl` defines ``_mlexec`` in the generated code if a
    module is selected and is loaded without any error reported.
 3. Shell function evaluates the generated code, then restores what it has
@@ -307,12 +357,23 @@ Limits:
   applies to this call and not to *cmd*. An output redirection even diverts
   the generated code, which is not evaluated. *cmd* gets the channels of the
   shell session. Only a pipe set after the :command:`module` command applies
-  to *cmd*, as it is the last command of the alias.
-* On *csh* and *tcsh*, exit code is either ``0`` or ``1`` when *cmd* is not
-  run: ``1`` is returned instead of ``127`` when no module provides *cmd*.
+  to *cmd*, as it is the last command of the alias. A redirection or a pipe
+  set on a subshell running the alias, like ``(module exec-cmd cmd) <file``,
+  applies to all the commands of this alias, thus to *cmd*. Module is then
+  loaded in this subshell only.
+* On *csh* and *tcsh*, arguments are passed to :file:`modulecmd.tcl` by the
+  :command:`module` alias, like for the other sub-commands. A newline
+  character they hold is turned into a space and a history substitution
+  character may have to be escaped twice. When the :mconfig:`wa_277`
+  workaround is enabled, alias quotes neither these arguments nor the
+  generated code it evaluates: a command line holding characters special to
+  the shell is not passed verbatim to *cmd*.
 * On *pwsh*, messages of :file:`modulecmd.tcl` are collected by the shell
   function and reported prior running *cmd*. Choice menu cannot be offered:
   session is considered not interactive.
+* On *pwsh*, shell function does not take pipeline input: PowerShell reports
+  an error for the objects piped to this function and *cmd* does not get
+  them. *cmd* reads the standard input of the PowerShell process.
 * On *pwsh* on Unix systems, PowerShell expands the arguments a function
   passes to an external command, even if they were quoted on the command
   line of this function: a wildcard pattern is replaced by the files it
@@ -363,9 +424,11 @@ list, as the selection cannot be made automatically.
 
 Session is considered interactive when both the standard input and the
 message channel (*stderr*) of :file:`modulecmd.tcl` are attached to a
-terminal. Testing the standard input is essential: when *cmd* is fed by a
-pipe, this pipe is the standard input of :file:`modulecmd.tcl`. Reading the
-answer from it would consume the data intended to *cmd*.
+terminal (``is_stdin_tty`` and ``is_stderr_tty`` states). Pager is disabled
+for this sub-command, as answer is expected right after the list. Testing
+the standard input is essential: when *cmd* is fed by a pipe, this pipe is
+the standard input of :file:`modulecmd.tcl`. Reading the answer from it
+would consume the data intended to *cmd*.
 
 When output redirection is enabled, the message channel of
 :file:`modulecmd.tcl` is the standard output of the :command:`module`
@@ -487,10 +550,11 @@ Recording and filtering
 
 Unlike other extra specifiers, ``cmd`` is not fully resolved by ``scan``
 evaluation. Directories added to :envvar:`PATH` by each modulefile are
-recorded in ``g_scanModuleElt`` structure during this evaluation, along with
-alias and function names. Directory analysis is performed at the filtering
-step and only if ``cmd`` extra specifier is part of the query. Search queries
-that do not use this specifier are not slowed down.
+recorded in ``g_scanModuleElt`` structure during this evaluation (``cmd-dir``
+key), along with alias and function names (``shell-cmd`` key). Directory
+analysis is performed at the filtering step and only if ``cmd`` extra
+specifier is part of the query. Search queries that do not use this specifier
+are not slowed down.
 
 Scan evaluation
 ^^^^^^^^^^^^^^^
