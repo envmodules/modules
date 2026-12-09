@@ -43,7 +43,8 @@ zshcompletiondir tcllinter tcllinteropts nagelfardatadir nagelfaraddons \
 stickypurge uniquenameloaded abortonerror sourcecache logger loggeropts \
 loggedevents conflictunload spideroutput spiderterseoutput spiderindepth \
 emacsdatadir emacsaddons requirevia compressedchangelog paginate initenvvars \
-setpythonpath appendpythonpath pythondir domainname domainnameopts"
+setpythonpath appendpythonpath pythondir domainname domainnameopts \
+commandnotfound"
 libarglist=()
 
 # flags to know if argument has been specified on command-line
@@ -77,6 +78,7 @@ quarantinesupport=n
 autohandling=y
 conflictunload=n
 requirevia=n
+commandnotfound=n
 implicitrequirement=y
 availindepth=y
 spiderindepth=y
@@ -269,6 +271,11 @@ Optional Features:
   --enable-color          control colored output. \`yes' equals to the \`auto'
                           color mode. \`no' equals to the \`never' color mode
                           [yes]
+  --enable-command-not-found
+                          set modulecmd.tcl to define on interactive shell
+                          sessions the function called when a command is not
+                          found, to search and load the module providing this
+                          command then run it [no]
   --enable-compressed-changelog
                           install \`ChangeLog' file in a compressed format
                           [yes]
@@ -854,6 +861,9 @@ for arg in "$@"; do
    --enable-require-via*|--disable-require-via)
       # shellcheck disable=SC2034
       requirevia=$(get_feature_value "$arg") ;;
+   --enable-command-not-found*|--disable-command-not-found)
+      # shellcheck disable=SC2034
+      commandnotfound=$(get_feature_value "$arg") ;;
    --enable-implicit-requirement*|--disable-implicit-requirement)
       # shellcheck disable=SC2034
       implicitrequirement=$(get_feature_value "$arg") ;;

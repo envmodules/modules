@@ -76,6 +76,7 @@ array set configdfl [list\
     collection_target         <undef>\
     color                     "never \\\(env-var\\\)"\
     colors                    [expr {$install_termbg eq {dark} ? $valid_darkbgcolors : $valid_lightbgcolors}]\
+    command_not_found         [expr {$install_commandnotfound eq {y}}]\
     conflict_unload           [expr {$install_conflictunload eq {y}}]\
     contact                   root@localhost\
     domainname                "$install_domainnamecmd"\
@@ -156,6 +157,7 @@ array set configvar [list\
     collection_target         MODULES_COLLECTION_TARGET\
     color                     MODULES_COLOR\
     colors                    MODULES_COLORS\
+    command_not_found         MODULES_COMMAND_NOT_FOUND\
     conflict_unload           MODULES_CONFLICT_UNLOAD\
     contact                   MODULECONTACT\
     domainname                MODULES_DOMAINNAME\
@@ -230,6 +232,7 @@ array set configvalid [list\
     collection_pin_version    {0 1}\
     collection_pin_tag        {0 1}\
     color                     {never auto always}\
+    command_not_found         {0 1}\
     conflict_unload           {0 1}\
     extended_default          {0 1}\
     hide_auto_loaded          {0 1}\

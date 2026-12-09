@@ -675,21 +675,30 @@ initializes. Changing it afterward has no effect on current shell session.
 
 Function is only generated when the shell session is interactive: its error
 channel is attached to a terminal. It is the test already applied by
-:subcmd:`autoinit` to source the shell completion script. Scripts and other
-non-interactive sessions are this way preserved from an unexpected module
-search and load when they call an unknown command.
+:subcmd:`autoinit` to source the shell completion script. Batch jobs and
+other sessions without a terminal are this way preserved from an unexpected
+module search and load when they call an unknown command. A script that
+initializes Modules while it is run from a terminal passes this test:
+function is defined in the shell running this script.
 
 Function is defined for *bash*, *zsh* and *fish* shells:
 
-+-------+--------------------------------+---------------+
-| Shell | Function                       | Available     |
-+=======+================================+===============+
-| bash  | ``command_not_found_handle``   | bash >= 4.0   |
-+-------+--------------------------------+---------------+
-| zsh   | ``command_not_found_handler``  | zsh >= 4.3.5  |
-+-------+--------------------------------+---------------+
-| fish  | ``fish_command_not_found``     | fish >= 3.2   |
-+-------+--------------------------------+---------------+
++-------+--------------------------------+-----------------+
+| Shell | Function                       | Minimal version |
++=======+================================+=================+
+| bash  | ``command_not_found_handle``   | 4.0             |
++-------+--------------------------------+-----------------+
+| zsh   | ``command_not_found_handler``  | 4.3.5           |
++-------+--------------------------------+-----------------+
+| fish  | ``fish_command_not_found``     | 3.2             |
++-------+--------------------------------+-----------------+
+
+Older versions of these shells do not call such function when a command is
+not found. As :subcmd:`autoinit` does not know the version of the shell it
+generates code for, function is also defined on these versions: it is never
+called there and shell reports its regular *command not found* error. On
+*zsh*, version 5.3 is required to get the exit code of the function returned
+(see `Hook behavior`_).
 
 Option has no effect on the other shells, including *pwsh*: no function is
 generated for them (see `Other shells`_).
@@ -697,11 +706,37 @@ generated for them (see `Other shells`_).
 Generated function:
 
 * passes the command name and arguments it receives to ``module exec-cmd``
+* disables output redirection on this call with the :option:`--no-redirect`
+  switch. Output of the function is the output of the command typed, which
+  user may send to a file, send to a pipe or capture. Messages of
+  :command:`module` (load report, list of modules, errors) are kept apart on
+  *stderr*, even if :mconfig:`redirect_output` is enabled. Choice menu is
+  this way offered when the output of the command is redirected. As
+  :option:`--no-redirect` takes precedence in the :command:`module` shell
+  function, a :option:`--redirect` switch found among the arguments of the
+  command typed does not change where messages are sent.
 * returns the exit code obtained. When no module provides the command, the
   error reported by ``exec-cmd`` takes the place of the *command not found*
   message of the shell and exit code is ``1`` instead of ``127``.
 * protects against recursion: if command is still not found after the module
-  load, shell calls the function again from itself
+  load, shell calls the function again from itself. A guard variable named
+  ``_mlcnf`` is set prior calling ``module exec-cmd``. When function finds
+  this variable set, it reports a *command not found* message and returns
+  ``127``. On *bash* and *zsh*, function runs in a subshell: variable does
+  not have to be cleared. On *fish*, function runs in current shell and the
+  nested call is another function scope: variable is global and is erased
+  once ``module exec-cmd`` returns.
+
+For instance on *bash*::
+
+    command_not_found_handle() {
+       if [ -n "${_mlcnf:-}" ]; then
+          echo "$1: command not found" >&2;
+          return 127;
+       fi;
+       _mlcnf=1;
+       module --no-redirect exec-cmd "$@";
+    };
 
 A function of the same name defined earlier (by a *command-not-found* tool of
 the Linux distribution for instance) is replaced. It is not preserved to be
@@ -752,13 +787,17 @@ Consequences on the *command not found* feature:
 * On *fish*, function is also called when the command is specified with a
   path name. ``exec-cmd`` returns an error in this case.
 * When the command is fed by a pipe, function inherits this pipe as standard
-  input. Session is this way not considered interactive by ``exec-cmd``.
+  input. Session is this way not considered interactive by ``exec-cmd``. A
+  redirection or a pipe set on the output of the command does not have this
+  effect, as messages of :command:`module` are sent to *stderr*.
 * Function is called in non-interactive shells too. A script calling an
   unknown command would trigger a module search if function was defined in
   the shell that runs it. This is why function is only generated for
   interactive sessions. For the same reason it is not exported on *bash*,
   unlike the :command:`module` function: a script started from an
-  interactive session does not inherit it.
+  interactive session does not inherit it. This script gets the function if
+  it initializes Modules itself, for instance through the shell startup file
+  when :mconfig:`set_shell_startup` is enabled.
 
 Other shells
 ^^^^^^^^^^^^

@@ -350,6 +350,12 @@ else
   setconflictunload := 0
 endif
 
+ifeq ($(commandnotfound),y)
+  setcommandnotfound := 1
+else
+  setcommandnotfound := 0
+endif
+
 ifeq ($(requirevia),y)
   setrequirevia := 1
 else
@@ -512,6 +518,7 @@ sed -e 's|@prefix@|$(prefix)|g' \
 	-e 's|@autohandling@|$(setautohandling)|g' \
 	-e 's|@conflictunload@|$(setconflictunload)|g' \
 	-e 's|@requirevia@|$(setrequirevia)|g' \
+	-e 's|@commandnotfound@|$(setcommandnotfound)|g' \
 	-e 's|@implicitrequirement@|$(setimplicitrequirement)|g' \
 	-e 's|@availindepth@|$(setavailindepth)|g' \
 	-e 's|@spiderindepth@|$(setspiderindepth)|g' \

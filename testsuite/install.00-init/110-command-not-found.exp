@@ -1,0 +1,244 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:       modules.00-init/%M%
+#   Revision:       %I%
+#   First Edition:  2026/12/09
+#   Last Mod.:      %U%, %G%
+#
+#   Authors:        Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:    Testuite testsequence
+#   Command:        exec-cmd
+#   Sub-Command:
+#
+#   Comment:    %C{
+#           Check function called by shell when a command is not found
+#       }C%
+#
+##############################################################################
+
+if {$verbose} {
+   send_user "\tChecking function called when a command is not found\n"
+}
+
+# activate potential siteconfig extension
+set env(TESTSUITE_ENABLE_SITECONFIG) 1
+
+# function is defined only if stderr terminal attachment state is forced
+set is_stderr_tty [siteconfig_isStderrTty]
+if {$verbose} {
+   send_user "\tIs STDERR a TTY? = '$is_stderr_tty'\n"
+}
+
+set mp $env(TESTSUITEDIR)/mp-cmdnotfound
+set apps $env(TESTSUITEDIR)/apps-cmdnotfound
+
+file mkdir $apps/bin $apps/ghost $mp/cmdnotfound $mp/cmdnotfoundalt\
+   $mp/cmdghost
+set fid [open $apps/bin/xprobe w]
+puts $fid {#!/bin/sh
+for arg in "$@"; do
+   echo "arg:$arg"
+done
+if [ "${1:-}" = 'stdin' ]; then
+   cat
+fi}
+close $fid
+set fid [open $apps/bin/xexit w]
+puts $fid "#!/bin/sh\nexit 3"
+close $fid
+close [open $apps/ghost/xghost w]
+foreach f [list bin/xprobe bin/xexit ghost/xghost] {
+   file attributes $apps/$f -permissions 0755
+}
+set fid [open $mp/cmdnotfound/1.0 w]
+puts $fid "#%Module\nprepend-path PATH $apps/bin"
+close $fid
+# other module providing the same commands when test asks for it
+set fid [open $mp/cmdnotfoundalt/1.0 w]
+puts $fid "#%Module\nprepend-path PATH $apps/bin"
+close $fid
+set fid [open $mp/cmdnotfoundalt/.modulerc w]
+puts $fid "#%Module
+if {!\[info exists env(TESTSUITE_CNF_ALT)\]} {
+   module-hide --hard cmdnotfoundalt
+}"
+close $fid
+# module found as providing a command that is yet not found once it is loaded
+set fid [open $mp/cmdghost/1.0 w]
+puts $fid "#%Module
+if {\[module-info mode scan\]} {
+   prepend-path PATH $apps/ghost
+}"
+close $fid
+
+# functions of the same name defined before Modules initializes
+set fid [open $apps/prior.sh w]
+puts $fid "command_not_found_handle() {\n   echo prior\n}
+command_not_found_handler() {\n   echo prior\n}"
+close $fid
+set fid [open $apps/prior.fish w]
+puts $fid "function fish_command_not_found\n   echo prior\nend"
+close $fid
+
+set tsload "Loading cmdnotfound/1.0"
+set tsghost "Loading cmdghost/1.0\nxghost: command not found"
+set tsunk "$error_msgs: No module provides 'xunk' command"
+
+setenv_var MODULES_COMMAND_NOT_FOUND 1
+# messages of module are sent to stdout, unless when it is called by function
+# for these messages not to mix with the output of the command typed
+setenv_var MODULES_REDIRECT_OUTPUT 1
+
+# function is not called by bash prior version 4.0 and fish prior version 3.2
+set nohook_list [list]
+foreach shell [list bash basheu fish] {
+   if {$shell in $shell_list && (($shell eq {fish} && !$fish_version_ge32)\
+      || ($shell ne {fish} && !$bash_version_ge40))} {
+      lappend nohook_list $shell
+   }
+}
+
+foreach shell [list bash basheu zsh fish] {
+   if {$shell ni $shell_list} {
+      continue
+   }
+   if {!$is_stderr_tty || $shell in $nohook_list} {
+      # function is not defined on session that is not interactive and is
+      # not called by the shell versions that do not support it
+      testall_cmd_re $shell "module use $mp\; xprobe foo" {} ".*(not found|Unknown command).*" 127
+   } elseif {$shell eq {fish}} {
+      # function is run in current shell: module stays loaded. output of
+      # function is sent to stderr and command is always reported as failed
+      testall_cmd_re $shell "module use $mp\; module purge\; xprobe foo\; module list -t" "$cur_loaded\ncmdnotfound/1.0" "$tsload\narg:foo\n(.*\n)*.*" 127
+      testall_cmd_re $shell "module use $mp\; xunk foo" {} "$tsunk\n(.*\n)*.*" 127
+      # function is also called for a command specified with a path name
+      testall_cmd_re $shell "module use $mp\; ./xunk foo" {} "$error_msgs: Invalid command name '\\./xunk'\n(.*\n)*.*" 127
+      # command still not found after module load: function is not called
+      # again and again
+      testall_cmd_re $shell "module use $mp\; xghost" {} "$tsghost\n(.*\n)*.*" 127
+      # variable guarding against this recursion is erased afterward
+      testall_cmd_re $shell "module use $mp\; xghost\; xprobe foo" {} "$tsghost\n(.*\n)*$tsload\narg:foo\n(.*\n)*.*" 254
+      # arguments typed are passed as is to command
+      testall_cmd_re $shell "module use $mp\; xprobe 'foo bar' --redirect" {} "$tsload\narg:foo bar\narg:--redirect\n(.*\n)*.*" 127
+      # as module is loaded, next call does not go through function
+      testall_cmd_re $shell "module use $mp\; xprobe foo\; xprobe bar" arg:bar "$tsload\narg:foo\n(.*\n)*.*" 127
+      # redirection and pipe set on command line do not apply to function
+      # and the other commands of pipeline are not run
+      testall_cmd_re $shell "module use $mp\; xprobe foo >/dev/null" {} "$tsload\narg:foo\n(.*\n)*.*" 127
+      testall_cmd_re $shell "module use $mp\; xprobe foo | sed s/arg/piped/" {} "$tsload\narg:foo\n(.*\n)*.*" 127
+      # function returns the exit code of command, which shell ignores when
+      # it calls this function itself
+      testall_cmd $shell "module use $mp\; fish_command_not_found xexit" {} $tsload 3
+      # function called with its guard variable set
+      testall_cmd $shell "module use $mp\; set -g _mlcnf 1\; fish_command_not_found foo" {} "foo: command not found" 127
+      # function of the same name defined before Modules initializes is
+      # replaced (init script returns an error code when no quarantine
+      # variable is defined, which is not counted)
+      testall_cmd_re $shell "module use $mp\; source $apps/prior.fish\; xprobe foo\; source \"$shell_init($shell)\" || true\; xprobe foo" {} "prior\n(.*\n)*$tsload\narg:foo\n(.*\n)*.*" 254
+   } else {
+      # function is run in a subshell: module does not stay loaded
+      testall_cmd $shell "module use $mp\; module purge\; xprobe foo\; module list -t" "arg:foo\n$no_loaded" $tsload 0
+      testall_cmd $shell "module use $mp\; xunk foo" {} $tsunk 1
+      # exit code of command is returned
+      testall_cmd $shell "module use $mp\; xexit" {} $tsload 3
+      # redirection switch found among the arguments of command does not
+      # change where the messages of module are sent
+      testall_cmd $shell "module use $mp\; xprobe --redirect" arg:--redirect $tsload 0
+      # command still not found after module load: function is not called
+      # again and again
+      testall_cmd $shell "module use $mp\; xghost" {} $tsghost 127
+      # variable guarding against this recursion is set in the subshell that
+      # runs function: it is not set for the next command not found (script
+      # of bash test with errexit option ends on first failed command)
+      if {$shell ne {basheu}} {
+         testall_cmd $shell "module use $mp\; xghost\; xprobe foo" arg:foo "$tsghost\n$tsload" 127
+      }
+      # arguments typed are passed as is to command
+      testall_cmd $shell "module use $mp\; xprobe 'foo bar' baz" "arg:foo bar\narg:baz" $tsload 0
+      # module is searched and loaded again the next time command is typed
+      testall_cmd $shell "module use $mp\; xprobe foo\; xprobe bar" "arg:foo\narg:bar" "$tsload\n$tsload" 0
+      # pipes set on command line apply to function: output of command is
+      # piped and command reads the data piped to it
+      testall_cmd $shell "module use $mp\; xprobe foo | sed s/arg/piped/" piped:foo $tsload 0
+      testall_cmd $shell "module use $mp\; echo piped | xprobe stdin" "arg:stdin\npiped" $tsload 0
+      # function is not called for a command specified with a path name
+      testall_cmd_re $shell "module use $mp\; ./xunk foo" {} ".*o such file or directory.*" 127
+      # function is not exported on bash, unlike module function: a script
+      # started from session does not get it, unless this script initializes
+      # Modules through the shell startup file
+      if {$shell ne {zsh} && ![is_set_shell_startup_enabled]} {
+         testall_cmd_re $shell "module use $mp\; $shell_path($shell) -c 'type module >/dev/null && xprobe foo'" {} ".*xprobe: command not found" 127
+      }
+      # function of the same name defined before Modules initializes is
+      # replaced
+      testall_cmd $shell "module use $mp\; . $apps/prior.sh\; xprobe foo\; . \"$shell_init($shell)\"\; xprobe foo" "prior\narg:foo" $tsload 0
+   }
+}
+
+# option has no effect on the other shells
+foreach shell $shell_list {
+   if {$shell ni {bash basheu zsh fish}} {
+      testall_cmd_re $shell "module use $mp\; xprobe foo" {} ".*not found.*" [expr {$shell in {csh tcsh} ? 1 : 127}]
+   }
+}
+
+# session attached to a terminal: function is defined whatever the terminal
+# attachment state forced by siteconfig. no pager started for the messages of
+# the other module commands
+setenv_var MODULES_PAGER cat
+setenv_var TESTSUITE_CNF_ALT 1
+set tsask {Select module to load [1-2]: }
+set tslistre "Several modules provide 'xprobe' command:\n 1\\) cmdnotfound/1.0 \n 2\\) cmdnotfoundalt/1.0 \n\n"
+set tsmenure "${tslistre}Select module to load \\\[1-2\\\]: 2\nLoading cmdnotfoundalt/1.0\n"
+set tsnointerr "$error_msgs: Module to load cannot be selected, session is not interactive"
+set outfile $env(TESTSUITEDIR)/cmdnotfound.out
+foreach shell [list bash basheu zsh fish] {
+   if {$shell ni $shell_list || $shell in $nohook_list} {
+      continue
+   }
+   if {$shell eq {fish}} {
+      # redirections set on command line do not apply to function
+      testtty_cmd_re $shell "module use $mp\; xprobe foo" [list $tsask 2\r] "${tsmenure}arg:foo\n(.*\n)*" 127
+      # neither does a pipe feeding command: answer is read from terminal
+      testtty_cmd_re $shell "module use $mp\; echo piped | xprobe foo" [list $tsask 2\r] "${tsmenure}arg:foo\n(.*\n)*" 127
+   } else {
+      # messages of module are kept on terminal when output of the command
+      # typed is redirected or piped: module to load is selected from menu
+      testtty_cmd_re $shell "module use $mp\; xprobe foo >$outfile\; cat $outfile" [list $tsask 2\r] "${tsmenure}arg:foo\n" 0
+      testtty_cmd_re $shell "module use $mp\; xprobe foo | sed s/arg/piped/" [list $tsask 2\r] "${tsmenure}piped:foo\n" 0
+      # function inherits the pipe feeding command as standard input:
+      # session is not interactive and module to load cannot be selected
+      testtty_cmd_re $shell "module use $mp\; echo piped | xprobe stdin" [list] "$tslistre$tsnointerr\n" 1
+   }
+}
+file delete $outfile
+unsetenv_var TESTSUITE_CNF_ALT
+unsetenv_var MODULES_PAGER
+
+# option disabled
+setenv_var MODULES_COMMAND_NOT_FOUND 0
+foreach shell [list bash zsh fish] {
+   if {$shell in $shell_list} {
+      testall_cmd_re $shell "module use $mp\; xprobe foo" {} ".*(not found|Unknown command).*" 127
+      # enabling option once Modules is initialized has no effect on session
+      testall_cmd_re $shell "module use $mp\; module config command_not_found 1\; xprobe foo" {} ".*(not found|Unknown command).*" 127
+   }
+}
+unsetenv_var MODULES_COMMAND_NOT_FOUND
+unsetenv_var MODULES_REDIRECT_OUTPUT
+
+
+#
+#  Clean up variables used in this test case
+#
+
+file delete -force $mp $apps
+
+unset env(TESTSUITE_ENABLE_SITECONFIG)
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

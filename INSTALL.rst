@@ -564,6 +564,20 @@ instance :instopt:`--disable-set-manpath<--enable-set-manpath>`):
     .. versionchanged:: 5.0
        Configuration option default set to ``yes``
 
+.. instopt:: --enable-command-not-found
+
+ Define on interactive *bash*, *zsh* and *fish* shell sessions the function
+ called by shell when a command is not found, to search the module providing
+ this command, load it then run the command. (default=no)
+
+ This installation option defines the default value of the
+ :mconfig:`command_not_found` configuration option which could be changed
+ after installation with the :subcmd:`config` sub-command.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
 .. instopt:: --enable-compressed-changelog
 
  Control if ``ChangeLog`` documentation file should be installed in a
@@ -1863,6 +1877,9 @@ installation.
 |                                   | me=95:in=94:mp=1;94:di=94:al=96:va=93:sy=95\ | :instopt:`--with-light-background-colors`,   |              |           |
 |                                   | :de=4:cm=92:aL=100:L=90;47:H=2:F=41:\        | :envvar:`MODULES_COLORS`                     |              |           |
 |                                   | nF=31;43:S=46:sS=44:kL=30;48;5;109:W=30;43   |                                              |              |           |
++-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
+| :mconfig:`command_not_found`      | ``0``                                        | :instopt:`--enable-command-not-found`,       |              |           |
+|                                   |                                              | :envvar:`MODULES_COMMAND_NOT_FOUND`          |              |           |
 +-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
 | :mconfig:`conflict_unload`        | ``0``                                        | :instopt:`--enable-conflict-unload`,         |              |           |
 |                                   |                                              | :envvar:`MODULES_CONFLICT_UNLOAD`            |              |           |

@@ -95,6 +95,7 @@ termbg := @termbg@
 autohandling := @autohandling@
 conflictunload := @conflictunload@
 requirevia := @requirevia@
+commandnotfound := @commandnotfound@
 
 # implicitly define requirement on module load/module unload modules
 implicitrequirement := @implicitrequirement@

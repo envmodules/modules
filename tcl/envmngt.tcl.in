@@ -766,7 +766,13 @@ proc renderAutoinit {} {
 
    set is_mogui_avail [string length [getCommandPath mogui-cmd]]
 
-   ##nagelfar ignore #482 Close brace not aligned with line
+   # make shell call exec-cmd sub-command when a command is not found, only
+   # on interactive session: a script calling an unknown command must not
+   # trigger a module search and load
+   set define_cmd_not_found [expr {[getConf command_not_found] && [getState\
+      is_stderr_tty]}]
+
+   ##nagelfar ignore #543 Close brace not aligned with line
    switch -- [getState shelltype] {
       csh {
          set pre_hi {set _histchars = $histchars; unset histchars;}
@@ -930,6 +936,25 @@ ml() { module ml "$@"; };}
 export -f ml;}
             }
          }
+         # function called by shell when a command is not found. it runs in
+         # a subshell: guard variable set to detect a command still not found
+         # after module load does not have to be cleared. function is not
+         # exported: scripts started from session must not inherit it
+         # output redirection is disabled: output of function is the output
+         # of the command typed, which may be sent to a file or a pipe
+         if {$define_cmd_not_found && [getState shell] in {bash zsh}} {
+            set hook_name [expr {[getState shell] eq {bash} ?\
+               {command_not_found_handle} : {command_not_found_handler}}]
+            append fdef "\n$hook_name\() {"
+            append fdef {
+   if [ -n "${_mlcnf:-}" ]; then
+      echo "$1: command not found" >&2;
+      return 127;
+   fi;
+   _mlcnf=1;
+   module --no-redirect exec-cmd "$@";}
+            append fdef "\n};"
+         }
          if {$is_mogui_avail} {
             append fdef "\nmogui() { eval \"\$(mogui-cmd [getState shell]\
                \"\$@\")\"; };"
@@ -992,6 +1017,22 @@ end"
             append fdef {
 function ml
    module ml $argv
+end}
+         }
+         # function is run in current shell: guard variable has to be global
+         # to be seen by a nested call and has to be cleared afterward
+         if {$define_cmd_not_found} {
+            append fdef {
+function fish_command_not_found
+   if set -qg _mlcnf
+      echo "$argv[1]: command not found" >&2
+      return 127
+   end
+   set -g _mlcnf 1
+   module --no-redirect exec-cmd $argv
+   set -l _mlstatus $status
+   set -eg _mlcnf
+   return $_mlstatus
 end}
          }
          if {$is_mogui_avail} {

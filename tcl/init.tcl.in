@@ -71,7 +71,7 @@ array set g_state_defs [list\
 # value, is configuration lockable to default value, value kind, valid value
 # list?, internal value representation?, proc to call to initialize option
 # value, valid value list kind
-##nagelfar ignore #103 Too long line
+##nagelfar ignore #104 Too long line
 array set g_config_defs [list\
    contact {MODULECONTACT root@localhost 0 s}\
    abort_on_error {MODULES_ABORT_ON_ERROR {@abortonerror@} 0 l {load ml\
@@ -98,6 +98,7 @@ array set g_config_defs [list\
    color {MODULES_COLOR @color@ 0 s {never auto always} {0 1 2}\
       initConfColor}\
    colors {MODULES_COLORS {} 0 l {} {} initConfColors}\
+   command_not_found {MODULES_COMMAND_NOT_FOUND @commandnotfound@ 0 b {0 1}}\
    conflict_unload {MODULES_CONFLICT_UNLOAD @conflictunload@ 0 b {0 1}}\
    csh_limit {{} 4000 0 i}\
    domainname {MODULES_DOMAINNAME {@domainnamecmd@} 0 s}\

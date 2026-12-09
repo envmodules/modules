@@ -1,0 +1,213 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.70-maint/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/09
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		autoinit
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Tests command_not_found configuration option
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+# function expected in autoinit output for each shell supporting it
+array set hook_def [list bash {
+command_not_found_handle() {
+   if [ -n "${_mlcnf:-}" ]; then
+      echo "$1: command not found" >&2;
+      return 127;
+   fi;
+   _mlcnf=1;
+   module --no-redirect exec-cmd "$@";
+};
+} zsh {
+command_not_found_handler() {
+   if [ -n "${_mlcnf:-}" ]; then
+      echo "$1: command not found" >&2;
+      return 127;
+   fi;
+   _mlcnf=1;
+   module --no-redirect exec-cmd "$@";
+};
+} fish {
+function fish_command_not_found
+   if set -qg _mlcnf
+      echo "$argv[1]: command not found" >&2
+      return 127
+   end
+   set -g _mlcnf 1
+   module --no-redirect exec-cmd $argv
+   set -l _mlstatus $status
+   set -eg _mlcnf
+   return $_mlstatus
+end
+}]
+
+# check autoinit output of shell defines or not the function called when a
+# command is not found. if on_tty is enabled, autoinit is run with a terminal
+# attached to its channels and all what is written to this terminal is checked
+proc test_command_not_found_def {shell defined {on_tty 0}} {
+    if {$on_tty} {
+        set test_name "autoinit command_not_found=$defined ($shell on\
+            terminal)"
+        set prev_log_user [log_user]
+        log_user 0
+        set timeout 30
+        set out {}
+        spawn -noecho $::TCLSH $::MODULECMD $shell autoinit
+        expect {
+            -re {.+} {
+                append out $expect_out(buffer)
+                exp_continue
+            }
+            eof {}
+            timeout {
+                catch {close}
+            }
+        }
+        catch {wait}
+        log_user $prev_log_user
+        set out [string map [list \r\n \n] $out]
+    } else {
+        set test_name "autoinit command_not_found=$defined ($shell)"
+        _test_sub $shell autoinit
+        set out $::comp_output
+    }
+    if {$defined} {
+        # indentation is dropped from the code instrumented for coverage
+        set indentre {^[ \t]+}
+        set ok [expr {[string first [regsub -all -line $indentre\
+            $::hook_def($shell) {}] [regsub -all -line $indentre $out {}]]\
+            != -1}]
+    } else {
+        set ok [expr {[string first command_not_found $out] == -1}]
+    }
+    # function is not exported to the scripts started from session
+    if {[string first {export -f command_not_found} $out] != -1} {
+        set ok 0
+    }
+    if {$ok} {
+        pass $test_name
+    } else {
+        fail $test_name
+        send_user "OUT: '$out'#>\n"
+    }
+}
+
+set hook_shells [list bash zsh fish]
+set nohook_shells [list sh ksh csh tcsh tcl perl python ruby cmake r pwsh]
+
+# simulate session attached or not to a terminal
+if {![is_config_locked extra_siteconfig]} {
+    set ttyconf $env(HOME)/siteconfig-tty.tcl
+    set fid [open $ttyconf w]
+    puts $fid {proc initStateIsStderrTty {} {return [info exists\
+        ::env(TESTSUITE_CNF_STDERR_TTY)]}}
+    close $fid
+    setenv_var MODULES_SITECONFIG $ttyconf
+    # no pager started to output autoinit messages
+    setenv_var MODULES_PAGER {}
+
+    # default value of option, chosen at installation time
+    setenv_var TESTSUITE_CNF_STDERR_TTY 1
+    foreach shell $hook_shells {
+        test_command_not_found_def $shell [expr {$install_commandnotfound eq\
+            {y}}]
+    }
+
+    # option disabled
+    setenv_var MODULES_COMMAND_NOT_FOUND 0
+    foreach shell $hook_shells {
+        test_command_not_found_def $shell 0
+    }
+
+    # option enabled on interactive session
+    setenv_var MODULES_COMMAND_NOT_FOUND 1
+    foreach shell $hook_shells {
+        test_command_not_found_def $shell 1
+    }
+    # shells without such function or where it is not supported
+    foreach shell $nohook_shells {
+        test_command_not_found_def $shell 0
+    }
+
+    # option enabled on session that is not interactive
+    unsetenv_var TESTSUITE_CNF_STDERR_TTY
+    foreach shell $hook_shells {
+        test_command_not_found_def $shell 0
+    }
+
+    unsetenv_var MODULES_COMMAND_NOT_FOUND
+    unsetenv_var MODULES_PAGER
+    unsetenv_var MODULES_SITECONFIG
+    file delete $ttyconf
+} elseif {$verbose} {
+    send_user "\tSkip tests as extra siteconfig is locked\n"
+}
+
+# option enabled from initrc configuration file, when the initrc file of the
+# testsuite is installed. this file is evaluated if environment is not yet
+# initialized and restores the collection saved here. autoinit is run on a
+# terminal as session cannot be simulated as interactive when extra siteconfig
+# is locked
+set initrc [expr {[file exists $install_etcdir/initrc] ?\
+    "$install_etcdir/initrc" : "$install_initdir/modulerc"}]
+set initrc_enables_option 0
+if {[file readable $initrc]} {
+    set fid [open $initrc r]
+    set initrc_enables_option [expr {[string first cmdnotfound1 [read\
+        $fid]] != -1}]
+    close $fid
+}
+if {$initrc_enables_option} {
+    setenv_path_var MODULEPATH $modpath.deps
+    setenv_var __MODULES_LMPREREQ m3&m1
+    setenv_loaded_module [list m1 m3] [list $modpath.deps/m1\
+        $modpath.deps/m3] [list m1]
+    testouterr_cmd sh "save $env(TESTSUITEDIR)/coll14" OK {}
+    unsetenv_loaded_module
+    unsetenv_path_var MODULEPATH
+    unsetenv_var __MODULES_LMPREREQ
+
+    setenv_var TESTSUITE_INITRC cmdnotfound1
+    setenv_var MODULES_PAGER {}
+    foreach shell $hook_shells {
+        test_command_not_found_def $shell 1 1
+    }
+    unsetenv_var MODULES_PAGER
+    unsetenv_var TESTSUITE_INITRC
+    setenv_path_var MODULEPATH $modpath
+    file delete $env(TESTSUITEDIR)/coll14
+} elseif {$verbose} {
+    send_user "\tSkip tests as initrc file of testsuite is not installed\n"
+}
+
+# option is not locked and can be set with config sub-command
+set ans [list]
+lappend ans [list set MODULES_COMMAND_NOT_FOUND 1]
+testouterr_cmd sh {config command_not_found 1} $ans {}
+set tserr "$error_msgs: Valid values for configuration option\
+    'command_not_found' are: 0 1"
+testouterr_cmd sh {config command_not_found foo} ERR $tserr
+
+
+#
+#  Cleanup
+#
+
+rename test_command_not_found_def {}
+array unset hook_def
+
+reset_test_env

@@ -51,6 +51,9 @@ if {[info exists env(TESTSUITE_INITRC)]} {
         linked_envvars1 {
             append-path FOO value
         }
+        cmdnotfound1 {
+            module config command_not_found 1
+        }
     }
 }
 catch {module load unk}
