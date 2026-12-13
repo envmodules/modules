@@ -1754,45 +1754,77 @@ proc sortPathValueByPriority {val separator priolist} {
    return [join $elt_list $separator]
 }
 
-proc unload-path {cmd mode dflbhv args} {
-   reportDebug "($args) cmd=$cmd, mode=$mode, dflbhv=$dflbhv"
+# Add elements of path_list to the value of a path-like variable and return
+# resulting value. Elements are added one after the other: path_list is
+# expected in reverse order when elements are prepended. countarrVN is the
+# name of the array holding the reference counter of the elements currently
+# in value: it tells if an element is already there and is updated along.
+# Environment is neither read nor changed, for this computation to be shared
+# between evaluation modes.
+proc addEltsToPathValue {val separator bhv path_list allow_dup ign_refcount\
+   val_set_is_delim countarrVN} {
+   upvar $countarrVN countarr
 
-   lassign [parsePathCommandArgs $cmd $mode $dflbhv {*}$args] separator\
-      allow_dup idx_val ign_refcount val_set_is_delim glob_match bhv var\
-      path_list priority
-
-   # indicate env var name to configured traces
-   setState current_envvar $var
-
-   switch -- $bhv {
-      noop {
-         return [list $bhv $var]
+   foreach dir $path_list {
+      # remove $dir from path only if path_entry_reorder is true and
+      # $dir is already in path and duplicates are NOT allowed.
+      if {[getConf path_entry_reorder] && [info exists countarr($dir)]\
+         && ! $allow_dup} {
+         set mpath_list [split $val $separator]
+         set mpath_list [lsearch -inline -all -not -exact $mpath_list $dir]
+         set val [join $mpath_list $separator]
       }
-      append - prepend {
-         # set paths instead of removing them
-         add-path unload-path load $bhv $cmd $separator $var {*}$path_list
-         return [list $bhv $var]
+      # add $dir to beginning or end only if path_entry_reorder is true or
+      # $dir is NOT in path or duplicates are allowed.
+      # Please note: if path_entry_reorder is true and duplicates are not
+      # allowed, $dir is not in path ($val) - either it was not in or it
+      # had been removed. Hence we have to add it.
+      if {[getConf path_entry_reorder] || ![info exists countarr($dir)]\
+         || $allow_dup} {
+         # ignore env var set empty if no empty entry found in reference
+         # counter array (sometimes var is cleared by setting it empty not
+         # unsetting it)
+         if {$val ne {} || [info exists countarr()]} {
+            set sep [expr {$val eq $separator ? {} : $separator}]
+            set val [expr {$bhv eq {prepend} ? "$dir$sep$val" :\
+                              "$val$sep$dir"}]
+         } else {
+            set val $dir
+         }
+      }
+      #### ref-counting
+      # if $dir is NOT in path
+      #    set ref-count 1
+      # else
+      #    do NOT increase counter if bare separator string is added or if
+      #    reference count is ignored (--ignore-refcount set) unless if
+      #    duplicate mode is enabled (--duplicates set)
+      if {![info exists countarr($dir)]} {
+         set countarr($dir) 1
+      } elseif {!$val_set_is_delim && (!$ign_refcount || $allow_dup)} {
+         incr countarr($dir)
       }
    }
+   return $val
+}
 
-   # clean any previously defined pushenv stack
-   unset-env [getPushenvVarName $var] 1
-
-   # no reference count management when no share variable is returned
-   set isrefcount [expr {[set sharevar [getModshareVarName $var]] ne {}}]
-   if {$isrefcount} {
-      array set countarr [getReferenceCountArray $var $separator]
-   }
-
-   # Don't worry about dealing with this variable if it is already scheduled
-   #  for deletion
-   if {[info exists ::g_stateEnvVars($var)] && $::g_stateEnvVars($var) eq\
-      {del}} {
-      return [list $bhv $var]
-   }
+# Remove elements from the value of path-like variable var and return the
+# list of the elements remaining. path_list designates the elements to remove
+# by their name, by their index if idx_val is enabled or by glob patterns if
+# glob_match is enabled. countarrVN is the name of the array holding the
+# reference counter of the elements currently in value, which is updated: an
+# element is kept if its counter does not fall to zero. No element remains
+# if those left make the initial value configured for var. Names of the
+# elements designated are set in the variable named eltlistVN. Environment is
+# neither read nor changed, for this computation to be shared between
+# evaluation modes.
+proc removeEltsFromPathValue {var val separator path_list idx_val glob_match\
+   ign_refcount isrefcount countarrVN eltlistVN} {
+   upvar $countarrVN countarr
+   upvar $eltlistVN elt_list
 
    # save initial variable content to match index arguments
-   set dir_list [split [get-env $var] $separator]
+   set dir_list [split $val $separator]
    # detect if empty env value means empty path entry
    if {![llength $dir_list] && [info exists countarr()]} {
       lappend dir_list {}
@@ -1899,6 +1931,50 @@ proc unload-path {cmd mode dflbhv args} {
       }
    }
 
+   return $newpath
+}
+
+proc unload-path {cmd mode dflbhv args} {
+   reportDebug "($args) cmd=$cmd, mode=$mode, dflbhv=$dflbhv"
+
+   lassign [parsePathCommandArgs $cmd $mode $dflbhv {*}$args] separator\
+      allow_dup idx_val ign_refcount val_set_is_delim glob_match bhv var\
+      path_list priority
+
+   # indicate env var name to configured traces
+   setState current_envvar $var
+
+   switch -- $bhv {
+      noop {
+         return [list $bhv $var]
+      }
+      append - prepend {
+         # set paths instead of removing them
+         add-path unload-path load $bhv $cmd $separator $var {*}$path_list
+         return [list $bhv $var]
+      }
+   }
+
+   # clean any previously defined pushenv stack
+   unset-env [getPushenvVarName $var] 1
+
+   # no reference count management when no share variable is returned
+   set isrefcount [expr {[set sharevar [getModshareVarName $var]] ne {}}]
+   if {$isrefcount} {
+      array set countarr [getReferenceCountArray $var $separator]
+   }
+
+   # Don't worry about dealing with this variable if it is already scheduled
+   #  for deletion
+   if {[info exists ::g_stateEnvVars($var)] && $::g_stateEnvVars($var) eq\
+      {del}} {
+      return [list $bhv $var]
+   }
+
+   set newpath [removeEltsFromPathValue $var [get-env $var] $separator\
+      $path_list $idx_val $glob_match $ign_refcount $isrefcount countarr\
+      elt_list]
+
    # set env variable and corresponding reference counter in any case
    if {![llength $newpath]} {
       unset-env $var
@@ -1997,45 +2073,10 @@ proc add-path {cmd mode dflbhv args} {
          }
          lappend prioarr($dir) [list $modname $weight]
       }
-      # remove $dir from path only if path_entry_reorder is true and
-      # $dir is already in path and duplicates are NOT allowed.
-      if {[getConf path_entry_reorder] && [info exists countarr($dir)]\
-         && ! $allow_dup} {
-         set mpath_list [split $val $separator]
-         set mpath_list [lsearch -inline -all -not -exact $mpath_list $dir]
-         set val [join $mpath_list $separator]
-      }
-      # add $dir to beginning or end only if path_entry_reorder is true or
-      # $dir is NOT in path or duplicates are allowed.
-      # Please note: if path_entry_reorder is true and duplicates are not
-      # allowed, $dir is not in path ($val) - either it was not in or it
-      # had been removed. Hence we have to add it.
-      if {[getConf path_entry_reorder] || ![info exists countarr($dir)]\
-         || $allow_dup} {
-         # ignore env var set empty if no empty entry found in reference
-         # counter array (sometimes var is cleared by setting it empty not
-         # unsetting it)
-         if {$val ne {} || [info exists countarr()]} {
-            set sep [expr {$val eq $separator ? {} : $separator}]
-            set val [expr {$bhv eq {prepend} ? "$dir$sep$val" :\
-                              "$val$sep$dir"}]
-         } else {
-            set val $dir
-         }
-      }
-      #### ref-counting
-      # if $dir is NOT in path
-      #    set ref-count 1
-      # else
-      #    do NOT increase counter if bare separator string is added or if
-      #    reference count is ignored (--ignore-refcount set) unless if
-      #    duplicate mode is enabled (--duplicates set)
-      if {![info exists countarr($dir)]} {
-         set countarr($dir) 1
-      } elseif {!$val_set_is_delim && (!$ign_refcount || $allow_dup)} {
-         incr countarr($dir)
-      }
    }
+
+   set val [addEltsToPathValue $val $separator $bhv $path_list $allow_dup\
+      $ign_refcount $val_set_is_delim countarr]
 
    # order elements by weight only if some have a priority, so variable
    # without priority is left untouched
