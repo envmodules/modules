@@ -416,11 +416,13 @@ proc formatModuleCommand {topcall command mode tag_list addpath_pos\
       initadd - initprepend - initswitch - initrm - initlist - initclear {
          return -level 0 Init
       }
-      sh-to-mod {
-         return -level 0 ShToMod
-      }
-      mod-to-sh {
-         return -level 0 ModToSh
+      sh-to-mod - mod-to-sh {
+         # procedure name is made of the capitalized words of sub-command
+         set proc_suffix {}
+         foreach word [split $command -] {
+            append proc_suffix [string toupper $word 0 0]
+         }
+         return -level 0 $proc_suffix
       }
       prepend-path - append-path - remove-path - is-loaded - is-saved -\
       is-used - is-avail {
