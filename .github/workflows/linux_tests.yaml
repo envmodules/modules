@@ -270,6 +270,7 @@ jobs:
         --libdir=/tmp/modules/lib64
         --enable-multilib-support
         --enable-new-features
+        --enable-command-not-found
       COVERAGE: y
       COVERAGE_OLDTCL: y
       COVERAGE_MULTILIB: y
