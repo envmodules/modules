@@ -62,8 +62,10 @@ proc topCommandName {} {
    return $subcmd
 }
 
-proc ongoingCommandName {commandName} {
-   return [expr {[lsearch -exact [getState commandname] $commandName] != -1}]
+# test if at least one of the sub-commands passed is currently processed,
+# whatever its depth in the stack of sub-commands under evaluation
+proc ongoingCommandName {args} {
+   return [isIntBetweenList [getState commandname] $args]
 }
 
 # Translate name into the sub-command it designates if it is an alias defined

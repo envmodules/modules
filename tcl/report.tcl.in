@@ -283,10 +283,8 @@ proc reportMsgRecord {header {hidden 0}} {
    # dependency evaluations which are reported by triggering top evaluation)
    # if hidden flag is enabled report only if verbosity >= verbose2
    } elseif {(!$hidden && ([isVerbosityLevel verbose] || ([isVerbosityLevel\
-      normal] && ([ongoingCommandName restore] || [ongoingCommandName source]\
-      || [ongoingCommandName reset] || [ongoingCommandName stash] ||\
-      [ongoingCommandName stashpop] || [ongoingCommandName cacheclear] ||\
-      [ongoingCommandName cachebuild]) && $recid eq [topState msgrecordid])))\
+      normal] && [ongoingCommandName restore source reset stash stashpop\
+      cacheclear cachebuild] && $recid eq [topState msgrecordid])))\
       || ($hidden && [isVerbosityLevel verbose2])} {
       report $header
    }

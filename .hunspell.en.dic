@@ -1798,3 +1798,4 @@ PSModulePath
 mlexec
 scanEnvInit
 scanEnvChanged
+ongoingCommandName
