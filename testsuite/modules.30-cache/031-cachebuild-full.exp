@@ -48,7 +48,7 @@ foreach f [lsort [array names file_arr]] {
         }
         default {
             switch -- $f {
-                foo/.modulerc {set header {}}
+                foo/.modulerc {set header #This}
                 foo/4.0 - quxc/.modulerc {set header {#%Module5.2}}
                 quxb/.modulerc {set header {#%Module99}}
                 default {set header {#%Module}}

@@ -479,6 +479,7 @@ getExtraListFromVersSpec
 getFilesInDirectory
 getLoadedMatchingName
 getLoadedWithClosestName
+getModuleHeaderAndContent
 getModuleHidingLevel
 getModuleNameVersion
 getModuleTag

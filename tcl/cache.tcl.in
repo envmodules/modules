@@ -171,13 +171,9 @@ proc formatModuleCacheContent {modpath} {
       # fetch file content
       if {$fetch_content} {
          if {[catch {
-            set fcontent [readFile $modpath/$elt]
-            # extract module header from the start of the file
-            if {![regexp {^#%Module[0-9\.]*} [string range $fcontent 0 32]\
-               fheader]} {
-               set fheader {}
-            }
-            lappend entry_list $fheader $fcontent
+            # file has been read during modulepath walk, to check modulefile
+            # or evaluate rc file: content kept in memory is reused
+            lappend entry_list {*}[getModuleHeaderAndContent $modpath/$elt]
          } errMsg]} {
             # rethrow read error after parsing message
             knerror [parseAccessIssue $modpath/$elt]

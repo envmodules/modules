@@ -114,6 +114,18 @@ For instance: ``modulerc-content foo/.modulerc #%Module {body}``. Modification
 time is not needed for modulerc as this information is not reported on an
 ``avail``, ``spider`` sub-commands in long mode.
 
+Header and body recorded for a file are those obtained when this file is read
+without cache: both come from ``getModuleHeaderAndContent``, the procedure
+every modulefile and modulerc read goes through. This procedure keeps in
+memory what it reads. Files are read during the modulepath walk made to build
+cache, to check that modulefiles are valid and to evaluate modulercs, so each
+of them is read once.
+
+A modulerc lacking the magic cookie is recorded, even if it cannot be
+evaluated. As header is the first word of file, something else than a magic
+cookie is recorded there. Body is limited to the 4096 bytes read to look for
+the cookie.
+
 Every modulercs and modulefiles file contained in modulepath are recorded
 in cache with ``modulerc-content`` or ``modulefile-content`` command.
 Modulefiles whose name start with a dot character are also recorded in cache.
