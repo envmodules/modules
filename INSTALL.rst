@@ -232,6 +232,17 @@ of the shell you use.
 
       ln -s /usr/share/modules/init/fish ~/.config/fish/conf.d/modules.fish
 
+* For **Nushell**, add Modules initialization file into one of the vendor
+  autoload directories, listed by ``$nu.vendor-autoload-dirs``::
+
+      ln -s /usr/share/modules/init/nu /usr/share/nushell/vendor/autoload/modules.nu
+
+  Or update personal configuration file, whose location is given by
+  ``$nu.config-path``::
+
+      # enable envmodule command
+      source /usr/share/modules/init/nu
+
 Configuration
 -------------
 

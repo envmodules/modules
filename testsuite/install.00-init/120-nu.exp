@@ -1,0 +1,165 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		install.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/24
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		module
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Check specific behaviors of nu shell initialization script
+#		}C%
+#
+##############################################################################
+
+# run some code in a nu session where initialization script is sourced
+proc test_nu {code answer anserr {exitval 0} {precode {}}} {
+   global shell_path shell_init verbose
+
+   set script "source '$shell_init(nu)'\n$precode$code"
+   set test_name "[string map [list \n {; }] $code] (nu)"
+   if {$verbose} {
+      send_user "   ...  Testing '$test_name'\n"
+   }
+   set errfile [pwd]/install_test_nu.err
+   set exitcode 0
+   if {[catch {exec -ignorestderr -keepnewline $shell_path(nu)\
+      --no-config-file --commands $script 2>$errfile} out opts]} {
+      set exitcode [lindex [dict get $opts -errorcode] end]
+      regsub "(^|\n)child process exited abnormally$" $out {} out
+      append out \n
+   }
+   set fid [open $errfile]
+   set err [string trimright [read $fid] \n]
+   close $fid
+   file delete $errfile
+   set out [string trimright $out \n]
+   if {$out eq $answer && [regexp "^$anserr\$" $err] && $exitcode eq\
+      $exitval} {
+      pass $test_name
+   } else {
+      fail $test_name
+      send_user "OUT: '$out'#>\nEXP: '$answer'#>\n"
+      send_user "ERR: '$err'#>\nEXP: '$anserr'#>\n"
+      send_user "EXIT: '$exitcode'#> EXP: '$exitval'#>\n"
+   }
+}
+
+if {{nu} in $othlang_list} {
+
+if {$verbose} {
+   send_user "\tChecking specific behaviors of nu shell\n"
+}
+
+# get rid of color and hyperlink in error message
+setenv_var NO_COLOR 1
+# get a defined environment to avoid messages of default module load
+setenv_path_var MODULEPATH $testsuite_modpath
+setenv_loaded_module [list] [list]
+unsetenv_var FOO
+
+# variables handled as a list by shell are kept this way
+test_nu {envmodule prepend-path PATH /foo
+print ($env.PATH | describe) $env.PATH.0
+envmodule remove-path PATH /foo
+print ('/foo' in $env.PATH)} "list<string>\n/foo\nfalse" {}
+test_nu {$env.ENV_CONVERSIONS = {FOO: {
+   from_string: {|s| $s | split row ':' } to_string: {|v| $v | str join ':' }}}
+$env.FOO = [a b]
+envmodule append-path FOO c
+print ($env.FOO | to json --raw)} {["a","b","c"]} {}
+
+# other variables, which value may hold any character
+test_nu {envmodule append-path FOO "a 'b' \"c\" $d \\ e\nf"
+print $env.FOO
+envmodule remove-path FOO "a 'b' \"c\" $d \\ e\nf"
+print ('FOO' in $env)} "a 'b' \"c\" \$d \\ e\nf\nfalse" {}
+
+# changes are applied even if command fails
+test_nu {try { envmodule load setenv/1.0 unk } catch {|err| print $err.msg }
+print $env.testsuite $env.LOADEDMODULES}\
+   "module load setenv/1.0 unk failed\nyes\nsetenv/1.0"\
+   "$error_msgs: Unable to locate a modulefile for 'unk'"
+
+# execution is stopped if error is not caught
+test_nu {envmodule load unk
+print notreached} {} "$error_msgs: Unable to locate a modulefile for\
+   'unk'\n(.|\n)*module load unk failed(.|\n)*" 1
+
+# result of command
+test_nu {if (envmodule is-loaded setenv/1.0) { print bad }
+envmodule load setenv/1.0
+if (envmodule is-loaded setenv/1.0) { print good }
+print (envmodule info-loaded setenv) (envmodule load setenv/1.0 | describe)}\
+   "good\nsetenv/1.0\nnothing" {}
+
+# current working directory change
+test_nu {envmodule load chdir/1.0
+print $env.PWD} [file normalize /tmp] {}
+
+# leading tilde character is expanded
+test_nu {envmodule use ~/nothere
+print ($env.MODULEPATH | split row ':' | first)} "$env(HOME)/nothere" {}
+
+# messages are returned if redirection is asked
+test_nu {let out = (envmodule --redirect list)
+print $"out:($out)"} "out:$no_loaded" {}
+test_nu {$env.MODULES_REDIRECT_OUTPUT = 1
+print $"out:(envmodule list)"
+let out = (envmodule --no-redirect list)
+print $"out:($out)"} "out:$no_loaded\nout:" $no_loaded
+test_nu {try { envmodule --redirect load unk } catch { print caught }}\
+   caught "$error_msgs: Unable to locate a modulefile for 'unk'"
+
+# completion
+set nucomp {def c [line: string, ...words: string] {
+   let res = (_envmodule_complete $line)
+   print (if $res == null { 'null' } else {
+      $words | all {|word| $word in $res } })
+}
+}
+test_nu [string map [list @modpath@ $testsuite_modpath] {c 'envmodule ' load avail '--version'
+c 'envmodule loa' load
+c 'envmodule load setenv' setenv/ '--auto'
+c 'envmodule --icase load setenv/' setenv/1.0
+c 'envmodule load setenv/1.0 setenv/' setenv/0.8
+c 'envmodule spider setenv/' setenv/1.0
+c 'envmodule config ' verbosity
+c 'envmodule unuse ' '@modpath@'
+c 'envmodule use '
+c 'envmodule load ./foo'
+c 'envmodule unload ' setenv/1.0
+$env.MODULES_SUBCMD_ALIAS = 'll=unload'
+envmodule load setenv/1.0
+c 'envmodule ' ll
+c 'envmodule ll ' setenv/1.0
+c 'envmodule load setenv/' setenv/0.8
+c 'envmodule load setenv/' setenv/1.0}] "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nnull\nnull\nfalse\ntrue\ntrue\ntrue\nfalse" {} 0 $nucomp
+
+if {$install_ml eq {y}} {
+   test_nu {ml setenv/1.0
+c 'ml ' load '-setenv/1.0' setenv/
+c 'ml setenv/0.8 setenv/' setenv/0.6} "true\ntrue" {} 0 $nucomp
+} else {
+   test_nu {print (which ml | where type == custom | length)} 0 {}
+}
+
+} elseif {$verbose} {
+   send_user "\tSkipping nu shell tests\n"
+}
+
+#
+#  Clean up variables used in this test case
+#
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

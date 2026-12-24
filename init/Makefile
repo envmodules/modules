@@ -11,7 +11,7 @@ INSTALL_DATA = $(INSTALL) -m 644
 
 SH_LIKE  = sh ksh bash zsh profile.sh
 CSH_LIKE = csh tcsh tcsh_completion profile.csh
-OTHER    = perl.pm env_modules.py ruby.rb lisp tcl fish cmake r.R pwsh.ps1
+OTHER    = perl.pm env_modules.py ruby.rb lisp tcl fish cmake r.R pwsh.ps1 nu
 
 # example modulefiles to install
 EXAMPLE_MODFILES_SRCDIR := ../share/modulefiles
@@ -108,6 +108,13 @@ else
   setversioning := \#
 endif
 
+# drop definitions of ml command if feature not enabled
+ifeq ($(ml),y)
+setmlre := s|@setml@||g
+else
+setmlre := /@setml@/d
+endif
+
 # define translation rules for quarantine mechanism
 ifeq ($(quarantinevars),)
 setquarvarsre := /@setquarvars@/d
@@ -201,6 +208,7 @@ sed -e 's|@prefix@|$(prefix)|g' \
 	-e 's|@modulepath@|$(modulepath)|g' \
 	-e '$(setquarvarsre)' $(quarvarsre) \
 	-e '$(notsetquarvarsre)' \
+	-e '$(setmlre)' \
 	-e 's|@SHELLNAME@|$@|g' \
 	-e 's|@VERSIONING@|$(setversioning)|g' \
 	-e 's|@VERSION@|$(VERSION)|g' \
@@ -373,4 +381,4 @@ endif
 $(V).SILENT: sh ksh bash zsh csh tcsh fish perl.pm env_modules.py ruby.rb lisp tcl \
 	cmake r.R bash_completion tcsh_completion zsh-functions/_module profile.sh \
 	profile.csh modulespath initrc $(EXAMPLE_MODFILES_SRCDIR)/modules \
-	$(EXAMPLE_MODFILES_SRCDIR)/version pwsh.ps1
+	$(EXAMPLE_MODFILES_SRCDIR)/version pwsh.ps1 nu

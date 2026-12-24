@@ -200,6 +200,14 @@ Modules 5.8.0 (not yet released)
   :envvar:`MODULES_CACHE_STATIC_ELEMENTS` environment variable supersedes the
   option value. A cache file holding such elements requires Modules 5.8 or
   newer. (fix issue #763)
+* Add support for Nushell (``nu``). The initialization script :file:`init/nu`
+  defines the :command:`envmodule` command, as ``module`` is a reserved keyword
+  on this shell, and the :command:`ml` command, along with their completion.
+  As generated code cannot be evaluated on this shell, :file:`modulecmd.tcl`
+  outputs a description of the environment changes in JSON format, which is
+  applied by these commands. Environment variable changes, :mfcmd:`chdir` and
+  :mfcmd:`x-resource` are supported. (fix issue #758)
+* Doc: add :ref:`new-shell-support` design notes.
 
 
 .. _5.7 release notes:

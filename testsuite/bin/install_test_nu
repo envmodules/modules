@@ -1,0 +1,62 @@
+#!/usr/bin/env nu
+#
+# INSTALL_TEST_NU, nu test script for install non-reg suite
+# Copyright (C) Modules Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+##########################################################################
+
+# The file to source has to be known when script is parsed: generate the test
+# code then run it in another shell session
+def --wrapped main [initfile: string, ...rest: string] {
+   # an empty command list is not transmitted by shell
+   let cmdlist = ($rest | get 0? | default '')
+
+   if not ($initfile | path exists) {
+      print --stderr $"Cannot read ($initfile)"
+      exit 1
+   }
+
+   mut code = [$"source ($initfile | to json)" '
+def --env _test_report [] {
+   let ret = $in
+   if $ret == false {
+      $env._test_code = 1
+   } else if $ret != null and $ret != true and $ret != "" {
+      print $ret
+   }
+}
+$env._test_code = 0']
+   mut command = 'envmodule'
+   for cmdargs in ($cmdlist | split row ':') {
+      # call ml command instead of envmodule
+      if $cmdargs == 'ml' {
+         $command = 'ml'
+         continue
+      }
+      # if command equals to NOARG string, means call with no arg passed
+      let args = (if $cmdargs == 'NOARG' { [] } else {
+         $cmdargs | split row ',' | each {|arg| $arg | to json } })
+      $code = ($code | append $"
+$env._test_failed = true
+try { ($command) ($args | str join ' ') | _test_report; $env._test_failed = false }
+if $env._test_failed { $env._test_code = 1 }")
+   }
+   $code = ($code | append 'exit $env._test_code')
+
+   ^$nu.current-exe --no-config-file --commands ($code | str join "\n")
+}
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:
