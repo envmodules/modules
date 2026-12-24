@@ -68,6 +68,9 @@ proc shell_err {test_shell {nb_err 1} {re_mode 0}} {
         {nu} - {json} {
             set answer "{\"op\": \"status\", \"value\": false}"
         }
+        {xonsh} {
+            set answer "_mlstatus = False"
+        }
         default {
             set answer ""
         }
@@ -116,6 +119,9 @@ proc shell_ok {test_shell {re_mode 0}} {
         }
         {nu} - {json} {
             set answer "{\"op\": \"status\", \"value\": true}"
+        }
+        {xonsh} {
+            set answer "_mlstatus = True"
         }
         default {
             set answer ""
@@ -183,6 +189,17 @@ proc shell_text {test_shell val {re_mode 0}} {
             # newline characters are escaped in JSON string
             set answer "{\"op\": \"result\", \"value\": \"[join $val {\n}]\"}"
         }
+        {xonsh} {
+            foreach word $val {
+                if {[info exists answer]} {
+                    append answer "\n"
+                }
+                append answer "print('$word')"
+            }
+            if {![info exists answer]} {
+                set answer ""
+            }
+        }
         default {
             set answer ""
         }
@@ -219,6 +236,9 @@ proc shell_val {test_shell val {re_mode 0} {alias_val 0}} {
             }
             {nu} - {json} {
                 set val [string map {\\ \\\\ \" \\\" \n \\n \t \\t} $val]
+            }
+            {xonsh} {
+                set val [string map {\\ \\\\ ' \\' \n \\n \r \\r} $val]
             }
         }
 
@@ -285,6 +305,9 @@ proc shell_set {test_shell var val {re_mode 0} {escval 1}} {
         {nu} - {json} {
             set answer "{\"op\": \"setenv\", \"name\": \"$var\", \"value\": \"$val\"}"
         }
+        {xonsh} {
+            set answer "${esc}\$${esc}{...${esc}}${esc}\['$var'${esc}\] = '$val'"
+        }
         default {
             set answer ""
         }
@@ -341,6 +364,9 @@ proc shell_unset {test_shell var {re_mode 0}} {
         {nu} - {json} {
             set answer "{\"op\": \"unsetenv\", \"name\": \"$var\"}"
         }
+        {xonsh} {
+            set answer "${esc}\$${esc}{...${esc}}.pop${esc}('$var', None${esc})"
+        }
         default {
             set answer ""
         }
@@ -350,6 +376,12 @@ proc shell_unset {test_shell var {re_mode 0}} {
 }
 
 proc shell_alias {test_shell var val {re_mode 0} {escval 1}} {
+    if {$re_mode} {
+        set esc "\\"
+    } else {
+        set esc ""
+    }
+
     if {$escval} {
         set val [shell_val $test_shell $val $re_mode 1]
     }
@@ -370,6 +402,9 @@ proc shell_alias {test_shell var val {re_mode 0} {escval 1}} {
         {json} {
             set answer "{\"op\": \"set-alias\", \"name\": \"$var\", \"value\": \"$val\"}"
         }
+        {xonsh} {
+            set answer "aliases${esc}\['$var'${esc}\] = '$val'"
+        }
         default {
             set answer ""
         }
@@ -379,6 +414,12 @@ proc shell_alias {test_shell var val {re_mode 0} {escval 1}} {
 }
 
 proc shell_unalias {test_shell var {re_mode 0}} {
+    if {$re_mode} {
+        set esc "\\"
+    } else {
+        set esc ""
+    }
+
     switch -- $test_shell {
         {sh} - {bash} - {ksh} - {zsh} {
             set answer "unalias $var 2>/dev/null || true;"
@@ -397,6 +438,9 @@ proc shell_unalias {test_shell var {re_mode 0}} {
         }
         {json} {
             set answer "{\"op\": \"unset-alias\", \"name\": \"$var\"}"
+        }
+        {xonsh} {
+            set answer "aliases.pop${esc}('$var', None${esc})"
         }
         default {
             set answer ""
@@ -435,6 +479,9 @@ proc shell_umask {test_shell val {re_mode 0}} {
         }
         {json} {
             set answer "{\"op\": \"umask\", \"value\": \"$val\"}"
+        }
+        {xonsh} {
+            set answer "import os\nos.umask${esc}(0o$val${esc})"
         }
         default {
             set answer ""
@@ -481,6 +528,9 @@ proc shell_chdir {test_shell val {re_mode 0}} {
         }
         {nu} - {json} {
             set answer "{\"op\": \"chdir\", \"path\": \"$val\"}"
+        }
+        {xonsh} {
+            set answer "from xonsh.dirstack import cd\ncd${esc}(${esc}\['$val'${esc}\]${esc})"
         }
         default {
             set answer ""
@@ -567,6 +617,13 @@ proc shell_xres {test_shell var val {re_mode 0}} {
                 set answer "{\"op\": \"xrdb-merge\", \"command\": \"$xrdb\", \"file\": \"$var\"}"
             }
         }
+        {xonsh} {
+            if {$val ne ""} {
+                set answer "subprocess.run${esc}(${esc}\['$xrdb', '-merge'${esc}\], input='$var: $val${esc}\\n', text=True, env=${esc}\$${esc}{...${esc}}.detype${esc}(${esc})${esc})"
+            } else {
+                set answer "subprocess.run${esc}(${esc}\['$xrdb', '-merge', '$var'${esc}\], env=${esc}\$${esc}{...${esc}}.detype${esc}(${esc})${esc})"
+            }
+        }
         default {
             set answer ""
         }
@@ -615,6 +672,9 @@ proc shell_unxres {test_shell var {re_mode 0}} {
         }
         {nu} - {json} {
             set answer "{\"op\": \"xrdb-merge\", \"command\": \"$xrdb\", \"input\": \"$var:\"}"
+        }
+        {xonsh} {
+            set answer "subprocess.run${esc}(${esc}\['$xrdb', '-merge'${esc}\], input='$var:${esc}\\n', text=True, env=${esc}\$${esc}{...${esc}}.detype${esc}(${esc})${esc})"
         }
         default {
             set answer ""
@@ -789,7 +849,7 @@ proc shell_out {test_shell out_list {re_mode 0} {auto_status 1}} {
         }
         if {[array size envxres] || [array size envunxres]} {
             switch -- $test_shell {
-                {python} {
+                {python} - {xonsh} {
                     lappend answer_list "import subprocess"
                 }
                 {ruby} {

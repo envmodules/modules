@@ -49,12 +49,13 @@ New sub-command should be referred in the shell completion scripts.
 
 Files that should be edited to add reference to the new sub-command:
 
-- :file:`init/Makefile` (contains definitions to build *bash* and *tcsh*
-  completion scripts
+- :file:`init/Makefile` (contains definitions to build *bash*, *tcsh* and
+  *xonsh* completion scripts)
 - :file:`init/bash_completion.in`
 - :file:`init/fish_completion`
 - :file:`init/nu.in`
 - :file:`init/tcsh_completion.in`
+- :file:`init/xonsh_completion.in`
 - :file:`init/zsh-functions/_module.in`
 
 Example commit: :ghcommit:`0a96ed64`

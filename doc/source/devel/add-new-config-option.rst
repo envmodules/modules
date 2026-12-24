@@ -94,8 +94,8 @@ argument for the :subcmd:`config` sub-command.
 
 Files that should be edited to add reference to the new option:
 
-- :file:`init/Makefile` (contains definitions to build *bash* and *tcsh*
-  completion scripts
+- :file:`init/Makefile` (contains definitions to build *bash*, *tcsh* and
+  *xonsh* completion scripts)
 - :file:`init/fish_completion`
 - :file:`init/zsh-functions/_module.in`
 

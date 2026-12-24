@@ -21,3 +21,5 @@
 /profile.csh
 /pwsh.ps1
 /nu
+/xonsh.xsh
+/xonsh_completion

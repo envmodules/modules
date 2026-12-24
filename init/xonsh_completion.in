@@ -1,0 +1,189 @@
+#
+# Xonsh commandline completion
+#
+# This file is evaluated by the code autoinit sub-command produces, in the
+# context where _module_raw function is defined.
+#
+import re
+import subprocess
+from xonsh.completers.completer import add_one_completer
+from xonsh.completers.tools import (RichCompletion,
+   contextual_command_completer_for)
+
+_module_cmds = '@comp_cmds@'.split()
+_module_global_opts = '@comp_opts@'.split()
+
+# option candidates of sub-commands
+_module_cmd_opts = {}
+for _cmds, _opts in (
+      ('add add-any load load-any try-add try-load switch swap',
+         '@comp_load_opts@'),
+      ('rm delete remove unload', '@comp_unload_opts@'),
+      ('avail spider', '@comp_avail_opts@'),
+      ('aliases', '@comp_aliases_opts@'),
+      ('list', '@comp_list_opts@'),
+      ('savelist', '@comp_savelist_opts@'),
+      ('stashlist', '@comp_stashlist_opts@'),
+      ('stashpop', '@comp_stashpop_opts@'),
+      ('clear', '@comp_clear_opts@'),
+      ('restore', '@comp_restore_opts@'),
+      ('use', '@comp_use_opts@'),
+      ('display help show test path paths is-loaded info-loaded',
+         '@comp_mfile_opts@'),
+      ('is-avail', '@comp_isavail_opts@'),
+      ('lint', '@comp_lint_opts@'),
+      ('mod-to-sh', '@comp_modtosh_opts@'),
+      ('whatis', '@comp_whatis_opts@'),
+      ('apropos keyword search', '@comp_search_opts@'),
+      ('config', '@comp_config_opts@'),
+      ('purge', '@comp_purge_opts@'),
+      ('reload update', '@comp_reload_opts@'),
+      ('reset', '@comp_reset_opts@'),
+      ('stash', '@comp_stash_opts@'),
+      ('source', '@comp_source_opts@'),
+      ('sh-to-mod', '@comp_shtomod_opts@'),
+      ('append-path prepend-path', '@comp_path_opts@'),
+      ('remove-path', '@comp_rm_path_opts@')):
+   for _cmd in _cmds.split():
+      _module_cmd_opts[_cmd] = _opts.split()
+del _cmds, _opts, _cmd
+
+
+# run listing sub-command and get names from its terse output
+def _module_list_names(*args):
+   proc = _module_raw(args + ('--color=never', '-s', '-t'),
+      {'MODULES_SUBCMD_ALIAS': ''}, stdin=subprocess.DEVNULL,
+      stderr=subprocess.PIPE)
+   # names holding special characters are reported enclosed in quotes
+   return [re.sub("^'(.*)'(/?)$", r'\1\2', name)
+      for name in proc.stderr.decode(errors='replace').splitlines()]
+
+
+def _module_list_avail(prefix, cmd='avail'):
+   return _module_list_names(cmd, '-S', '--no-indepth', '-o',
+      'alias:indesym', prefix)
+
+
+def _module_list_loaded():
+   return [mod for mod in ${...}.get('LOADEDMODULES', '').split(':') if mod]
+
+
+def _module_list_not_loaded(prefix):
+   loaded = _module_list_loaded()
+   return [mod for mod in _module_list_avail(prefix) if mod not in loaded]
+
+
+# skip the header line and the message reported when there is no collection
+def _module_list_collections(cmd):
+   return [name for name in _module_list_names(cmd)
+      if not name.endswith((':', ' collection.', ' collection list'))]
+
+
+def _module_list_modulepaths():
+   # list is split by Xonsh as variable name ends with PATH
+   return [str(path) for path in ${...}.get('MODULEPATH', []) if path]
+
+
+# get sub-command aliases. like module does, skip definitions made with
+# unexpected characters
+def _module_subcmd_aliases():
+   subcmd_aliases = {}
+   for definition in ${...}.get('MODULES_SUBCMD_ALIAS', '').split(':'):
+      match = re.match('([A-Za-z0-9_][A-Za-z0-9_-]*)=([a-z][a-z-]*)$',
+         definition)
+      if match and match[1] != 'ml':
+         subcmd_aliases[match[1]] = match[2]
+   return subcmd_aliases
+
+
+# get candidates for an argument of sub-command that is not an option
+def _module_list_args(cmd, prefix, is_first):
+   if cmd in ('switch', 'swap'):
+      return (_module_list_loaded() if is_first
+         else _module_list_not_loaded(prefix))
+   if cmd in ('add', 'add-any', 'load', 'load-any', 'try-add', 'try-load',
+         'mod-to-sh'):
+      return _module_list_not_loaded(prefix)
+   if cmd in ('avail', 'edit', 'display', 'help', 'show', 'test', 'path',
+         'paths', 'is-loaded', 'info-loaded', 'is-avail', 'lint', 'whatis'):
+      return _module_list_avail(prefix)
+   if cmd == 'spider':
+      return _module_list_avail(prefix, 'spider')
+   if cmd in ('rm', 'delete', 'remove', 'unload'):
+      return _module_list_loaded()
+   if cmd in ('restore', 'save', 'saveshow', 'describe', 'saverm', 'disable',
+         'is-saved'):
+      return _module_list_collections('savelist')
+   if cmd in ('stashpop', 'stashshow', 'stashrm'):
+      return _module_list_collections('stashlist')
+   if cmd in ('unuse', 'is-used'):
+      return _module_list_modulepaths()
+   return []
+
+
+def _module_complete(context, is_ml):
+   # word is already complete
+   if context.is_after_closing_quote:
+      return None
+
+   prefix = context.prefix
+   subcmd_aliases = _module_subcmd_aliases()
+   words = [arg.value for arg in context.args[1:context.arg_index]
+      if not arg.value.startswith('-')]
+   cmd = subcmd_aliases.get(words[0], words[0]) if words else None
+   # ml loads modules when its first argument is not a sub-command
+   if is_ml and words and cmd not in _module_cmds:
+      cmd = 'load'
+
+   # order matters: Xonsh only keeps the first candidates if there are more
+   # than what COMPLETION_QUERY_LIMIT allows
+   candidates = []
+   if cmd is None:
+      if is_ml:
+         candidates += ['-' + mod for mod in _module_list_loaded()]
+         if not prefix.startswith('-'):
+            candidates += _module_list_not_loaded(prefix)
+      candidates += _module_cmds + list(subcmd_aliases)
+      if is_ml:
+         candidates += _module_cmd_opts['load']
+      candidates += _module_global_opts
+   else:
+      if not prefix.startswith('-'):
+         candidates += _module_list_args(cmd, prefix, len(words) == 1)
+      candidates += _module_cmd_opts.get(cmd, [])
+
+   # not a list, whose content would be interpreted as the candidates and the
+   # length of prefix
+   completions = {}
+   for candidate in candidates:
+      if candidate.startswith(prefix):
+         # names come from files: quote those holding characters special to
+         # shell for them not to be evaluated once put on the command line. if
+         # user has opened a quote, it is replaced along with the word: name
+         # may hold this quote character and what follows would be evaluated
+         value = candidate
+         if context.opening_quote or re.search('[^\\w@%+=:,./-]', candidate):
+            value = repr(candidate)
+         completions[RichCompletion(value,
+            prefix_len=len(context.opening_quote) + len(prefix),
+            display=candidate if candidate.isprintable() else value,
+            append_space=not candidate.endswith(('/', '=')))] = None
+   # other completers are tried, like the path one, if there is no candidate
+   return completions or None
+
+
+@contextual_command_completer_for('module')
+def _module_completer(context):
+   """Completer for module command"""
+   return _module_complete(context, False)
+
+
+add_one_completer('module', _module_completer, 'start')
+
+if 'ml' in aliases:
+   @contextual_command_completer_for('ml')
+   def _ml_completer(context):
+      """Completer for ml command"""
+      return _module_complete(context, True)
+
+   add_one_completer('ml', _ml_completer, 'start')

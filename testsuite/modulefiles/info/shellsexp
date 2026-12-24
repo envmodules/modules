@@ -78,6 +78,8 @@ if { [module-info shell sh] } {
     set sh "nu"
 } elseif { [module-info shell json] } {
     set sh "json"
+} elseif { [module-info shell xonsh] } {
+    set sh "xonsh"
 } else {
     set sh "unknown"
 }
@@ -117,6 +119,8 @@ if { [module-info shelltype sh] } {
     set sht "nu"
 } elseif { [module-info shelltype json] } {
     set sht "json"
+} elseif { [module-info shelltype xonsh] } {
+    set sht "xonsh"
 } else {
     set sht "unknown"
 }

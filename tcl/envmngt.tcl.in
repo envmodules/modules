@@ -72,8 +72,8 @@ proc renderJsonBool {op bool} {
 
 # render a boolean value most of the time through a variable assignment that
 # will be looked at in the shell module function calling modulecmd.tcl to
-# return in turns a boolean status. Except for python, cmake, pwsh, nu and
-# json, the value assigned to variable is also returned as the entire
+# return in turns a boolean status. Except for python, cmake, pwsh, nu, xonsh
+# and json, the value assigned to variable is also returned as the entire
 # rendering status
 proc renderBool {bool} {
    # code rendering false value then code rendering true value
@@ -119,6 +119,9 @@ proc renderBool {bool} {
          renderJsonBool [expr {[getState error_count] == 0 && [info\
             exists ::g_return_bool] ? {result} : {status}}] $bool
          return
+      }
+      xonsh {
+         set code_list [list {_mlstatus = False} {_mlstatus = True}]
       }
       default {
          return
@@ -172,7 +175,17 @@ proc renderText {text} {
       nu - json {
          renderJsonChange result value [join $text \n]
       }
+      xonsh {
+         foreach word $text {
+            lappend ::g_shcode_out "print([getXonshString $word])"
+         }
+      }
    }
+}
+
+# Get Xonsh string literal corresponding to value passed as argument
+proc getXonshString {val} {
+   return '[string map {\\ \\\\ ' \\' \n \\n \r \\r} $val]'
 }
 
 # Render code recording in a variable of the shell the command line to run
@@ -273,6 +286,11 @@ proc renderXResourceMerge {xrdb var val} {
       r {
          set res [charEscaped $res {\\'}]
          lappend ::g_shcode_out "system('$xrdb -merge', input='$res')"
+      }
+      xonsh {
+         lappend ::g_shcode_out "subprocess.run(\[[getXonshString $xrdb],\
+            '-merge'\], input=[getXonshString $res\n], text=True,\
+            env=\${...}.detype())"
       }
       nu - json {
          renderJsonChange xrdb-merge command $xrdb input $res
@@ -434,6 +452,10 @@ proc renderSettings {} {
                nu - json {
                   renderJsonChange setenv name $var value $::env($var)
                }
+               xonsh {
+                  lappend g_shcode_out "\${...}\['$var'\] =\
+                     [getXonshString $::env($var)]"
+               }
             }
          }
          del {
@@ -479,6 +501,9 @@ proc renderSettings {} {
                nu - json {
                   renderJsonChange unsetenv name $var
                }
+               xonsh {
+                  lappend g_shcode_out "\${...}.pop('$var', None)"
+               }
             }
          }
       }
@@ -517,6 +542,10 @@ proc renderSettings {} {
                json {
                   renderJsonChange set-alias name $var value $val
                }
+               xonsh {
+                  lappend g_shcode_out "aliases\[[getXonshString $var]\] =\
+                     [getXonshString $val]"
+               }
             }
          }
          del {
@@ -539,6 +568,10 @@ proc renderSettings {} {
                }
                json {
                   renderJsonChange unset-alias name $var
+               }
+               xonsh {
+                  lappend g_shcode_out "aliases.pop([getXonshString $var],\
+                     None)"
                }
             }
          }
@@ -651,7 +684,7 @@ proc renderSettings {} {
    # preliminaries for x-resources stuff
    if {[array size g_newXResources] || [array size g_delXResources]} {
       switch -- [getState shelltype] {
-         python {
+         python - xonsh {
             lappend g_shcode_out {import subprocess}
          }
          ruby {
@@ -701,6 +734,11 @@ proc renderSettings {} {
                }
                nu - json {
                   renderJsonChange xrdb-merge command $xrdb file $var
+               }
+               xonsh {
+                  lappend g_shcode_out "subprocess.run(\[[getXonshString\
+                     $xrdb], '-merge', [getXonshString $var]\],\
+                     env=\${...}.detype())"
                }
             }
          } else {
@@ -766,6 +804,12 @@ proc renderSettings {} {
          nu - json {
             renderJsonChange chdir path $::g_changeDir
          }
+         xonsh {
+            # call function behind cd command as user may have redefined this
+            # alias. it updates PWD and directory stack unlike os.chdir
+            lappend g_shcode_out {from xonsh.dirstack import cd}
+            lappend g_shcode_out "cd(\[[getXonshString $::g_changeDir]\])"
+         }
       }
       # cannot change current directory of cmake "shell"
    }
@@ -794,6 +838,10 @@ proc renderSettings {} {
          }
          json {
             renderJsonChange umask value $::g_changeUmask
+         }
+         xonsh {
+            lappend g_shcode_out {import os}
+            lappend g_shcode_out "os.umask(0o$::g_changeUmask)"
          }
       }
       # tcl, cmake, cmd, pwsh and nu have no mean to change their own mask
@@ -1570,6 +1618,78 @@ ml <- function(...){
       Invoke-Expression $execcmd
    }}
             append fdef "\n}"
+         }
+      }
+      xonsh {
+         # functions are named differently than the aliases calling them: if
+         # a variable is called ml, Xonsh evaluates 'ml -foo' as a subtraction
+         #
+         # path list variables are joined from their raw content: when Xonsh
+         # converts them to string it expands the tilde and variable
+         # references found in path entries, which would then not be known
+         # anymore as the entries set by modulefiles
+         set fdef {def _module_raw(args, env_changes={}, **kwargs):
+   import os, re, subprocess
+   env = dict(${...}.detype())
+   for name in env:
+      entries = getattr(${...}.get(name), '_l', None)
+      if isinstance(entries, list):
+         env[name] = os.pathsep.join(os.fsdecode(elt) for elt in entries)
+   env.update(env_changes)}
+         if {[getConf quarantine_support]} {
+            append fdef {
+   run_env = env.copy()
+   for name in env.get('MODULES_RUN_QUARANTINE', '').split():
+      if re.match('^[A-Za-z_][A-Za-z0-9_]*$', name):
+         if name in env:
+            run_env['__MODULES_QUAR_' + name] = env[name]
+         run_env[name] = env.get('MODULES_RUNENV_' + name, '')
+         run_env['__MODULES_QUARANTINE_SET'] = '1'
+   env = run_env}
+         }
+         append fdef "\n   return subprocess.run(\[[getXonshString\
+            $tclshbin], [getXonshString $::argv0], 'xonsh'\] + list(args),\
+            env=env, stdout=subprocess.PIPE, **kwargs)"
+         # Xonsh runs the function behind an alias in a thread whose output is
+         # a pipe, even if command is typed at the prompt. use in this case
+         # the output streams of shell session to preserve terminal
+         # properties, on which depend output color and pagination
+         append fdef {
+def _module(args, stdin=None, stdout=None, stderr=None, spec=None):
+   import os
+   def get_fd(stream, captured_name, session_fd):
+      if (getattr(spec, 'captured', None) == 'hiddenobject'
+            and getattr(spec, captured_name, None) is not None):
+         return session_fd
+      try:
+         return stream.fileno()
+      except (AttributeError, OSError, ValueError):
+         return session_fd
+   out_fd = get_fd(stdout, 'captured_stdout', 1)
+   err_fd = get_fd(stderr, 'captured_stderr', 2)}
+         append fdef "\n   redirect = [getState is_stderr_tty]"
+         append fdef {
+   redirect_conf = ${...}.get('MODULES_REDIRECT_OUTPUT')
+   if redirect_conf in ('0', '1'):
+      redirect = int(redirect_conf)
+   if '--no-redirect' in args:
+      redirect = 0
+   elif '--redirect' in args:
+      redirect = 1
+   for stream in (stdout, stderr):
+      if stream is not None:
+         stream.flush()
+   proc = _module_raw(args, stdin=get_fd(stdin, '', 0),
+      stderr=out_fd if redirect else err_fd)
+   ctx = {}
+   execx(os.fsdecode(proc.stdout), 'exec', ctx)
+   return 0 if ctx.get('_mlstatus', True) else 1
+aliases['module'] = _module}
+         if {[getConf ml]} {
+            append fdef {
+def _ml(args, stdin=None, stdout=None, stderr=None, spec=None):
+   return _module(['ml'] + list(args), stdin, stdout, stderr, spec)
+aliases['ml'] = _ml}
          }
       }
       nu {

@@ -67,15 +67,15 @@ The :command:`module` alias or function executes the :file:`modulecmd.tcl`
 program and has the shell evaluate the command's output. The first argument to
 :file:`modulecmd.tcl` specifies the type of shell.
 
-The initialization scripts are kept in |file initdir_shell| where
-*<shell>* is the name of the sourcing shell. For example, a C Shell user
-sources the |file initdir_csh| script. The sh, csh, tcsh, bash, ksh,
-zsh, fish, cmd, pwsh and nu shells are supported by :file:`modulecmd.tcl`. In
-addition, python, perl, ruby, tcl, cmake, r and lisp "shells" are supported
-which writes the environment changes to stdout as python, perl, ruby, tcl,
-lisp, r or cmake code. A description of the environment changes is written in
-JSON format when ``json`` is specified (see the :ref:`JSON output` section in
-the :ref:`modulecmd(1)` man page).
+The initialization scripts are kept in |file initdir_shell| where *<shell>* is
+the name of the sourcing shell. For example, a C Shell user sources the
+|file initdir_csh| script. The sh, csh, tcsh, bash, ksh, zsh, fish, cmd, pwsh,
+nu and xonsh shells are supported by :file:`modulecmd.tcl`. In addition,
+python, perl, ruby, tcl, cmake, r and lisp "shells" are supported which writes
+the environment changes to stdout as python, perl, ruby, tcl, lisp, r or cmake
+code. A description of the environment changes is written in JSON format when
+``json`` is specified (see the :ref:`JSON output` section in the
+:ref:`modulecmd(1)` man page).
 
 Initialization may also be performed by directly calling the
 :subcmd:`autoinit` sub-command of the :file:`modulecmd.tcl` program.
@@ -136,6 +136,13 @@ Nushell (nu):
      source \ |initdir|\ /nu
      envmodule load modulefile modulefile ...
 
+Xonsh (xonsh):
+
+.. parsed-literal::
+
+     source \ |initdir|\ /xonsh.xsh
+     module load modulefile modulefile ...
+
 Perl:
 
 .. parsed-literal::
@@ -172,6 +179,12 @@ Bourne Shell (sh) (and derivatives) with :subcmd:`autoinit` sub-command:
 .. parsed-literal::
 
      eval "$(\ |libexecdir|\ /modulecmd.tcl sh autoinit)"
+
+Xonsh with :subcmd:`autoinit` sub-command:
+
+.. parsed-literal::
+
+     execx($(\ |libexecdir|\ /modulecmd.tcl xonsh autoinit))
 
 
 .. _Modulecmd startup:
@@ -633,15 +646,15 @@ switches are accepted:
 .. option:: --redirect
 
  Send message output to stdout instead of stderr. Only supported on sh, bash,
- ksh, zsh, fish, pwsh and nu shells. On nu, messages are returned as the output
- of the command once it has ended.
+ ksh, zsh, fish, pwsh, nu and xonsh shells. On nu, messages are returned as
+ the output of the command once it has ended.
 
  .. only:: html or latex
 
     .. versionadded:: 5.1
 
     .. versionchanged:: 5.8
-       Support for nu shell added
+       Support for nu and xonsh shells added
 
 .. option:: --silent, -s
 

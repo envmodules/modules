@@ -243,6 +243,19 @@ of the shell you use.
       # enable envmodule command
       source /usr/share/modules/init/nu
 
+* For **Xonsh**, add Modules initialization file into Xonsh system-wide config
+  directory (``/etc/xonsh/rc.d``)::
+
+      ln -s /usr/share/modules/init/xonsh.xsh /etc/xonsh/rc.d/modules.xsh
+
+  Or update personal (``~/.xonshrc`` or ``~/.config/xonsh/rc.xsh``)
+  initialization file:
+
+  .. code-block:: sh
+
+      # enable module command
+      source /usr/share/modules/init/xonsh.xsh
+
 Configuration
 -------------
 

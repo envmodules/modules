@@ -89,6 +89,12 @@ if {![file exists $tcshcompletion_src]} {
    unsupported "completion script not found: $tcshcompletion_src (run 'make initdir' first)"
 }
 
+# xonsh is not packaged on every system: its tests are skipped if not found
+set xonshbin [find_bin xonsh]
+
+# built xonsh completion script under test
+set xonshcompletion "$env(OBJDIR)/init/xonsh_completion"
+
 # clean modulefile fixture tree: unlike testsuite/modulefiles, this one holds
 # no modulefile deliberately broken to exercise error paths, which would get
 # in the way of straightforward completion listing checks
