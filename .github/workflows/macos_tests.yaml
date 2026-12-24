@@ -32,7 +32,7 @@ jobs:
       - name: Install system packages
         run: |
           brew update
-          brew install autoconf md5sha1sum expect dejagnu grep fish r tcl-tk gzip nushell powershell sphinx-doc
+          brew install autoconf md5sha1sum expect dejagnu grep fish r tcl-tk gzip nushell powershell sphinx-doc xonsh
       - name: Build Modules
         run: |
           # handle CONFIGURE_OPTS differently than on linux tests as bash version here
