@@ -176,6 +176,7 @@ jobs:
         run: |
           bash -lc 'cd $(cygpath -u "$GITHUB_WORKSPACE") && make install'
       - name: Test Modules installation
+        timeout-minutes: 30
         run: |
           bash -lc 'cd $(cygpath -u "$GITHUB_WORKSPACE") && script/mt install'
       - name: Uninstall Modules
@@ -231,6 +232,7 @@ jobs:
           make install
       - name: Test Modules installation
         shell: msys2 {0}
+        timeout-minutes: 30
         run: |
           script/mt install
       - name: Uninstall Modules
