@@ -848,6 +848,8 @@ user environment is already configured.
 
 Starting version ``5.5``, support for Windows *pwsh* shell is introduced.
 
+Starting version ``5.8``, support for *nu* shell is introduced.
+
 Siteconfig hooks
 """"""""""""""""
 

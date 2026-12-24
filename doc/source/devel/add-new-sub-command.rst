@@ -53,6 +53,7 @@ Files that should be edited to add reference to the new sub-command:
   completion scripts
 - :file:`init/bash_completion.in`
 - :file:`init/fish_completion`
+- :file:`init/nu.in`
 - :file:`init/tcsh_completion.in`
 - :file:`init/zsh-functions/_module.in`
 

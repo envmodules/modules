@@ -149,8 +149,9 @@ A switch accepting a value in the ``--name=VALUE`` form is listed twice, as
 Files that should be edited to add reference to the new switch:
 
 - :file:`init/Makefile`
-- :file:`init/bash_completion.in` and :file:`init/tcsh_completion.in` (only
-  if a supporting sub-command has no ``comp_<subcmd>_opts`` variable yet)
+- :file:`init/bash_completion.in`, :file:`init/nu.in` and
+  :file:`init/tcsh_completion.in` (only if a supporting sub-command has no
+  ``comp_<subcmd>_opts`` variable yet)
 - :file:`init/fish_completion`
 - :file:`init/zsh-functions/_module.in`
 

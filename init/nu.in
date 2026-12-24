@@ -1,0 +1,263 @@
+# define modules runtime quarantine configuration
+@setquarvars@$env.MODULES_RUN_QUARANTINE = '@RUN_QUARANTINE@'
+@setquarvars@@$env.RUNENV_VAR = 'RUNENV_VAL'@
+@notsetquarvars@#$env.MODULES_RUN_QUARANTINE = 'ENVVARNAME'
+@notsetquarvars@
+
+# Get value of an environment variable as the string received by external
+# commands
+def _envmodule_getenv [name: string] {
+   let value = ($env | get $name)
+   let conversions = ($env.ENV_CONVERSIONS? | default {})
+   if ($value | describe) =~ '^list' {
+      if $name in $conversions {
+         do ($conversions | get $name | get to_string) $value
+      } else {
+         $value | str join (char esep)
+      }
+   } else {
+      $value | into string
+   }
+}
+
+# Convert the string value of an environment variable to the value expected on
+# this shell
+def _envmodule_convert [name: string, value: string] {
+   let conversions = ($env.ENV_CONVERSIONS? | default {})
+   if $name in $conversions {
+      do ($conversions | get $name | get from_string) $value
+   } else if $name == 'PATH' {
+      $value | split row (char esep)
+   } else {
+      $value
+   }
+}
+
+# Get environment changes to run modulecmd.tcl with if quarantine is defined
+def _envmodule_quarantine [] {
+   let names = ($env.MODULES_RUN_QUARANTINE? | default '' | split row ' '
+      | where $it =~ '^[A-Za-z_][A-Za-z0-9_]*$')
+   mut quar = {}
+   for name in $names {
+      if $name in $env {
+         $quar = ($quar | upsert $'__MODULES_QUAR_($name)' (_envmodule_getenv $name))
+      }
+      let runenv = $'MODULES_RUNENV_($name)'
+      $quar = ($quar | upsert $name (if $runenv in $env {
+         _envmodule_getenv $runenv } else { '' }))
+   }
+   if ($names | is-not-empty) {
+      $quar = ($quar | upsert __MODULES_QUARANTINE_SET '1')
+   }
+   $quar
+}
+
+# Run modulecmd.tcl then apply the changes it describes, as generated code
+# cannot be evaluated on this shell. Raise an error if command failed, once
+# changes are applied.
+def --env _envmodule_run [args: list<string>] {
+   # messages are sent to stderr as they come unless asked otherwise: they have
+   # to be collected to be returned as command output
+   let redirect = (if '--no-redirect' in $args {
+      false
+   } else {
+      ('--redirect' in $args) or (
+         ($env.MODULES_REDIRECT_OUTPUT? | default '' | into string) == '1')
+   })
+   # shell does not expand leading tilde when argument is expected as a string
+   let home = ('~' | path expand --no-symlink)
+   let args = ($args | each {|arg|
+      if $arg =~ '^~(/|$)' { $arg | str replace '~' $home } else { $arg }
+   })
+
+   let ret = (with-env (_envmodule_quarantine) {
+      if $redirect {
+         ^'@TCLSH@' '@libexecdir@/modulecmd.tcl' nu ...$args | complete
+      } else {
+         let out = (^'@TCLSH@' '@libexecdir@/modulecmd.tcl' nu ...$args)
+         {stdout: $out, stderr: '', exit_code: 0}
+      }
+   })
+
+   let changes = ($ret.stdout | lines | each {|line| $line | from json})
+   for change in $changes {
+      match $change.op {
+         'setenv' => {
+            load-env {
+               $change.name: (_envmodule_convert $change.name $change.value)
+            }
+         }
+         'unsetenv' => { hide-env --ignore-errors $change.name }
+         'chdir' => { cd $change.path }
+         'xrdb-merge' => {
+            if 'file' in $change {
+               ^$change.command -merge $change.file
+            } else {
+               $"($change.input)\n" | ^$change.command -merge
+            }
+         }
+         _ => {}
+      }
+   }
+
+   let result = ($changes | where op == 'result' | get value | get 0?)
+   let failed = ($ret.exit_code != 0 or ($changes
+      | any {|change| $change.op == 'status' and not $change.value }))
+   let messages = ($ret.stderr | str trim --right --char "\n")
+   if $failed {
+      if ($messages | is-not-empty) {
+         print --stderr $messages
+      }
+      error make --unspanned {msg: $'module ($args | str join " ") failed'}
+   }
+   if ($messages | is-not-empty) {
+      if $result == null {
+         return $messages
+      }
+      print --stderr $messages
+   }
+   $result
+}
+
+# Get output lines of a listing sub-command to use them as candidates
+def --wrapped _envmodule_list [...args: string] {
+   try {
+      with-env {MODULES_SUBCMD_ALIAS: ''} {
+         _envmodule_run [$args.0 --redirect --color=never -s -t ...($args | skip 1)]
+      } | default '' | lines
+         | where $it !~ '(:|^No (named|stash) collection\.|(Named|Stash) collection list)$'
+   } catch { [] }
+}
+
+def _envmodule_loaded [] {
+   $env.LOADEDMODULES? | default '' | split row ':' | where $it != ''
+}
+
+def _envmodule_avail [cur: string, subcmd = 'avail'] {
+   # skip search if word currently being completed is an option
+   if ($cur starts-with '-') {
+      []
+   } else {
+      _envmodule_list $subcmd -S --no-indepth -o 'alias:indesym' $cur
+   }
+}
+
+def _envmodule_not_yet_loaded [cur: string] {
+   let loaded = (_envmodule_loaded)
+   _envmodule_avail $cur | where $it not-in $loaded
+}
+
+# Get candidates to complete the last word of command line. Null is returned
+# to let shell complete file names.
+def _envmodule_complete [context: string] {
+   let words = ($context | str trim --left | split row --regex '\s+')
+   let cur = ($words | last)
+   let is_ml = ($words.0 == 'ml')
+   let aliases = ($env.MODULES_SUBCMD_ALIAS? | default '' | split row ':'
+      | parse --regex '^(?<name>[A-Za-z0-9_][A-Za-z0-9_-]*)=(?<target>[a-z][a-z-]*)$'
+      | where name != 'ml')
+   # sub-command name is the first word that is not an option
+   let typed = ($words | skip 1 | drop 1 | where $it !~ '^-' | get 0? | default '')
+   let alias = ($aliases | where name == $typed)
+   let subcmd = (if ($alias | is-empty) { $typed } else { $alias.0.target })
+   let opts = {|list| $list | split row ' ' }
+
+   let candidates = (match $subcmd {
+      '' => {
+         [(do $opts '@comp_opts@') (do $opts '@comp_cmds@') $aliases.name
+            (if $is_ml {
+               [(do $opts '@comp_load_opts@') (_envmodule_not_yet_loaded $cur)
+                  (_envmodule_loaded | each {|mod| $'-($mod)' })] | flatten
+            } else { [] })] | flatten | uniq
+      }
+      'add' | 'add-any' | 'load' | 'load-any' | 'try-add' | 'try-load' => {
+         (do $opts '@comp_load_opts@') ++ (_envmodule_not_yet_loaded $cur)
+      }
+      'avail' => { (do $opts '@comp_avail_opts@') ++ (_envmodule_avail $cur) }
+      'spider' => {
+         (do $opts '@comp_avail_opts@') ++ (_envmodule_avail $cur spider)
+      }
+      'edit' => { _envmodule_avail $cur }
+      'aliases' => { do $opts '@comp_aliases_opts@' }
+      'list' => { do $opts '@comp_list_opts@' }
+      'savelist' => { do $opts '@comp_savelist_opts@' }
+      'stashlist' => { do $opts '@comp_stashlist_opts@' }
+      'stashpop' => {
+         (do $opts '@comp_stashpop_opts@') ++ (_envmodule_list stashlist)
+      }
+      'stashshow' | 'stashrm' => { _envmodule_list stashlist }
+      'clear' => { do $opts '@comp_clear_opts@' }
+      'restore' => {
+         (do $opts '@comp_restore_opts@') ++ (_envmodule_list savelist)
+      }
+      'save' | 'saveshow' | 'describe' | 'saverm' | 'disable' | 'is-saved' => {
+         _envmodule_list savelist
+      }
+      'rm' | 'delete' | 'remove' | 'unload' => {
+         (do $opts '@comp_unload_opts@') ++ (_envmodule_loaded)
+      }
+      'switch' | 'swap' => {
+         [(do $opts '@comp_load_opts@') (_envmodule_loaded)
+            (_envmodule_not_yet_loaded $cur)] | flatten
+      }
+      'unuse' | 'is-used' => {
+         $env.MODULEPATH? | default '' | split row ':' | where $it != ''
+      }
+      'display' | 'help' | 'show' | 'test' | 'path' | 'paths' | 'is-loaded' | 'info-loaded' => {
+         (do $opts '@comp_mfile_opts@') ++ (_envmodule_avail $cur)
+      }
+      'is-avail' => {
+         (do $opts '@comp_isavail_opts@') ++ (_envmodule_avail $cur)
+      }
+      'lint' => { (do $opts '@comp_lint_opts@') ++ (_envmodule_avail $cur) }
+      'mod-to-sh' => {
+         (do $opts '@comp_modtosh_opts@') ++ (_envmodule_not_yet_loaded $cur)
+      }
+      'whatis' => { (do $opts '@comp_whatis_opts@') ++ (_envmodule_avail $cur) }
+      'apropos' | 'keyword' | 'search' => { do $opts '@comp_search_opts@' }
+      'config' => { do $opts '@comp_config_opts@' }
+      'purge' => { do $opts '@comp_purge_opts@' }
+      'reload' | 'update' => { do $opts '@comp_reload_opts@' }
+      'reset' => { do $opts '@comp_reset_opts@' }
+      'stash' => { do $opts '@comp_stash_opts@' }
+      'append-path' | 'prepend-path' => { do $opts '@comp_path_opts@' }
+      'remove-path' => { do $opts '@comp_rm_path_opts@' }
+      'use' => { if ($cur starts-with '-') { do $opts '@comp_use_opts@' } }
+      'source' => { if ($cur starts-with '-') { do $opts '@comp_source_opts@' } }
+      'sh-to-mod' => {
+         if ($cur starts-with '-') { do $opts '@comp_shtomod_opts@' }
+      }
+      'cachebuild' => { null }
+      _ => {
+         # a module name is also accepted as first argument by ml
+         if $is_ml { _envmodule_not_yet_loaded $cur } else { [] }
+      }
+   })
+   # let shell complete the path of a modulefile
+   if $candidates != null and ($cur =~ '^[~./]') and ($candidates
+      | where ($it | str starts-with $cur) | is-empty) {
+      null
+   } else {
+      $candidates
+   }
+}
+
+# Handle environment modules. Named this way as module is a reserved keyword
+# on this shell.
+def --env --wrapped envmodule [
+   ...args: string@_envmodule_complete # sub-command and its arguments
+] {
+   _envmodule_run $args
+}
+@setml@
+@setml@# Shortcut for envmodule command
+@setml@def --env --wrapped ml [
+@setml@   ...args: string@_envmodule_complete # sub-command or modules
+@setml@] {
+@setml@   _envmodule_run [ml ...$args]
+@setml@}
+
+# define surrounding initial environment (default value for MODULESHOME,
+# MODULEPATH, LOADEDMODULES and parse of init config files). a failure must
+# not prevent from evaluating the rest of the shell configuration.
+try { _envmodule_run [autoinit] } catch {|err| print --stderr $err.msg }
