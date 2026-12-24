@@ -11,7 +11,8 @@ INSTALL_DATA = $(INSTALL) -m 644
 
 SH_LIKE  = sh ksh bash zsh profile.sh
 CSH_LIKE = csh tcsh tcsh_completion profile.csh
-OTHER    = perl.pm env_modules.py ruby.rb lisp tcl fish cmake r.R pwsh.ps1 nu
+OTHER    = perl.pm env_modules.py ruby.rb lisp tcl fish cmake r.R pwsh.ps1 \
+	nu xonsh.xsh xonsh_completion
 
 # example modulefiles to install
 EXAMPLE_MODFILES_SRCDIR := ../share/modulefiles
@@ -381,4 +382,5 @@ endif
 $(V).SILENT: sh ksh bash zsh csh tcsh fish perl.pm env_modules.py ruby.rb lisp tcl \
 	cmake r.R bash_completion tcsh_completion zsh-functions/_module profile.sh \
 	profile.csh modulespath initrc $(EXAMPLE_MODFILES_SRCDIR)/modules \
-	$(EXAMPLE_MODFILES_SRCDIR)/version pwsh.ps1 nu
+	$(EXAMPLE_MODFILES_SRCDIR)/version pwsh.ps1 nu \
+	xonsh.xsh xonsh_completion

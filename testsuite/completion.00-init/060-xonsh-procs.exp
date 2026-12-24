@@ -1,0 +1,94 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		completion.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/24
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Defines the procedures driving Xonsh completion. Unlike
+#			for the other shells, Tab key is not pressed on a
+#			terminal: rendering of candidates depends on the line
+#			editor in use (readline or the optional prompt_toolkit
+#			package). Candidates are fetched instead from the
+#			completion engine of Xonsh, which both editors query, by
+#			the testsuite/bin/completion_test_xonsh script
+#		}C%
+#
+##############################################################################
+
+# start a xonsh session with the completion script under test loaded
+proc completion_xonsh_start {} {
+   global xonshbin xonshcompletion completion_xonsh_fd TCLSH MODULECMD env
+
+   set completion_xonsh_fd [open [list | $xonshbin --no-rc\
+      $env(TESTSUITEDIR)/bin/completion_test_xonsh $TCLSH $MODULECMD\
+      $xonshcompletion 2>@stderr] r+]
+   fconfigure $completion_xonsh_fd -buffering line
+   completion_xonsh_read
+}
+
+# get lines printed until end marker
+proc completion_xonsh_read {} {
+   global completion_xonsh_fd
+
+   set lines {}
+   while {[gets $completion_xonsh_fd line] >= 0 && $line ne {<END>}} {
+      lappend lines $line
+   }
+   return $lines
+}
+
+# run a module command whose output is not asserted on
+proc completion_xonsh_raw {line} {
+   global completion_xonsh_fd
+
+   puts $completion_xonsh_fd !$line
+   completion_xonsh_read
+}
+
+# get candidates for a partial command line, without the space appended when
+# a word is fully completed
+proc completion_xonsh_list {cmdline} {
+   set words {}
+   foreach word [completion_xonsh_inline $cmdline] {
+      lappend words [string trimright $word]
+   }
+   return $words
+}
+
+# get candidates for a partial command line, followed by a space if shell
+# appends one when completing word
+proc completion_xonsh_inline {cmdline} {
+   global completion_xonsh_fd completion_last_cmdline
+
+   set completion_last_cmdline $cmdline
+   puts $completion_xonsh_fd $cmdline
+   return [completion_xonsh_read]
+}
+
+# complete a partial command line with its first candidate then run it
+proc completion_xonsh_run {cmdline} {
+   global completion_xonsh_fd completion_last_cmdline
+
+   set completion_last_cmdline $cmdline
+   puts $completion_xonsh_fd "\t$cmdline"
+   completion_xonsh_read
+}
+
+proc completion_xonsh_close {} {
+   global completion_xonsh_fd
+
+   catch {close $completion_xonsh_fd}
+   unset completion_xonsh_fd
+}
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

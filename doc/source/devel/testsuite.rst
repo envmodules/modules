@@ -50,8 +50,9 @@ DejaGnu tools:
     flags show up, and that a candidate word built from untrusted text (a
     module name, ``LOADEDMODULES``, ``MODULEPATH``, ...) can never reach a
     shell expansion step. Driven by the :file:`completion.00-init` directory;
-    currently covers bash, zsh, fish and tcsh, see `completion.00-init
-    layout`_.
+    currently covers bash, zsh, fish, tcsh and xonsh, see
+    `completion.00-init layout`_. Candidates are fetched on xonsh from its
+    completion engine rather than from a terminal.
 
 ``cookbook``
     Checks the recipes documented under :ref:`cookbook`: for each recipe
@@ -204,14 +205,13 @@ shell-specific in a way none of the other three tools are:
   variable, which the generic assert procedures use to build their test
   label.
 - ``0NN-<shell>.exp`` (e.g. ``021-bash.exp``, ``031-zsh.exp``,
-  ``041-fish.exp``, ``051-tcsh.exp``) holds the actual test cases for that
-  shell, calling only its own ``completion_<shell>_*`` procs plus the shared
-  asserts. A shell whose completion script covers less ground than the
-  others (e.g. fish's has no ``ml`` support and does not gate its option
-  flags by sub-command; the tcsh ``ml`` has no global switches at all, and
-  its ``unuse`` only lists modulepaths from a bare, empty word) documents
-  each such gap in its own file's header instead of forcing every file to
-  test
+  ``041-fish.exp``, ``051-tcsh.exp``, ``061-xonsh.exp``) holds the actual test
+  cases for that shell, calling only its own ``completion_<shell>_*`` procs
+  plus the shared asserts. A shell whose completion script covers less ground
+  than the others (e.g. fish's has no ``ml`` support and does not gate its
+  option flags by sub-command; the tcsh ``ml`` has no global switches at all,
+  and its ``unuse`` only lists modulepaths from a bare, empty word) documents
+  each such gap in its own file's header instead of forcing every file to test
   the same thing.
 
 Adding a new shell means adding its own ``completion_<shell>_*`` procs file

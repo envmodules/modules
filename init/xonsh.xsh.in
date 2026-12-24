@@ -1,0 +1,30 @@
+# define modules runtime quarantine configuration
+@setquarvars@$MODULES_RUN_QUARANTINE = '@RUN_QUARANTINE@'
+@setquarvars@@$RUNENV_VAR = 'RUNENV_VAL'@
+@notsetquarvars@#$MODULES_RUN_QUARANTINE = 'ENVVARNAME'
+@notsetquarvars@
+
+def _module_init():
+   import os, re, subprocess
+
+   # setup quarantine if defined
+   env = ${...}.detype()
+   run_env = env.copy()
+   for name in env.get('MODULES_RUN_QUARANTINE', '').split():
+      if re.match('^[A-Za-z_][A-Za-z0-9_]*$', name):
+         if name in env:
+            run_env['__MODULES_QUAR_' + name] = env[name]
+         run_env[name] = env.get('MODULES_RUNENV_' + name, '')
+         run_env['__MODULES_QUARANTINE_SET'] = '1'
+
+   # define module command and surrounding initial environment (default
+   # value for MODULESHOME, MODULEPATH, LOADEDMODULES and parse of init
+   # config files)
+   proc = subprocess.run(['@TCLSH@', '@libexecdir@/modulecmd.tcl', 'xonsh',
+      'autoinit'], env=run_env, stdout=subprocess.PIPE)
+   execx(os.fsdecode(proc.stdout), 'exec', {})
+
+_module_init()
+
+# clean temp function
+del _module_init

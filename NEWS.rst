@@ -214,6 +214,12 @@ Modules 5.8.0 (not yet released)
   shell aliases, shell functions, completions, X11 resources, current working
   directory, file mode creation mask, content sent to stdout and command line
   to run. See :ref:`JSON output`.
+* Add support for Xonsh (``xonsh``). The :command:`module` and :command:`ml`
+  commands, along with their completion, are defined by the initialization
+  script :file:`init/xonsh.xsh` or by evaluating the output of the
+  :subcmd:`autoinit` sub-command. Environment variable changes,
+  :mfcmd:`set-alias`, :mfcmd:`chdir`, :mfcmd:`x-resource` and :mfcmd:`umask`
+  are supported. (fix issue #759)
 
 
 .. _5.7 release notes:

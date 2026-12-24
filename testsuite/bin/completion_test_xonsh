@@ -1,0 +1,62 @@
+#!/usr/bin/env xonsh
+#
+# COMPLETION_TEST_XONSH, xonsh driver for shell completion non-reg suite
+# Copyright (C) Modules Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+##########################################################################
+
+# Read command lines from standard input. Print the completion candidates
+# Xonsh gets for each of them, one per line, followed by an end marker. Run
+# the command instead if line starts with an exclamation mark. Complete line
+# with its first candidate then run it if it starts with a tabulation.
+
+import sys
+from xonsh.completer import Completer
+
+tclsh, modulecmd, completionfile = $ARGS[1:]
+
+# evaluate the completion script built rather than the one installed, in the
+# context where autoinit defines module functions
+ctx = {}
+execx($(@(tclsh) @(modulecmd) xonsh autoinit), 'exec', ctx)
+with open(completionfile) as fd:
+   execx(fd.read(), 'exec', ctx)
+
+# get all candidates
+$COMPLETION_QUERY_LIMIT = 0
+# go on with the rest of command line after a failing command, like at prompt
+$XONSH_SUBPROC_RAISE_ERROR = False
+
+completer = Completer()
+print('<END>', flush=True)
+for line in sys.stdin:
+   line = line.rstrip('\n')
+   if line.startswith('!'):
+      ![@(line[1:].split())]
+   elif line.startswith('\t'):
+      line = line[1:]
+      candidates, prefix_len = completer.complete_line(line)
+      prefix_len = getattr(candidates[0], 'prefix_len', None) or prefix_len
+      try:
+         execx(line[:len(line) - prefix_len] + candidates[0], 'exec', {})
+      except Exception as error:
+         print(error, file=sys.stderr)
+   else:
+      for candidate in completer.complete_line(line)[0]:
+         print(candidate)
+   print('<END>', flush=True)
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

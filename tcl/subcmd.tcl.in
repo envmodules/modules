@@ -2144,7 +2144,7 @@ proc cmdModuleAutoinit {} {
 
    # define Modules init script as shell startup file
    if {[getConf set_shell_startup] && [getState shelltype] in [list sh csh\
-      fish]} {
+      fish xonsh]} {
       # setup ENV variables to get module defined in sub-shells (works for
       # 'sh' and 'ksh' in interactive mode and 'sh' (zsh-compat), 'bash' and
       # 'ksh' (zsh-compat) in non-interactive mode.
@@ -2152,7 +2152,7 @@ proc cmdModuleAutoinit {} {
       setenv BASH_ENV {@initdir@/bash}
    }
 
-   if {[getState shelltype] in {sh csh fish nu json}} {
+   if {[getState shelltype] in {sh csh fish nu xonsh json}} {
       # add Modules bin directory to PATH if enabled but do not increase ref
       # counter variable if already there
       ##nagelfar ignore #26 Strange command
@@ -2194,10 +2194,17 @@ proc cmdModuleAutoinit {} {
 
    # source shell completion script if available, not installed in default
    # completion locations and only if shell is interactive
-   if {[getState shell] in {@shellcompsource@} && [getState is_stderr_tty]} {
+   if {[getState shell] in {@shellcompsource@} && [getState\
+      is_stderr_tty]} {
       set compfile "@initdir@/[getState shell]_completion"
       if {[file readable $compfile]} {
-         putsModfileCmd dummy "source '$compfile';"
+         # evaluate file in the context where module functions are defined
+         if {[getState shell] eq {xonsh}} {
+            putsModfileCmd dummy "execx(open([getXonshString\
+               $compfile]).read(), 'exec', globals())"
+         } else {
+            putsModfileCmd dummy "source '$compfile';"
+         }
       }
    }
 

@@ -1,0 +1,125 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:       install.00-init/%M%
+#   Revision:       %I%
+#   First Edition:  2026/12/24
+#   Last Mod.:      %U%, %G%
+#
+#   Authors:        Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:    Testuite testsequence
+#   Command:
+#   Sub-Command:
+#
+#   Comment:    %C{
+#           Check on Xonsh the environment changes made by modulefiles, the
+#           path list variables that are converted by this shell, output
+#           redirection and capture
+#       }C%
+#
+##############################################################################
+
+if {{xonsh} in $othlang_list} {
+
+if {$verbose} {
+   send_user "\tChecking Xonsh specific behaviors\n"
+}
+
+set mp $env(TESTSUITEDIR)/xonsh-fixture
+file delete -force $mp
+file mkdir $mp/xsh $mp/dir
+
+# create modulefile name in fixture modulepath with content as body
+proc create_xonsh_modfile {name content} {
+   set fid [open $::mp/xsh/$name w]
+   puts $fid "#%Module\n$content"
+   close $fid
+}
+
+# elements of path list variables have to be left unchanged
+create_xonsh_modfile path "setenv XSHTEST_PATH {:a::b:a:~/c:\$HOME/d:}
+setenv XSHTEST_DIRS {a;b;;a}
+append-path XSHTEST2_PATH ~/e
+append-path --delim {;} XSHTEST3_PATH a b"
+create_xonsh_modfile chars {setenv XSHTEST "it's a \\back\nnew\tline \$HOME {x} \"q\""}
+create_xonsh_modfile alias {set-alias xshal {echo first}
+set-alias xshal2 {echo one && echo two}}
+create_xonsh_modfile misc "chdir $mp/dir
+umask 027"
+# print value variables have from modulecmd.tcl point of view
+create_xonsh_modfile show {foreach var {XSHTEST_PATH XSHTEST_DIRS XSHTEST2_PATH XSHTEST3_PATH} {
+   puts stderr "$var=[getenv $var UNDEF]"
+}}
+create_xonsh_modfile code {puts stdout {echo "from xonsh"}}
+
+set tserr "XSHTEST_PATH=:a::b:a:~/c:\$HOME/d:
+XSHTEST_DIRS=a;b;;a
+XSHTEST2_PATH=~/e
+XSHTEST3_PATH=a;b"
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/path:source,$mp/xsh/show" {} $tserr 0
+set tserr "XSHTEST_PATH=UNDEF
+XSHTEST_DIRS=UNDEF
+XSHTEST2_PATH=UNDEF
+XSHTEST3_PATH=UNDEF"
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/path:unload,xsh/path:source,$mp/xsh/show" {} $tserr 0
+
+# commands launched by shell get the variables. those handled as path list by
+# shell have their tilde and variable references expanded
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/chars:!printenv,XSHTEST" "it's a \\back\nnew\tline \$HOME {x} \"q\"" {} 0
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/path:!printenv,XSHTEST_PATH:!printenv,XSHTEST_DIRS" ":a::b:a:$env(HOME)/c:$env(HOME)/d:\na;b;;a" {} 0
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/chars:unload,xsh/chars:!printenv,XSHTEST" {} {} 1
+
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/alias:!xshal,arg:!xshal2" "first arg\none\ntwo" {} 0
+testouterr_cmd_re xonsh "use,$mp:config,verbosity,concise:load,xsh/alias:unload,xsh/alias:!xshal" {} {.*command not found: .?xshal.*}
+
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/misc:!pwd:!printenv,PWD:!sh,-c,umask" "$mp/dir\n$mp/dir\n0027" {} 0
+
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/code" {from xonsh} {} 0
+
+# exec-cmd sub-command is not supported on this shell
+testall_cmd xonsh exec-cmd,ls {} "$error_msgs: Command 'exec-cmd' not supported on xonsh shell" 1
+
+
+#
+# output redirection
+#
+
+set tsver "Modules Release \\S+ (\\S+)"
+testall_cmd_re xonsh --version,--redirect $tsver {} 0
+testall_cmd_re xonsh --version,--no-redirect {} $tsver 0
+testall_cmd_re xonsh --version,--redirect,--no-redirect {} $tsver 0
+
+setenv_var MODULES_REDIRECT_OUTPUT 0
+testall_cmd_re xonsh --version {} $tsver 0
+testall_cmd_re xonsh --version,--redirect $tsver {} 0
+setenv_var MODULES_REDIRECT_OUTPUT 1
+testall_cmd_re xonsh --version $tsver {} 0
+testall_cmd_re xonsh --version,--no-redirect {} $tsver 0
+unsetenv_var MODULES_REDIRECT_OUTPUT
+
+
+#
+# user having redefined the cd command
+#
+
+create_xonsh_modfile cdalias "set-alias cd {echo redefined}"
+testall_cmd xonsh "use,$mp:config,verbosity,concise:load,xsh/cdalias:load,xsh/misc:!pwd" $mp/dir {} 0
+
+
+#
+#  Clean up variables used in this test case
+#
+
+file delete -force $mp
+rename create_xonsh_modfile {}
+unset mp
+
+} elseif {$verbose} {
+   send_user "\tSkip Xonsh specific tests as this shell is not installed\n"
+}
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:
