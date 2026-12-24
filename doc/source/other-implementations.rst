@@ -35,7 +35,7 @@ table highlights features that are unique to each implementation.
 
    * - |lmod_version|
      - |modules_version|
-   * - * Integration with *nushell* and *rc* shells and *json* structured
+   * - * Integration with *rc* shell and *json* structured
          output
        * `Lua modulefile support`_
        * `Inactive modules`_

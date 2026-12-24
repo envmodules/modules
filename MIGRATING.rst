@@ -288,6 +288,18 @@ file: it has to be built from the shell most users rely on and built again
 when commands are added to or removed from the software directories. A cache
 file holding such elements requires Modules 5.8 or newer.
 
+.. _New shell support:
+
+New shell support
+^^^^^^^^^^^^^^^^^
+
+Support for the following shells is added. See :ref:`Shell support` for the
+environment changes modulefiles can make on each of them.
+
+* Nushell (``nu``): source the ``nu`` initialization script to get the
+  ``envmodule`` and ``ml`` commands (``module`` is a reserved keyword on this
+  shell)
+
 
 v5.7
 ----
