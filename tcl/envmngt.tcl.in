@@ -50,9 +50,29 @@ proc renderTrue {} {
    renderBool 1
 }
 
+# Render a change to apply on nu shell, which cannot evaluate generated code:
+# a JSON object is output on its own line for each change and the module shell
+# command, defined in initialization script, applies the changes described.
+# Object is made of the operation name and the key and value pairs passed as
+# argument, whose values are all strings.
+proc renderNuChange {op args} {
+   set json "{\"op\": \"$op\""
+   foreach {key val} $args {
+      append json ", \"$key\": [formatStringToJson $val]"
+   }
+   ##nagelfar ignore Unescaped close brace
+   lappend ::g_shcode_out "$json}"
+}
+
+# Same as renderNuChange for a boolean value
+proc renderNuBool {op bool} {
+   lappend ::g_shcode_out "{\"op\": \"$op\", \"value\": [expr {$bool ?\
+      {true} : {false}}]}"
+}
+
 # render a boolean value most of the time through a variable assignment that
 # will be looked at in the shell module function calling modulecmd.tcl to
-# return in turns a boolean status. Except for python, cmake and pwsh, the
+# return in turns a boolean status. Except for python, cmake, pwsh and nu, the
 # value assigned to variable is also returned as the entire rendering status
 proc renderBool {bool} {
    # code rendering false value then code rendering true value
@@ -91,6 +111,13 @@ proc renderBool {bool} {
          set code_list [list {Set-Variable -Name "_mlstatus" -Value $false\
             -Scope Global} {Set-Variable -Name "_mlstatus" -Value $true\
             -Scope Global}]
+      }
+      nu {
+         # sub-commands that answer a question return the answer as a result
+         # to distinguish it from the status of the other sub-commands
+         renderNuBool [expr {[getState error_count] == 0 && [info\
+            exists ::g_return_bool] ? {result} : {status}}] $bool
+         return
       }
       default {
          return
@@ -140,6 +167,9 @@ proc renderText {text} {
       pwsh {
          lappend ::g_shcode_out "Set-Variable -Name \"_mlstatus\" -Value\
             '$text' -Scope Global"
+      }
+      nu {
+         renderNuChange result value [join $text \n]
       }
    }
 }
@@ -234,6 +264,9 @@ proc renderXResourceMerge {xrdb var val} {
          set res [charEscaped $res {\\'}]
          lappend ::g_shcode_out "system('$xrdb -merge', input='$res')"
       }
+      nu {
+         renderNuChange xrdb-merge command $xrdb input $res
+      }
    }
 }
 
@@ -257,6 +290,14 @@ proc renderSettings {} {
       set has_rendered 1
    } else {
       set has_rendered 0
+   }
+
+   # shell code sent by modulefiles cannot be evaluated by nu shell and would
+   # corrupt the description of changes
+   if {[isStateEqual shell nu] && ([info exists ::g_prestdoutPuts] ||\
+      [info exists ::g_stdoutPuts])} {
+      reportDebug {content sent to stdout is ignored on nu shell}
+      unset -nocomplain ::g_prestdoutPuts ::g_stdoutPuts
    }
 
    # send pre content deferred during modulefile interpretation
@@ -365,6 +406,9 @@ proc renderSettings {} {
                   set val [charEscaped $::env($var) ']
                   lappend g_shcode_out "\$env:$var = '$val'"
                }
+               nu {
+                  renderNuChange setenv name $var value $::env($var)
+               }
             }
          }
          del {
@@ -406,6 +450,9 @@ proc renderSettings {} {
                pwsh {
                   lappend g_shcode_out "Remove-Item -Path env:$var\
                      -ErrorAction SilentlyContinue"
+               }
+               nu {
+                  renderNuChange unsetenv name $var
                }
             }
          }
@@ -604,6 +651,9 @@ proc renderSettings {} {
                   set var [charEscaped $var {\\'}]
                   lappend g_shcode_out "system('$xrdb -merge $var')"
                }
+               nu {
+                  renderNuChange xrdb-merge command $xrdb file $var
+               }
             }
          } else {
             renderXResourceMerge $xrdb $var " $val"
@@ -665,6 +715,9 @@ proc renderSettings {} {
          pwsh {
             lappend g_shcode_out "Set-Location '$::g_changeDir'"
          }
+         nu {
+            renderNuChange chdir path $::g_changeDir
+         }
       }
       # cannot change current directory of cmake "shell"
    }
@@ -692,7 +745,7 @@ proc renderSettings {} {
             lappend g_shcode_out "Sys.umask('$::g_changeUmask')"
          }
       }
-      # tcl, cmake, cmd and pwsh have no mean to change their own mask
+      # tcl, cmake, cmd, pwsh and nu have no mean to change their own mask
    }
 
    # send content deferred during modulefile interpretation
@@ -738,7 +791,8 @@ proc renderSettings {} {
    } elseif {[getState return_false]} {
       reportDebug {false value should be returned.}
       renderFalse
-   } elseif {$has_rendered} {
+   } elseif {$has_rendered || ([isStateEqual shell nu] && [info exists\
+      ::g_return_bool])} {
       # finish with true statement if something has been put
       renderTrue
    }
@@ -1477,10 +1531,17 @@ ml <- function(...){
             append fdef "\n}"
          }
       }
+      nu {
+         # shell commands are defined by initialization script, as they
+         # cannot be defined from the evaluation of another command. only
+         # the initial environment changes are produced
+      }
    }
 
-   # output function definition
-   lappend ::g_shcode_out $fdef
+   # output function definition if any
+   if {[info exists fdef]} {
+      lappend ::g_shcode_out $fdef
+   }
 }
 
 proc get-env {var {valifunset {}}} {

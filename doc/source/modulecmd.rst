@@ -28,7 +28,7 @@ The :command:`module` shell function or wrapper script invokes
 environment changes.
 
 The following shells are supported: sh, csh, tcsh, bash, ksh, zsh, fish, cmd,
-pwsh, python, perl, ruby, tcl, cmake, r and lisp.
+pwsh, nu, python, perl, ruby, tcl, cmake, r and lisp.
 
 See the :ref:`modulecmd startup`, :ref:`command line switches` and
 :ref:`module sub-commands` sections in the :ref:`module(1)` man page.

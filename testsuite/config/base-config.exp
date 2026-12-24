@@ -65,6 +65,9 @@ proc shell_err {test_shell {nb_err 1} {re_mode 0}} {
         {pwsh} {
             set answer "Set-Variable -Name \"_mlstatus\" -Value ${esc}\$false -Scope Global"
         }
+        {nu} {
+            set answer "{\"op\": \"status\", \"value\": false}"
+        }
         default {
             set answer ""
         }
@@ -110,6 +113,9 @@ proc shell_ok {test_shell {re_mode 0}} {
         }
         {pwsh} {
             set answer "Set-Variable -Name \"_mlstatus\" -Value ${esc}\$true -Scope Global"
+        }
+        {nu} {
+            set answer "{\"op\": \"status\", \"value\": true}"
         }
         default {
             set answer ""
@@ -173,6 +179,10 @@ proc shell_text {test_shell val {re_mode 0}} {
         {pwsh} {
             set answer "Set-Variable -Name \"_mlstatus\" -Value '$val' -Scope Global"
         }
+        {nu} {
+            # newline characters are escaped in JSON string
+            set answer "{\"op\": \"result\", \"value\": \"[join $val {\n}]\"}"
+        }
         default {
             set answer ""
         }
@@ -206,6 +216,9 @@ proc shell_val {test_shell val {re_mode 0} {alias_val 0}} {
             }
             {r} {
                 set val [regsub -all {([\\'])} $val {\\\1}]
+            }
+            {nu} {
+                set val [string map {\\ \\\\ \" \\\" \n \\n \t \\t} $val]
             }
         }
 
@@ -269,6 +282,9 @@ proc shell_set {test_shell var val {re_mode 0} {escval 1}} {
         {pwsh} {
             set answer "${esc}\$env:$var = '$val'"
         }
+        {nu} {
+            set answer "{\"op\": \"setenv\", \"name\": \"$var\", \"value\": \"$val\"}"
+        }
         default {
             set answer ""
         }
@@ -321,6 +337,9 @@ proc shell_unset {test_shell var {re_mode 0}} {
         }
         {pwsh} {
             set answer "Remove-Item -Path env:$var -ErrorAction SilentlyContinue"
+        }
+        {nu} {
+            set answer "{\"op\": \"unsetenv\", \"name\": \"$var\"}"
         }
         default {
             set answer ""
@@ -451,6 +470,9 @@ proc shell_chdir {test_shell val {re_mode 0}} {
         {pwsh} {
             set answer "Set-Location '$val'"
         }
+        {nu} {
+            set answer "{\"op\": \"chdir\", \"path\": \"$val\"}"
+        }
         default {
             set answer ""
         }
@@ -529,6 +551,13 @@ proc shell_xres {test_shell var val {re_mode 0}} {
                 set answer "system${esc}('$xrdb -merge $var'${esc})"
             }
         }
+        {nu} {
+            if {$val ne ""} {
+                set answer "{\"op\": \"xrdb-merge\", \"command\": \"$xrdb\", \"input\": \"$var: $val\"}"
+            } else {
+                set answer "{\"op\": \"xrdb-merge\", \"command\": \"$xrdb\", \"file\": \"$var\"}"
+            }
+        }
         default {
             set answer ""
         }
@@ -574,6 +603,9 @@ proc shell_unxres {test_shell var {re_mode 0}} {
         }
         {r} {
             set answer "system${esc}('$xrdb -merge', input='$var:'${esc})"
+        }
+        {nu} {
+            set answer "{\"op\": \"xrdb-merge\", \"command\": \"$xrdb\", \"input\": \"$var:\"}"
         }
         default {
             set answer ""
@@ -719,8 +751,11 @@ proc shell_out {test_shell out_list {re_mode 0} {auto_status 1}} {
                 set status_set 1
             }
             {out} {
-                lappend fixed_list [join [lrange $out 1 end]]
-                lappend answer_list [lindex $fixed_list end]
+                # shell code sent by modulefile is ignored on nu
+                if {$test_shell ne {nu}} {
+                    lappend fixed_list [join [lrange $out 1 end]]
+                    lappend answer_list [lindex $fixed_list end]
+                }
             }
             default {
                 lappend fixed_list [join $out]
@@ -764,7 +799,8 @@ proc shell_out {test_shell out_list {re_mode 0} {auto_status 1}} {
     }
 
     # add automatic status if any for shell
-    if {$auto_status && !$status_set && [llength $answer_list]} {
+    if {$auto_status && !$status_set && ([llength $answer_list] ||\
+        ($test_shell eq {nu} && [llength $out_list]))} {
         lappend answer_list [shell_ok $test_shell $re_mode]
     }
 
@@ -865,11 +901,24 @@ proc _test_err_re_sort {test_shell cmd answer failcmd} {
     }
 }
 
+# On nu shell, sub-commands that answer a question return this answer rather
+# than a status. Get an empty string if not applicable.
+proc shell_query_answer {test_shell cmd answer} {
+    if {$test_shell eq {nu} && $answer in {OK ERR} && [regexp\
+        {^is-(loaded|avail|used|saved)( |$)} $cmd]} {
+        return "{\"op\": \"result\", \"value\": [expr {$answer eq {OK} ?\
+            {true} : {false}}]}"
+    }
+}
+
 proc _test_out {test_shell cmd answer failcmd} {
 	global comp_output
 	global verbose
 
-    if {[is_shell_out_list $answer]} {
+    if {[set query_answer [shell_query_answer $test_shell $cmd $answer]] ne\
+        {}} {
+        set answer $query_answer
+    } elseif {[is_shell_out_list $answer]} {
         set answer [shell_out $test_shell $answer]
     } elseif {$answer eq "ERR"} {
         set answer [shell_err $test_shell]

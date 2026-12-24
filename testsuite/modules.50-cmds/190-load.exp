@@ -224,7 +224,10 @@ append out_interr \n\n[msg_load $badmod/before [msg_moderr "$msg_invcmdname \"ba
 # skip tests if implicit_default option could not be overridden
 if {![is_config_locked implicit_default] || $install_implicitdefault eq {y}} {
 setenv_var MODULES_IMPLICIT_DEFAULT 1
-testall_cmd "ALL" "load $badmod" "ERR2" "$out_interr" 1
+foreach shell $supported_shells {
+    # error is only stated in output on nu
+    testall_cmd $shell "load $badmod" "ERR2" "$out_interr" [expr {$shell ne {nu}}]
+}
 unsetenv_var MODULES_IMPLICIT_DEFAULT
 }
 
@@ -240,7 +243,10 @@ testouterr_cmd "sh" "load $badmod" "ERR" $out_interr
 #
 set badmod "$env(TESTSUITEDIR)/modulefiles/README"
 set out_interr "$err_magic'$badmod'\n$err_contact"
-testall_cmd "ALL" "load $badmod" "ERR" $out_interr 1
+foreach shell $supported_shells {
+    # error is only stated in output on nu
+    testall_cmd $shell "load $badmod" "ERR" $out_interr [expr {$shell ne {nu}}]
+}
 
 # try with other full path name forms (./ and ../)
 set badmod "$reldmodpath/README"

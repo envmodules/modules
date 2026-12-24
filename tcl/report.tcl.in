@@ -1334,6 +1334,16 @@ proc formatListEltToLongDisplay {elt eltsgr eltsuffix sym_list symsgr mtime\
       repeat { } $nbws2]$mtime $displen]
 }
 
+# format a string as a JSON string, escaping the characters that are not
+# allowed as-is in there
+proc formatStringToJson {str} {
+   set map [list \\ {\\} \" {\"} \n {\n} \r {\r} \t {\t}]
+   for {set i 0} {$i < 32} {incr i} {
+      lappend map [format %c $i] [format {\u%04x} $i]
+   }
+   return "\"[string map $map $str]\""
+}
+
 proc formatArrayValToJson {vallist} {
    return [expr {[llength $vallist] ? "\[ \"[join $vallist {", "}]\" \]" :\
       {[]}}]

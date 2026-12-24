@@ -2152,7 +2152,7 @@ proc cmdModuleAutoinit {} {
       setenv BASH_ENV {@initdir@/bash}
    }
 
-   if {[getState shelltype] in {sh csh fish}} {
+   if {[getState shelltype] in {sh csh fish nu}} {
       # add Modules bin directory to PATH if enabled but do not increase ref
       # counter variable if already there
       ##nagelfar ignore #26 Strange command
@@ -2361,6 +2361,9 @@ proc cmdModuleResurface {cmd args} {
             if {$res == 0} {
                # render false if command returned false
                setState return_false 1
+            }
+            if {$cmd in {is-loaded is-saved is-used is-avail}} {
+               set ::g_return_bool 1
             }
          }
       }

@@ -28,7 +28,9 @@ proc flushAndExit {} {
    # output last messages on the report file descriptor and close it
    reportFlush
 
-   exit [expr {[getState error_count] > 0}]
+   # nu shell raises an error when a command exits with a non-zero code, which
+   # prevents from getting its output: error is only stated in this output
+   exit [expr {[getState error_count] > 0 && ![isStateEqual shell nu]}]
 }
 
 # runs the global RC files if they exist
@@ -692,7 +694,7 @@ if {[catch {
    sourceSiteConfig
 
    setState supported_shells {sh bash ksh zsh csh tcsh fish cmd tcl perl\
-      python ruby lisp cmake r pwsh}
+      python ruby lisp cmake r pwsh nu}
 
    # Parse shell
    setState shell [lindex $argv 0]
@@ -792,7 +794,7 @@ if {[catch {
                set asked_paginate 0
             }
             --redirect {
-               if {[getState shelltype] ni {sh fish pwsh}} {
+               if {[getState shelltype] ni {sh fish pwsh nu}} {
                   reportWarning "Unsupported option '--redirect' on [getState\
                      shell] shell"
                } else {
