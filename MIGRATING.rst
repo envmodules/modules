@@ -301,6 +301,8 @@ environment changes modulefiles can make on each of them.
   shell)
 * Xonsh (``xonsh``): source the ``xonsh.xsh`` initialization script to get the
   ``module`` and ``ml`` commands
+* Elvish (``elvish``): evaluate the ``elvish`` initialization script to get the
+  ``module`` and ``ml`` commands
 * ``json``: not a shell, but an output mode of :file:`modulecmd.tcl` that
   describes the environment changes for any program to process them (see
   :ref:`JSON output`)
