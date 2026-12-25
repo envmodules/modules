@@ -11,6 +11,7 @@ Shells covered:
 
 * `Nushell`_ (``nu``), added in version 5.8
 * `Xonsh`_ (``xonsh``), added in version 5.8
+* `Elvish`_ (``elvish``), added in version 5.8
 * `JSON`_ (``json``), an output mode rather than a shell, added in version 5.8
 
 Common principles
@@ -324,6 +325,113 @@ collections.
   user is replaced along with the word, as name may hold this character.
 * No candidate is returned where a file or a directory is expected, to let the
   shell complete it.
+
+Elvish
+------
+
+This shell is identified as ``elvish`` by :file:`modulecmd.tcl`.
+
+Elvish constraints
+^^^^^^^^^^^^^^^^^^
+
+Elvish provides an ``eval`` command, so the model used for most shells applies
+with the following specificities:
+
+* A failure is an exception, not an exit status. When an external command
+  returns a non-zero exit code, an exception is raised and the output captured
+  is lost.
+* Evaluated code runs in its own namespace: the variables and functions it
+  defines are not available from the code that calls ``eval``. The namespace of
+  the prompt can only be changed through the line editor, with the
+  ``edit:add-var`` and ``edit:del-var`` commands.
+* The line editor only exists on interactive sessions. The code referring to an
+  unknown variable is refused as a whole, before being run.
+* There is no alias, only functions.
+* Commands output values in addition to text. Values cannot be redirected to a
+  file.
+
+Elvish output
+^^^^^^^^^^^^^
+
+Elvish code is produced. Every value is rendered as a single-quoted string,
+where only the single quote character has to be escaped:
+
+.. code-block:: console
+
+    $ modulecmd elvish load foo/1.0
+    set-env 'FOO' 'bar'
+    set-env 'LOADEDMODULES' 'foo/1.0'
+    nop ?(eval 'edit:add-var ''foo~'' {|@args| eval ''foo.sh --verbose $@args'' }')
+    var _mlstatus = $true
+
+* :file:`modulecmd.tcl` exits with a zero code even if an error occurred, like
+  on `Nushell`_, for its output not to be lost. The status is recorded in the
+  ``_mlstatus`` variable, fetched from the namespace of the evaluated code.
+* Sub-commands that answer a question output a boolean value instead of this
+  status. It can be used as a condition and a negative answer is not an error.
+* Text values are printed, to be captured or redirected like the output of any
+  command.
+* Content sent to stdout by a modulefile with ``puts`` is evaluated as Elvish
+  code.
+
+:mfcmd:`set-alias` and :mfcmd:`set-function` are both rendered as a function
+added to the namespace of the prompt and :mfcmd:`complete` as an argument
+completer:
+
+* This code is evaluated separately and its errors are ignored, as it relies on
+  the line editor. These changes are therefore only made on interactive
+  sessions.
+* The value of the alias, the body of the function or of the completer is
+  evaluated when it is called. If it holds code written for another shell, the
+  error is raised at this time and the other changes are applied.
+* Function body gets its arguments in the ``args`` variable and completer body
+  gets the words of the command line in the ``words`` variable.
+* The functions defined at the prompt, including ``module``, are not known from
+  these bodies. This is how Elvish resolves names.
+* Removal requires Elvish 0.19, where ``edit:del-var`` was introduced.
+
+The :subcmd:`exec-cmd` sub-command is not supported.
+
+FUTURE: :subcmd:`exec-cmd` may be supported by recording the command line in a
+variable, run by the ``module`` function once changes are applied.
+
+Elvish initialization script
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Commands are defined by the output of the :subcmd:`autoinit` sub-command. This
+output adds them to the namespace of the prompt if session is interactive. It
+can be evaluated by the :file:`init/elvish` script or directly from the user
+configuration file:
+
+.. code-block:: console
+
+    eval (/path/to/modulecmd.tcl elvish autoinit | slurp)
+
+The initialization script also makes the commands available from its own
+namespace. It can be installed as a module in a library directory of Elvish and
+be enabled with ``use``, which is a way to get the commands in scripts.
+
+* An exception is raised once changes are applied if the command failed.
+* The variables of the quarantine mechanism are set with the :command:`env`
+  command. Changing them in the shell would alter the other commands of a
+  pipeline, as they share the same environment.
+* When messages are redirected, they are sent to the output channel of the
+  function through an additional file descriptor, as the regular one is
+  captured to get the code to evaluate. Terminal properties are preserved, so
+  pager can be started and text is colored.
+* Commands are written with the syntax common to Elvish 0.17 and later
+  versions.
+
+Elvish completion
+^^^^^^^^^^^^^^^^^
+
+Completers are registered by the :file:`init/elvish_completion` script. It is
+evaluated by the output of the :subcmd:`autoinit` sub-command, in the namespace
+where the function that runs :file:`modulecmd.tcl` is defined.
+
+* Candidates are those of the *xonsh* completion script.
+* Shell filters the candidates and quotes those that hold special characters.
+* File names are proposed if no candidate matches.
 
 JSON
 ----
