@@ -166,8 +166,8 @@ def _envmodule_not_yet_loaded [cur: string] {
 
 # Get candidates to complete the last word of command line. Null is returned
 # to let shell complete file names.
-def _envmodule_complete [context: string] {
-   let words = ($context | str trim --left | split row --regex '\s+')
+def _envmodule_complete [buffer: string] {
+   let words = ($buffer | str trim --left | split row --regex '\s+')
    # quote opened by user is not part of the searched name
    let opened_quote = ($words | last | parse --regex "^(?<quote>[\"'`])"
       | get 0?.quote? | default '')
