@@ -45,7 +45,8 @@ table highlights features that are unique to each implementation.
        * `settarg`_
        * `MarkDown support in module help and whatis`_
        * `Load dot hidden modules without leading dot`_
-     - * Integration with *cmd*, *pwsh* and *xonsh* shells and *Tcl* language
+     - * Integration with *cmd*, *pwsh*, *xonsh* and *elvish* shells and
+         *Tcl* language
        * :ref:`Automated module handling<MODULES_AUTO_HANDLING>`
        * :ref:`Advanced module version specifiers`
        * :ref:`Module variants`
