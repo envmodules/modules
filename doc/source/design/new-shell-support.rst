@@ -10,6 +10,7 @@ come first, then each shell has its own section.
 Shells covered:
 
 * `Nushell`_ (``nu``), added in version 5.8
+* `Xonsh`_ (``xonsh``), added in version 5.8
 * `JSON`_ (``json``), an output mode rather than a shell, added in version 5.8
 
 Common principles
@@ -210,6 +211,112 @@ of the initialization script rather than provided as a separate file. It
 returns the same candidates as the *bash* completion script, whose lists of
 sub-commands and options it shares. It returns ``null`` to let the shell
 complete file names.
+
+Xonsh
+-----
+
+This shell is identified as ``xonsh`` by :file:`modulecmd.tcl`.
+
+Xonsh constraints
+^^^^^^^^^^^^^^^^^
+
+Xonsh is written in Python and its language is a superset of Python. Generated
+code can be evaluated in the current session with the ``execx`` function, so
+the model used for most shells applies. The code produced for *python* cannot
+be reused however: it updates ``os.environ``, whereas Xonsh holds its own
+environment, which is the one passed to the commands it launches.
+
+* Variables whose name ends with ``PATH`` or ``DIRS`` are converted to a list
+  of paths when they are set. The tilde and the variable references found in
+  the elements of this list are expanded when it is converted back to a
+  string.
+* The function behind an alias is run in a thread by default. It can be marked
+  to run in the main thread, but Xonsh then refuses to use it in a pipeline.
+* The output channels of a function run in a thread are pipes, even if the
+  command is typed at the prompt.
+* ``source`` and the ``rc.d`` configuration directories only accept files with
+  an ``.xsh`` extension.
+
+Xonsh output
+^^^^^^^^^^^^
+
+Xonsh code is produced. Every value is rendered as a Python string literal,
+where backslash, single quote and newline characters are escaped:
+
+.. code-block:: console
+
+    $ modulecmd xonsh load foo/1.0
+    ${...}['FOO'] = 'bar'
+    ${...}['LOADEDMODULES'] = 'foo/1.0'
+    aliases['foo'] = 'foo.sh --verbose'
+    _mlstatus = True
+
+* Variables are set through the ``${...}`` mapping rather than with the
+  ``$NAME`` syntax, as it provides a way to unset a variable that may not be
+  defined.
+* :mfcmd:`chdir` calls the function of Xonsh that implements the ``cd``
+  command. ``os.chdir`` does not update :envvar:`PWD` and the ``cd`` alias may
+  have been redefined by user.
+* Text values are printed, to be captured like the output of any command.
+* Content sent to stdout by a modulefile with ``puts`` is evaluated as Xonsh
+  code.
+
+Following environment changes are not supported:
+
+* Shell functions and completions, as they are Python functions on this shell
+
+The :subcmd:`exec-cmd` sub-command is not supported either.
+
+FUTURE: :mfcmd:`set-function` and :mfcmd:`complete` may be supported by
+accepting Python code as function body and as completion definition.
+
+Xonsh initialization script
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Commands are defined by the output of the :subcmd:`autoinit` sub-command. The
+initialization script is called :file:`init/xonsh.xsh`, due to the extension
+required. It evaluates this output, which can also be done directly from the
+user configuration file:
+
+.. code-block:: console
+
+    execx($(/path/to/modulecmd.tcl xonsh autoinit))
+
+The ``module`` and ``ml`` commands are aliases attached to a function. No
+function bears the name of these commands: ``ml -foo`` would be evaluated as a
+subtraction if ``ml`` was a Python name.
+
+* Functions are left to run in a thread, for commands to be usable in
+  pipelines.
+* When output is neither captured nor redirected, :file:`modulecmd.tcl` is
+  given the output channels of the shell session rather than those of the
+  function. Pager can be started and text is colored.
+* The environment passed to :file:`modulecmd.tcl` holds the elements of path
+  lists as they were set. If the expanded elements were passed, those added by
+  a modulefile would not be found when it is unloaded.
+* The exit code of the command states whether it succeeded, or the answer for
+  the sub-commands that answer a question.
+* Generated code is evaluated in its own namespace. It does not define or
+  alter the Python variables of the session.
+
+Xonsh completion
+^^^^^^^^^^^^^^^^
+
+Completers are registered by the :file:`init/xonsh_completion` script. It is
+evaluated by the output of the :subcmd:`autoinit` sub-command if session is
+interactive, in the namespace of the functions this output defines: the one
+that runs :file:`modulecmd.tcl` is used to get the names of modules and
+collections.
+
+* Candidates are those of the sub-command typed, whose lists of options are
+  shared with the *bash* completion script.
+* Names of modules come first, then sub-commands and options, as Xonsh drops
+  the last candidates when there are more than ``$COMPLETION_QUERY_LIMIT``.
+* Names that hold characters special to shell are quoted. They come from files
+  and should not be evaluated once put on the command line. A quote opened by
+  user is replaced along with the word, as name may hold this character.
+* No candidate is returned where a file or a directory is expected, to let the
+  shell complete it.
 
 JSON
 ----
