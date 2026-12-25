@@ -1,0 +1,36 @@
+// environment of a JVM cannot be changed: changes are made on a map shared
+// through the script binding
+if (!binding.hasVariable('env')) {
+   env = new HashMap(System.getenv())
+}
+
+// define modules runtime quarantine configuration
+@setquarvars@env['MODULES_RUN_QUARANTINE'] = '@RUN_QUARANTINE@'
+@setquarvars@@env['RUNENV_VAR'] = 'RUNENV_VAL'@
+@notsetquarvars@//env['MODULES_RUN_QUARANTINE'] = 'ENVVARNAME'
+@notsetquarvars@
+def builder = new ProcessBuilder('@TCLSH@', '@libexecdir@/modulecmd.tcl',
+   'groovy', 'autoinit')
+def cmdenv = builder.environment()
+cmdenv.clear()
+env.each { name, value ->
+   if (value != null) {
+      cmdenv.put(name.toString(), value.toString())
+   }
+}
+// setup quarantine if defined
+(cmdenv['MODULES_RUN_QUARANTINE'] ?: '').split(' ').each { name ->
+   if (name ==~ '[A-Za-z_][A-Za-z0-9_]*') {
+      if (cmdenv.containsKey(name)) {
+         cmdenv.put('__MODULES_QUAR_' + name, cmdenv.get(name))
+      }
+      cmdenv.put(name, cmdenv.get('MODULES_RUNENV_' + name) ?: '')
+      cmdenv.put('__MODULES_QUARANTINE_SET', '1')
+   }
+}
+builder.redirectInput(ProcessBuilder.Redirect.INHERIT)
+builder.redirectError(ProcessBuilder.Redirect.INHERIT)
+
+// define module command and surrounding initial environment (default value
+// for MODULESHOME, MODULEPATH, LOADEDMODULES and parse of init config files)
+evaluate(builder.start().inputStream.text)

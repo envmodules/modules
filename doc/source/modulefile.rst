@@ -995,7 +995,7 @@ the *modulefile* is being loaded.
   shell is *shellname*, returns ``0`` otherwise. *shellname* can be: ``sh``,
   ``bash``, ``ksh``, ``zsh``, ``csh``, ``tcsh``, ``fish``, ``cmd``, ``pwsh``,
   ``nu``, ``xonsh``, ``elvish``, ``tcl``, ``perl``, ``python``, ``ruby``,
-  ``lisp``, ``cmake``, ``r``, ``json``.
+  ``groovy``, ``lisp``, ``cmake``, ``r``, ``json``.
 
  **module-info shelltype** [shelltypename]
 
@@ -1009,7 +1009,7 @@ the *modulefile* is being loaded.
   current shell type is *shelltypename*, returns ``0`` otherwise.
   *shelltypename* can be: ``sh``, ``csh``, ``fish``, ``cmd``, ``pwsh``,
   ``nu``, ``xonsh``, ``elvish``, ``tcl``, ``perl``, ``python``, ``ruby``,
-  ``lisp``, ``cmake``, ``r``, ``json``.
+  ``groovy``, ``lisp``, ``cmake``, ``r``, ``json``.
 
  **module-info specified**
 
@@ -2761,8 +2761,8 @@ Shell support
 The :file:`modulecmd.tcl` program that evaluates *modulefiles* supports a
 variety of shells or languages: *sh* family shells (*sh*, *bash*, *ksh* and
 *zsh*), *csh* family shells (*csh* and *tcsh*), *fish*, *cmd*, *pwsh*,
-*nu*, *xonsh*, *elvish*, *python*, *perl*, *ruby*, *tcl*, *cmake*, *r*, and
-*lisp*. A *json* output is also available.
+*nu*, *xonsh*, *elvish*, *python*, *perl*, *ruby*, *groovy*, *tcl*, *cmake*,
+*r*, and *lisp*. A *json* output is also available.
 
 Modulefiles produce environment changes when evaluated, like defining an
 environment variable. The :file:`modulecmd.tcl` program outputs the
@@ -2822,6 +2822,8 @@ changes that are supported by the shells supported by :file:`modulecmd.tcl`.
 | perl   | x                     |                      |                         |                     | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 | ruby   | x                     |                      |                         |                     | x              | x                   | x              |
++--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
+| groovy | x                     |                      |                         |                     |                |                     |                |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 | tcl    | x                     |                      |                         |                     | x              | x                   |                |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+

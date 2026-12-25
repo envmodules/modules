@@ -71,11 +71,11 @@ The initialization scripts are kept in |file initdir_shell| where *<shell>* is
 the name of the sourcing shell. For example, a C Shell user sources the
 |file initdir_csh| script. The sh, csh, tcsh, bash, ksh, zsh, fish, cmd, pwsh,
 nu, xonsh and elvish shells are supported by :file:`modulecmd.tcl`. In
-addition, python, perl, ruby, tcl, cmake, r and lisp "shells" are supported which writes
-the environment changes to stdout as python, perl, ruby, tcl, lisp, r or cmake
-code. A description of the environment changes is written in JSON format when
-``json`` is specified (see the :ref:`JSON output` section in the
-:ref:`modulecmd(1)` man page).
+addition, python, perl, ruby, groovy, tcl, cmake, r and lisp "shells" are
+supported which writes the environment changes to stdout as python, perl, ruby,
+groovy, tcl, lisp, r or cmake code. A description of the environment changes is
+written in JSON format when ``json`` is specified (see the :ref:`JSON output`
+section in the :ref:`modulecmd(1)` man page).
 
 Initialization may also be performed by directly calling the
 :subcmd:`autoinit` sub-command of the :file:`modulecmd.tcl` program.
@@ -180,6 +180,23 @@ Ruby:
 
      require '\ |initdir|\ /ruby.rb'
      ENVModule.module('load', 'modulefile', 'modulefile', '...')
+
+Groovy:
+
+.. parsed-literal::
+
+     evaluate(new File('\ |initdir|\ /groovy'))
+     module('load', 'modulefile', 'modulefile', '...')
+
+On Groovy, environment changes are applied to the ``env`` map and not to the
+values returned by ``System.getenv()``, as a Java process cannot change its own
+environment. This map has to be passed to the commands launched:
+
+.. parsed-literal::
+
+     println env.LOADEDMODULES
+     def envlist = env.collect { name, value -> "$name=$value" }
+     println(['sh', '-c', 'command args'].execute(envlist, null).text)
 
 Bourne Shell (sh) (and derivatives) with :subcmd:`autoinit` sub-command:
 

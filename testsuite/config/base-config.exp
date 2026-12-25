@@ -53,6 +53,9 @@ proc shell_err {test_shell {nb_err 1} {re_mode 0}} {
         {ruby} {
             set answer "_mlstatus = false"
         }
+        {groovy} {
+            set answer "_mlstatus = false"
+        }
         {lisp} {
             set answer "nil"
         }
@@ -103,6 +106,9 @@ proc shell_ok {test_shell {re_mode 0}} {
             set answer "_mlstatus = True"
         }
         {ruby} {
+            set answer "_mlstatus = true"
+        }
+        {groovy} {
             set answer "_mlstatus = true"
         }
         {perl} {
@@ -174,6 +180,9 @@ proc shell_text {test_shell val {re_mode 0}} {
             set answer "_mlstatus = '$val'"
         }
         {ruby} {
+            set answer "_mlstatus = '$val'"
+        }
+        {groovy} {
             set answer "_mlstatus = '$val'"
         }
         {perl} {
@@ -254,7 +263,7 @@ proc shell_val {test_shell val {re_mode 0} {alias_val 0}} {
             {nu} - {json} {
                 set val [string map {\\ \\\\ \" \\\" \n \\n \t \\t} $val]
             }
-            {xonsh} {
+            {xonsh} - {groovy} {
                 set val [string map {\\ \\\\ ' \\' \n \\n \r \\r} $val]
             }
             {elvish} {
@@ -312,6 +321,9 @@ proc shell_set {test_shell var val {re_mode 0} {escval 1}} {
         }
         {ruby} {
             set answer "ENV${esc}\['$var'${esc}\] = '$val'"
+        }
+        {groovy} {
+            set answer "env${esc}\['$var'${esc}\] = '$val'"
         }
         {lisp} {
             set answer "${esc}(setenv \"$var\" \"$val\"${esc})"
@@ -374,6 +386,9 @@ proc shell_unset {test_shell var {re_mode 0}} {
         }
         {ruby} {
             set answer "ENV${esc}\['$var'${esc}\] = nil"
+        }
+        {groovy} {
+            set answer "env.remove${esc}('$var'${esc})"
         }
         {lisp} {
             set answer "${esc}(setenv \"$var\" nil${esc})"

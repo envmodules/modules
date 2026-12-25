@@ -259,7 +259,7 @@ testouterr_cmd sh {exec-cmd xfoo} ERR $err_nomodpath
 setenv_var MODULEPATH $mp1
 
 # shells where sub-command is not supported
-foreach shell [list cmd python perl ruby tcl cmake r lisp] {
+foreach shell [list cmd python perl ruby tcl cmake r lisp groovy] {
     testouterr_cmd $shell {exec-cmd xfoo} ERR "$error_msgs: Command 'exec-cmd' not supported on $shell shell"
 }
 

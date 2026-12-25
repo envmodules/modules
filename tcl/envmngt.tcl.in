@@ -99,6 +99,9 @@ proc renderBool {bool} {
       ruby {
          set code_list [list {_mlstatus = false} {_mlstatus = true}]
       }
+      groovy {
+         set code_list [list {_mlstatus = false} {_mlstatus = true}]
+      }
       lisp {
          set code_list [list {nil} {t}]
       }
@@ -166,6 +169,9 @@ proc renderText {text} {
       ruby {
          lappend ::g_shcode_out "_mlstatus = '$text'"
       }
+      groovy {
+         lappend ::g_shcode_out "_mlstatus = [getGroovyString $text]"
+      }
       lisp {
          lappend ::g_shcode_out "(message \"$text\")"
       }
@@ -212,6 +218,20 @@ proc getElvishString {val} {
 # whole code, evaluate separately the part referring to it and ignore errors.
 proc renderElvishEdit {code} {
    lappend ::g_shcode_out "nop ?(eval [getElvishString $code])"
+}
+
+# Get Groovy expression corresponding to value passed as argument. A string
+# literal cannot exceed 65535 bytes once encoded in UTF-8, where a character
+# takes up to 4 bytes: long value is made of several literals.
+proc getGroovyString {val} {
+   set str_list {}
+   set i 0
+   while {$i == 0 || $i < [string length $val]} {
+      lappend str_list '[string map {\\ \\\\ ' \\' \n \\n \r \\r} [string\
+         range $val $i $i+15999]]'
+      incr i 16000
+   }
+   return [join $str_list { + }]
 }
 
 # Render code recording in a variable of the shell the command line to run
@@ -464,6 +484,10 @@ proc renderSettings {} {
                   set val [charEscaped $::env($var) ']
                   lappend g_shcode_out "ENV\['$var'\] = '$val'"
                }
+               groovy {
+                  lappend g_shcode_out "env\['$var'\] =\
+                     [getGroovyString $::env($var)]"
+               }
                lisp {
                   set val [charEscaped $::env($var) \"]
                   lappend g_shcode_out "(setenv \"$var\" \"$val\")"
@@ -519,6 +543,9 @@ proc renderSettings {} {
                }
                ruby {
                   lappend g_shcode_out "ENV\['$var'\] = nil"
+               }
+               groovy {
+                  lappend g_shcode_out "env.remove('$var')"
                }
                lisp {
                   lappend g_shcode_out "(setenv \"$var\" nil)"
@@ -1446,6 +1473,51 @@ def ml(*arguments):
          }
          append fdef {
 end}
+      }
+      groovy {
+         # environment of a JVM cannot be changed: changes are made on a map
+         # that is shared, like the commands, through the script binding
+         set fdef {if (!binding.hasVariable('env')) {
+   env = new HashMap(System.getenv())
+}}
+         append fdef "\nmodule = {Object... args ->\n   def cmd =\
+            \['$tclshbin', '$::argv0', 'groovy'\]"
+         append fdef {
+   args.toList().flatten().each { cmd << it.toString() }
+   def builder = new ProcessBuilder(cmd)
+   def cmdenv = builder.environment()
+   cmdenv.clear()
+   env.each { name, value ->
+      if (value != null) {
+         cmdenv.put(name.toString(), value.toString())
+      }
+   }}
+         if {[getConf quarantine_support]} {
+            append fdef {
+   (cmdenv['MODULES_RUN_QUARANTINE'] ?: '').split(' ').each { name ->
+      if (name ==~ '[A-Za-z_][A-Za-z0-9_]*') {
+         if (cmdenv.containsKey(name)) {
+            cmdenv.put('__MODULES_QUAR_' + name, cmdenv.get(name))
+         }
+         cmdenv.put(name, cmdenv.get('MODULES_RUNENV_' + name) ?: '')
+         cmdenv.put('__MODULES_QUARANTINE_SET', '1')
+      }
+   }}
+         }
+         append fdef {
+   builder.redirectInput(ProcessBuilder.Redirect.INHERIT)
+   builder.redirectError(ProcessBuilder.Redirect.INHERIT)
+   def code = builder.start().inputStream.text
+   def result = new Binding([env: env, _mlstatus: true])
+   new GroovyShell(result).evaluate(code)
+   return result.getVariable('_mlstatus')}
+         append fdef "\n}"
+         if {[getConf ml]} {
+            append fdef {
+ml = {Object... args ->
+   return module('ml', *args)
+}}
+         }
       }
       lisp {
          reportErrorAndExit {lisp mode autoinit not yet implemented}

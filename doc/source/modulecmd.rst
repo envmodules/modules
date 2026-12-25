@@ -28,7 +28,7 @@ The :command:`module` shell function or wrapper script invokes
 environment changes.
 
 The following shells are supported: sh, csh, tcsh, bash, ksh, zsh, fish, cmd,
-pwsh, nu, xonsh, elvish, python, perl, ruby, tcl, cmake, r and lisp. In
+pwsh, nu, xonsh, elvish, python, perl, ruby, groovy, tcl, cmake, r and lisp. In
 addition, ``json`` can be specified as *shell* to get a description of the
 environment changes rather than code (see `JSON output`_ section).
 

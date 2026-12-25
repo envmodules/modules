@@ -1,0 +1,84 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:       install.00-init/%M%
+#   Revision:       %I%
+#   First Edition:  2026/12/25
+#   Last Mod.:      %U%, %G%
+#
+#   Authors:        Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:    Testuite testsequence
+#   Command:
+#   Sub-Command:
+#
+#   Comment:    %C{
+#           Check on Groovy the environment variable changes made by
+#           modulefiles and that other kinds of change are ignored
+#       }C%
+#
+##############################################################################
+
+if {{groovy} in $othlang_list} {
+
+if {$verbose} {
+   send_user "\tChecking Groovy specific behaviors\n"
+}
+
+set mp $env(TESTSUITEDIR)/groovy-fixture
+file delete -force $mp
+file mkdir $mp/gvy
+
+# create modulefile name in fixture modulepath with content as body
+proc create_groovy_modfile {name content} {
+   set fid [open $::mp/gvy/$name w]
+   puts $fid "#%Module\n$content"
+   close $fid
+}
+
+create_groovy_modfile chars {setenv GVYTEST "it's a \\back\\u0041\nnew\tline \$HOME \${x} \"q\""}
+# value longer than what a string literal may hold on this language
+create_groovy_modfile long {setenv GVYTEST [string repeat {a'b\c} 14000]}
+create_groovy_modfile show {set val [getenv GVYTEST UNDEF]
+puts stderr "[string length $val] [string equal $val [string repeat {a'b\c} 14000]]"}
+create_groovy_modfile other {set-alias gvyal foo
+set-function gvyfunc foo
+complete bash gvycomp foo
+chdir /
+umask 027
+setenv GVYTEST set}
+create_groovy_modfile code {setenv GVYTEST val
+puts stdout {println("from ${env.GVYTEST}")}}
+
+set precmd "use,$mp:config,verbosity,concise"
+
+testall_cmd groovy "$precmd:load,gvy/chars:!printenv,GVYTEST" "it's a \\back\\u0041\nnew\tline \$HOME \${x} \"q\"" {} 0
+testall_cmd groovy "$precmd:load,gvy/chars:unload,gvy/chars:!printenv,GVYTEST" {} {} 1
+
+testall_cmd groovy "$precmd:load,gvy/long:source,$mp/gvy/show" {} "70000 1" 0
+
+# only environment variable changes are supported
+testall_cmd groovy "$precmd:load,gvy/other:!printenv,GVYTEST" set {} 0
+
+testall_cmd groovy "$precmd:load,gvy/code" {from val} {} 0
+
+# exec-cmd sub-command is not supported on this language
+testall_cmd groovy exec-cmd,ls {} "$error_msgs: Command 'exec-cmd' not supported on groovy shell" 1
+
+
+#
+#  Clean up variables used in this test case
+#
+
+file delete -force $mp
+rename create_groovy_modfile {}
+unset mp precmd
+
+} elseif {$verbose} {
+   send_user "\tSkip Groovy specific tests as this language is not installed\n"
+}
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

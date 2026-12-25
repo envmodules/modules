@@ -851,9 +851,50 @@ set func_elvish [string map [list <QUAR> $func_elvish_quar <TCLSH>\
     $tclshlocre <MODULECMD> $modulecmd_pathre <TTY> [expr {$is_stderr_tty ?\
     {true} : {false}}]] $func_elvish]
 
+set func_groovy [escre {if (!binding.hasVariable('env')) {
+   env = new HashMap(System.getenv())
+}
+module = {Object... args ->
+   def cmd = ['<TCLSH>', '<MODULECMD>', 'groovy']
+   args.toList().flatten().each { cmd << it.toString() }
+   def builder = new ProcessBuilder(cmd)
+   def cmdenv = builder.environment()
+   cmdenv.clear()
+   env.each { name, value ->
+      if (value != null) {
+         cmdenv.put(name.toString(), value.toString())
+      }
+   }
+<QUAR>   builder.redirectInput(ProcessBuilder.Redirect.INHERIT)
+   builder.redirectError(ProcessBuilder.Redirect.INHERIT)
+   def code = builder.start().inputStream.text
+   def result = new Binding([env: env, _mlstatus: true])
+   new GroovyShell(result).evaluate(code)
+   return result.getVariable('_mlstatus')
+}}]
+if {$install_quarantinesupport eq y} {
+    set func_groovy_quar [string map {^ \\^} [escre {   (cmdenv['MODULES_RUN_QUARANTINE'] ?: '').split(' ').each { name ->
+      if (name ==~ '[A-Za-z_][A-Za-z0-9_]*') {
+         if (cmdenv.containsKey(name)) {
+            cmdenv.put('__MODULES_QUAR_' + name, cmdenv.get(name))
+         }
+         cmdenv.put(name, cmdenv.get('MODULES_RUNENV_' + name) ?: '')
+         cmdenv.put('__MODULES_QUARANTINE_SET', '1')
+      }
+   }
+}]]
+} else {
+    set func_groovy_quar {}
+}
+set func_groovy [string map [list <QUAR> $func_groovy_quar <TCLSH>\
+    $tclshlocre <MODULECMD> $modulecmd_pathre] $func_groovy]
+
 if {$install_ml eq {y} && !$modrc1_exinstalled} {
 append func_elvish \n[escre {fn ml {|@args| module ml $@args }
 nop ?(eval 'edit:add-var ml~ $ml~')}]
+append func_groovy \n[escre {ml = {Object... args ->
+   return module('ml', *args)
+}}]
 append func_xonsh \n[escre {def _ml(args, stdin=None, stdout=None, stderr=None, spec=None):
    return _module(['ml'] + list(args), stdin, stdout, stderr, spec)
 aliases['ml'] = _ml}]
@@ -931,6 +972,7 @@ append func_pwsh "
 # code indentation is lost when modulecmd.tcl is instrumented for coverage
 set func_xonsh [regsub -all {\n +} $func_xonsh "\n\\\\s*"]
 set func_elvish [regsub -all {\n +} $func_elvish "\n\\\\s*"]
+set func_groovy [regsub -all {\n +} $func_groovy "\n\\\\s*"]
 
 if {$is_mogui_avail} {
 append func_sh "

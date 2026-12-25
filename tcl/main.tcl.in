@@ -697,7 +697,7 @@ if {[catch {
    sourceSiteConfig
 
    setState supported_shells {sh bash ksh zsh csh tcsh fish cmd tcl perl\
-      python ruby lisp cmake r pwsh nu xonsh elvish json}
+      python ruby lisp cmake r pwsh nu xonsh elvish groovy json}
 
    # Parse shell
    setState shell [lindex $argv 0]

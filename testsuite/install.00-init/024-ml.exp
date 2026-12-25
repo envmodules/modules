@@ -77,7 +77,7 @@ foreach shell $othlang_list {
       r {
          testall_cmd "$shell" "ml:info-loaded,unk" "\[1\] \"\"" {} 0
       }
-      python - ruby {
+      python - ruby - groovy {
          testall_cmd "$shell" "ml:info-loaded,unk" "\n" "" 0
       }
       default {

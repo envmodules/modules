@@ -12,6 +12,7 @@ Shells covered:
 * `Nushell`_ (``nu``), added in version 5.8
 * `Xonsh`_ (``xonsh``), added in version 5.8
 * `Elvish`_ (``elvish``), added in version 5.8
+* `Groovy`_ (``groovy``), added in version 5.8
 * `JSON`_ (``json``), an output mode rather than a shell, added in version 5.8
 
 Common principles
@@ -432,6 +433,77 @@ where the function that runs :file:`modulecmd.tcl` is defined.
 * Candidates are those of the *xonsh* completion script.
 * Shell filters the candidates and quotes those that hold special characters.
 * File names are proposed if no candidate matches.
+
+Groovy
+------
+
+This scripting language is identified as ``groovy`` by :file:`modulecmd.tcl`.
+
+Groovy constraints
+^^^^^^^^^^^^^^^^^^
+
+Code can be evaluated by a Groovy script but it runs in a Java process, which
+limits the environment changes that can be made:
+
+* The environment of the process is read-only. ``System.getenv()`` returns an
+  unmodifiable map. Altering it through reflection is refused since Java 16
+  unless specific options are passed to the Java command, and the commands
+  launched afterward do not get the change.
+* The current working directory and the file mode creation mask of the process
+  cannot be changed either.
+* A string literal cannot exceed 65535 bytes.
+
+Groovy output
+^^^^^^^^^^^^^
+
+Changes are made to a map named ``env``:
+
+.. code-block:: console
+
+    $ modulecmd groovy load foo/1.0
+    env['FOO'] = 'bar'
+    env['LOADEDMODULES'] = 'foo/1.0'
+    env.remove('OLDFOO')
+    _mlstatus = true
+
+* Values are rendered as single-quoted strings, in which variable references
+  are not expanded. Those longer than what a literal may hold are split.
+* Content sent to stdout by a modulefile with ``puts`` is evaluated as Groovy
+  code.
+
+Only environment variable changes are supported. The :subcmd:`exec-cmd`
+sub-command is not supported either.
+
+It is up to user scripts to read variables from the ``env`` map and to pass it
+to the commands they launch. Methods of the ``System`` and ``ProcessBuilder``
+classes are not overridden: this would only be effective on dynamically
+compiled Groovy code and would alter the behavior of unrelated code. As Java
+searches commands in the :envvar:`PATH` its process was started with, those
+made available by a modulefile have to be launched through a shell or with
+their full path.
+
+Groovy initialization script
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The :file:`init/groovy` script evaluates the output of the :subcmd:`autoinit`
+sub-command. It is evaluated by user scripts with ``evaluate(new File(...))``,
+which shares the variables of the script, called the binding.
+
+* ``env`` is set in the binding with a copy of the process environment, unless
+  a variable of this name already exists.
+* ``module`` and ``ml`` are closures set in the binding. They can be called
+  like a method from the script and the methods it defines. They accept a list
+  as argument.
+* They return a boolean that states whether the command succeeded, or the
+  answer or text for the sub-commands that return one. No exception is raised
+  on failure, like on the other scripting languages.
+* The environment of :file:`modulecmd.tcl` process is made of the ``env`` map,
+  whose values are converted to strings. Undefined values are skipped.
+* Generated code is evaluated in its own binding, which only shares ``env``.
+
+Groovy support targets standalone scripts. Jenkins pipelines, where ``env`` is
+not a map and where Groovy code does not run on the node that executes the
+commands, are not covered.
 
 JSON
 ----
