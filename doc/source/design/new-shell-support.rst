@@ -10,6 +10,7 @@ come first, then each shell has its own section.
 Shells covered:
 
 * `Nushell`_ (``nu``), added in version 5.8
+* `JSON`_ (``json``), an output mode rather than a shell, added in version 5.8
 
 Common principles
 -----------------
@@ -209,3 +210,57 @@ of the initialization script rather than provided as a separate file. It
 returns the same candidates as the *bash* completion script, whose lists of
 sub-commands and options it shares. It returns ``null`` to let the shell
 complete file names.
+
+JSON
+----
+
+``json`` is not a shell but is selected the same way: it is the first argument
+of :file:`modulecmd.tcl`. It is intended for the programs that need to know the
+environment changes, to apply them or to analyze them, without evaluating
+shell code.
+
+JSON output format
+^^^^^^^^^^^^^^^^^^
+
+Format is the one defined for `Nushell output`_: one JSON object per line, whose
+``op`` key names the operation. Operations common to both outputs are described
+the same way. The full list of operations is part of the :ref:`JSON output`
+section of the :ref:`modulecmd(1)` man page.
+
+As the calling program decides what it processes, no change is ignored. The
+operations added compared to Nushell are:
+
+* ``set-alias``, ``unset-alias``, ``set-function``, ``unset-function``,
+  ``complete``, ``uncomplete`` and ``umask``, named after the modulefile command
+  that makes the change
+* ``puts``, for the content modulefiles send to stdout. There is one object
+  per line of output code. It is described where the other shells render it:
+  before the other changes for ``prestdout`` channel, after them for
+  ``stdout``.
+* ``exec-cmd``, for the command line to run. Command name and arguments are
+  provided separately, so no quoting has to be interpreted.
+
+Content is described as written in modulefile, without adapting it to a given
+shell:
+
+* Body of functions is not trimmed.
+* Positional parameters in the value of aliases are kept in their ``$n`` form.
+* The definitions of :mfcmd:`complete` made for every shell are described, along
+  with the name of the shell they are made for.
+
+A modulefile that selects its changes with :mfcmd:`module-info shell
+<module-info>` gets ``json`` as shell name. To describe the changes made for a
+given shell, the code for this shell has to be produced instead.
+
+JSON output specific behaviors
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+* The exit code states whether an error occurred, unlike on Nushell, as the
+  output of a failing command is available to the calling program.
+* No initialization script is provided. :subcmd:`autoinit` sub-command describes
+  the initial environment changes.
+* The :option:`--redirect` option is not supported: messages would be mixed with
+  the description of changes. No pager is started either.
+* :subcmd:`exec-cmd` only searches the commands found in :envvar:`PATH`
+  directories. Shell aliases and functions are not considered, as the calling
+  program may not be able to run them.
