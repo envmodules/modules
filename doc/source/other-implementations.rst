@@ -35,8 +35,7 @@ table highlights features that are unique to each implementation.
 
    * - |lmod_version|
      - |modules_version|
-   * - * Integration with *rc* shell and *json* structured
-         output
+   * - * Integration with *rc* shell
        * `Lua modulefile support`_
        * `Inactive modules`_
        * Save configuration under :envvar:`XDG_CONFIG_HOME`

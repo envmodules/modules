@@ -299,6 +299,9 @@ environment changes modulefiles can make on each of them.
 * Nushell (``nu``): source the ``nu`` initialization script to get the
   ``envmodule`` and ``ml`` commands (``module`` is a reserved keyword on this
   shell)
+* ``json``: not a shell, but an output mode of :file:`modulecmd.tcl` that
+  describes the environment changes for any program to process them (see
+  :ref:`JSON output`)
 
 
 v5.7
