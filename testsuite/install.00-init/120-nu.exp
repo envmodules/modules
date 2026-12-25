@@ -152,6 +152,70 @@ c 'ml setenv/0.8 setenv/' setenv/0.6} "true\ntrue" {} 0 $nucomp
    test_nu {print (which ml | where type == custom | length)} 0 {}
 }
 
+# names holding characters special to shell are quoted, so they are not
+# evaluated once inserted on the command line
+set injectdir [pwd]/install_test_nu.modulefiles
+file mkdir "$injectdir/di r"
+foreach name [list ev(ls) {sp ace} {dq";ls} {sq';ls} {bs\'"} re>out\
+   ct\x1bc {di r/1.0}] {
+   set fid [open $injectdir/$name w]
+   puts $fid {#%Module}
+   close $fid
+}
+setenv_path_var MODULEPATH $injectdir
+
+# print candidates, options set aside, then check their evaluation by shell
+# gives the name back
+set nuquote {def q [line: string, ...names: string] {
+   let res = (_envmodule_complete $line | where $it !~ '^-')
+   print ...$res ($res | each {|word|
+      ^$nu.current-exe --no-config-file --commands $'print ($word)'
+         | str trim --right --char "\n" } | $in == $names)
+}
+}
+test_nu {q 'envmodule load ev' 'ev(ls)'
+q 'envmodule load "ev' 'ev(ls)'
+q "envmodule load 'ev" 'ev(ls)'
+q 'envmodule load sp' 'sp ace'
+q 'envmodule load dq' 'dq";ls'
+q 'envmodule load "dq' 'dq";ls'
+q 'envmodule load sq' "sq';ls"
+q "envmodule load 'sq" "sq';ls"
+q 'envmodule load re' 're>out'
+q 'envmodule load di' 'di r/'
+q 'envmodule load ct'} {'ev(ls)'
+true
+"ev(ls)"
+true
+'ev(ls)'
+true
+'sp ace'
+true
+'dq";ls'
+true
+"dq\";ls"
+true
+"sq';ls"
+true
+"sq';ls"
+true
+'re>out'
+true
+'di r/'
+true
+true} {} 0 $nuquote
+test_nu {$env.LOADEDMODULES = "ev(ls):bs\\'\""
+q 'envmodule unload ' 'ev(ls)' "bs\\'\""
+$env.MODULEPATH = '/ev(ls):~/mp'
+q 'envmodule unuse ' '/ev(ls)' '~/mp'} {'ev(ls)'
+"bs\\'\""
+true
+'/ev(ls)'
+~/mp
+true} {} 0 $nuquote
+
+file delete -force $injectdir
+
 } elseif {$verbose} {
    send_user "\tSkipping nu shell tests\n"
 }

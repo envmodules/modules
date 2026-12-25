@@ -212,6 +212,13 @@ returns the same candidates as the *bash* completion script, whose lists of
 sub-commands and options it shares. It returns ``null`` to let the shell
 complete file names.
 
+Nushell inserts the value returned by a completer as is on the command line, in
+place of the word and of the quote opened by user if any. Names come from files
+and should not be evaluated: those holding characters special to shell are
+quoted. A single-quoted string is used unless name holds a single quote or user
+opened a double quote. A double-quoted string, which supports escape sequences,
+is used in this case. Names holding control characters are not returned.
+
 Xonsh
 -----
 
