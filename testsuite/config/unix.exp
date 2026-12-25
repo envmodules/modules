@@ -303,6 +303,10 @@ proc install_test_xxx_ {command} {
       set comp_error [regsub -all -line {^.* warning: Insecure world writable dir .*(\n|$)} $comp_error {}]
       set comp_error [regsub -all -line {^`RubyGems' were not loaded\.(\n|$)} $comp_error {}]
    }
+   # old Groovy versions perform operations reported by Java
+   if {$shell eq {groovy}} {
+      set comp_error [regsub -all -line {^WARNING: (An illegal reflective access|Illegal reflective access|Please consider reporting|Use --illegal-access|All illegal access).*(\n|$)} $comp_error {}]
+   }
 }
 
 } else {
@@ -410,6 +414,10 @@ proc install_test_xxx_ {command} {
 
    if {$shell eq {ruby}} {
       set comp_error [regsub -all -line {^.* warning: Insecure world writable dir .*(\n|$)} $comp_error {}]
+   }
+   # old Groovy versions perform operations reported by Java
+   if {$shell eq {groovy}} {
+      set comp_error [regsub -all -line {^WARNING: (An illegal reflective access|Illegal reflective access|Please consider reporting|Use --illegal-access|All illegal access).*(\n|$)} $comp_error {}]
    }
 
    catch {

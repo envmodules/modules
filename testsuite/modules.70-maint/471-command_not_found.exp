@@ -107,7 +107,7 @@ proc test_command_not_found_def {shell defined {on_tty 0}} {
 }
 
 set hook_shells [list bash zsh fish]
-set nohook_shells [list sh ksh csh tcsh tcl perl python ruby cmake r pwsh xonsh elvish]
+set nohook_shells [list sh ksh csh tcsh tcl perl python ruby cmake r pwsh xonsh elvish groovy]
 
 # simulate session attached or not to a terminal
 if {![is_config_locked extra_siteconfig]} {

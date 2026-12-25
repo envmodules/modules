@@ -227,6 +227,11 @@ Modules 5.8.0 (not yet released)
   :mfcmd:`chdir`, :mfcmd:`x-resource` and :mfcmd:`umask` are supported.
   :mfcmd:`set-alias`, :mfcmd:`set-function` and :mfcmd:`complete` are supported
   on interactive sessions. (fix issue #760)
+* Add support for Groovy (``groovy``). The :command:`module` and :command:`ml`
+  commands are defined by the initialization script :file:`init/groovy` or by
+  evaluating the output of the :subcmd:`autoinit` sub-command. Only environment
+  variable changes are supported. They are applied to the ``env`` map of the
+  script, as a Java process cannot change its own environment. (fix issue #446)
 
 
 .. _5.7 release notes:

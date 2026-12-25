@@ -82,6 +82,8 @@ if { [module-info shell sh] } {
     set sh "xonsh"
 } elseif { [module-info shell elvish] } {
     set sh "elvish"
+} elseif { [module-info shell groovy] } {
+    set sh "groovy"
 } else {
     set sh "unknown"
 }
@@ -125,6 +127,8 @@ if { [module-info shelltype sh] } {
     set sht "xonsh"
 } elseif { [module-info shelltype elvish] } {
     set sht "elvish"
+} elseif { [module-info shelltype groovy] } {
+    set sht "groovy"
 } else {
     set sht "unknown"
 }

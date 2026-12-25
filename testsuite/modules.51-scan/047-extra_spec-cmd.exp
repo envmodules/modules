@@ -309,7 +309,7 @@ foreach shell [list csh tcsh] {
 }
 # alias cannot be run by module command on cmd, xonsh and elvish
 # shells
-foreach shell [list cmd python perl ruby tcl cmake r lisp xonsh elvish] {
+foreach shell [list cmd python perl ruby tcl cmake r lisp xonsh elvish groovy] {
     testouterr_cmd $shell {avail -t cmd:xalias} OK {}
     testouterr_cmd $shell {avail -t cmd:xfunc} OK {}
     testouterr_cmd $shell {avail -t cmd:xprep} OK prep/1

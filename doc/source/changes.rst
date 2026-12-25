@@ -848,8 +848,8 @@ user environment is already configured.
 
 Starting version ``5.5``, support for Windows *pwsh* shell is introduced.
 
-Starting version ``5.8``, support for *nu*, *xonsh* and *elvish* shells is
-introduced.
+Starting version ``5.8``, support for *nu*, *xonsh* and *elvish* shells and for
+*groovy* scripting language is introduced.
 
 Starting version ``5.8``, :file:`modulecmd.tcl` is able to describe the
 environment changes in JSON format when called with ``json`` as shell name.

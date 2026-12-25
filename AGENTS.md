@@ -121,7 +121,7 @@ added or its text edited.
   - `syntaxdb.tcl` — generated Nagelfar syntax DB for linting (do not hand-edit)
 - `init/` — per-shell init/wrapper scripts (`bash.in`, `csh.in`, `fish.in`,
   `zsh.in`, `pwsh.ps1.in`, `perl.pm.in`, `r.R.in`, `ruby.rb.in`,
-  `cmake.in`, ...) and shell completion scripts
+  `groovy.in`, `cmake.in`, ...) and shell completion scripts
   (`bash_completion.in`, `fish_completion`, `tcsh_completion.in`,
   `zsh-functions/_module.in`)
 - `script/` — developer/maintainer tooling: `mt` (test runner), `mb`

@@ -1,0 +1,66 @@
+#!/usr/bin/env groovy
+//
+// INSTALL_TEST_GROOVY, groovy test script for install non-reg suite
+// Copyright (C) Modules Contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+//////////////////////////////////////////////////////////////////////////
+
+if (args.length != 2) {
+   // print usage message
+   System.err.println('Usage: install_test_groovy initfile command[:command]')
+   System.exit(1)
+}
+
+def initfile = new File(args[0])
+if (!initfile.canRead()) {
+   System.err.println("Cannot read $initfile")
+   System.exit(1)
+}
+
+// source module init file
+evaluate(initfile)
+
+// execute command list
+def code = 0
+def runml = false
+args[1].split(':').each { cmd ->
+   def ret = true
+   // call ml command instead of module
+   if (cmd == 'ml') {
+      runml = true
+   // run a command which is not module with the environment set by modulefiles
+   } else if (cmd.startsWith('!')) {
+      def proc = cmd.substring(1).split(',').toList().execute(
+         env.collect { name, value -> "$name=$value" }, null)
+      print(proc.text)
+      code = proc.waitFor() ?: code
+   // if command equals to NOARG string, means call with no arg passed
+   } else if (cmd == 'NOARG') {
+      ret = runml ? ml() : module()
+   } else {
+      def arglist = cmd.split(',', -1)
+      ret = runml ? ml(*arglist) : module(*arglist)
+   }
+   if (ret == false) {
+      code = 1
+   } else if (ret != true) {
+      println(ret)
+   }
+}
+
+System.exit(code)
+
+// vim:set tabstop=3 shiftwidth=3 expandtab autoindent:
