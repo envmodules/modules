@@ -168,6 +168,10 @@ foreach shell $supported_shells {
             lappend ans [list out {Unregister-ArgumentCompleter -CommandName cmd}]
             lappend ans [list out {Unregister-ArgumentCompleter -CommandName othercmd}]
         }
+        elvish {
+            lappend ans [list {nop ?(eval 'del edit:completion:arg-completer[''cmd'']')}]
+            lappend ans [list {nop ?(eval 'del edit:completion:arg-completer[''othercmd'']')}]
+        }
         json {
             lappend ans [list {{"op": "uncomplete", "name": "cmd"}}]
             lappend ans [list {{"op": "uncomplete", "name": "othercmd"}}]

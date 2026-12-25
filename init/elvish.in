@@ -1,0 +1,38 @@
+# define modules runtime quarantine configuration
+@setquarvars@set-env MODULES_RUN_QUARANTINE '@RUN_QUARANTINE@'
+@setquarvars@@set-env RUNENV_VAR 'RUNENV_VAL'@
+@notsetquarvars@#set-env MODULES_RUN_QUARANTINE 'ENVVARNAME'
+@notsetquarvars@
+use re
+use str
+
+# commands available from the namespace of this script, for non-interactive
+# sessions. they are also added to the prompt namespace of interactive sessions
+var module~ = $nop~
+var ml~ = {|@args| fail 'ml command is not enabled' }
+
+# setup quarantine if defined
+var -env = []
+if (has-env MODULES_RUN_QUARANTINE) {
+   for name [(str:split ' ' $E:MODULES_RUN_QUARANTINE)] {
+      if (re:match '^[A-Za-z_][A-Za-z0-9_]*$' $name) {
+         if (has-env $name) {
+            set -env = [$@-env '__MODULES_QUAR_'$name'='(get-env $name)]
+         }
+         var runenv = ''
+         if (has-env MODULES_RUNENV_$name) {
+            set runenv = (get-env MODULES_RUNENV_$name)
+         }
+         set -env = [$@-env $name'='$runenv __MODULES_QUARANTINE_SET=1]
+      }
+   }
+}
+
+# define module command and surrounding initial environment (default value
+# for MODULESHOME, MODULEPATH, LOADEDMODULES and parse of init config files)
+eval (e:env $@-env '@TCLSH@' '@libexecdir@/modulecmd.tcl' elvish autoinit | slurp) &on-end={|ns|
+   set module~ = $ns[module~]
+   if (has-key $ns ml~) {
+      set ml~ = $ns[ml~]
+   }
+}

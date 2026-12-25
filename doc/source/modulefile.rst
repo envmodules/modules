@@ -189,13 +189,17 @@ the *modulefile* is being loaded.
  defines completion. When a *modulefile* is unloaded, :mfcmd:`complete`
  becomes :mfcmd:`uncomplete`.
 
- The following *shells* are supported: bash, tcsh, bash and fish. Please refer
- to the documentation of these shells to learn how to define completion. The
- command is ignored if an unsupported shell is specified.
+ The following *shells* are supported: bash, tcsh, fish, pwsh and elvish.
+ Please refer to the documentation of these shells to learn how to define
+ completion. The command is ignored if an unsupported shell is specified. On
+ elvish, *body* is the code that outputs the candidates (see `Shell support`_).
 
  .. only:: html or latex
 
     .. versionadded:: 5.1
+
+    .. versionchanged:: 5.8
+       Support for elvish shell added
 
 .. mfcmd:: conflict modulefile...
 
@@ -990,8 +994,8 @@ the *modulefile* is being loaded.
   If a *shellname* is given, returns ``1`` if :file:`modulecmd.tcl`'s current
   shell is *shellname*, returns ``0`` otherwise. *shellname* can be: ``sh``,
   ``bash``, ``ksh``, ``zsh``, ``csh``, ``tcsh``, ``fish``, ``cmd``, ``pwsh``,
-  ``nu``, ``xonsh``, ``tcl``, ``perl``, ``python``, ``ruby``, ``lisp``,
-  ``cmake``, ``r``, ``json``.
+  ``nu``, ``xonsh``, ``elvish``, ``tcl``, ``perl``, ``python``, ``ruby``,
+  ``lisp``, ``cmake``, ``r``, ``json``.
 
  **module-info shelltype** [shelltypename]
 
@@ -1004,8 +1008,8 @@ the *modulefile* is being loaded.
   If a *shelltypename* is given, returns ``1`` if :file:`modulecmd.tcl`'s
   current shell type is *shelltypename*, returns ``0`` otherwise.
   *shelltypename* can be: ``sh``, ``csh``, ``fish``, ``cmd``, ``pwsh``,
-  ``nu``, ``xonsh``, ``tcl``, ``perl``, ``python``, ``ruby``, ``lisp``,
-  ``cmake``, ``r``, ``json``.
+  ``nu``, ``xonsh``, ``elvish``, ``tcl``, ``perl``, ``python``, ``ruby``,
+  ``lisp``, ``cmake``, ``r``, ``json``.
 
  **module-info specified**
 
@@ -2757,8 +2761,8 @@ Shell support
 The :file:`modulecmd.tcl` program that evaluates *modulefiles* supports a
 variety of shells or languages: *sh* family shells (*sh*, *bash*, *ksh* and
 *zsh*), *csh* family shells (*csh* and *tcsh*), *fish*, *cmd*, *pwsh*,
-*nu*, *xonsh*, *python*, *perl*, *ruby*, *tcl*, *cmake*, *r*, and *lisp*. A
-*json* output is also available.
+*nu*, *xonsh*, *elvish*, *python*, *perl*, *ruby*, *tcl*, *cmake*, *r*, and
+*lisp*. A *json* output is also available.
 
 Modulefiles produce environment changes when evaluated, like defining an
 environment variable. The :file:`modulecmd.tcl` program outputs the
@@ -2769,6 +2773,12 @@ of the changes that is applied by the :command:`envmodule` command. The shell
 code a modulefile sends to stdout with ``puts`` is ignored on this shell.
 With *json*, all changes are described for the calling program to process them
 (see the :ref:`JSON output` section in the :ref:`modulecmd(1)` man page).
+
+On *elvish*, shell aliases, shell functions and command completions are only
+defined on interactive sessions. They are Elvish code evaluated when called,
+which gets its arguments in the ``args`` variable for functions and the words of
+the command line in the ``words`` variable for completions. Removing aliases and
+functions requires Elvish 0.19 or later.
 
 Depending on the "shell" kind, not all the environment changes that can be
 defined in modulefiles are supported. The following table summarizes the
@@ -2804,6 +2814,8 @@ changes that are supported by the shells supported by :file:`modulecmd.tcl`.
 | nu     | x                     |                      |                         |                     | x              | x                   |                |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 | xonsh  | x                     | x                    |                         |                     | x              | x                   | x              |
++--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
+| elvish | x                     | x                    | x                       | x                   | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 | python | x                     |                      |                         |                     | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+

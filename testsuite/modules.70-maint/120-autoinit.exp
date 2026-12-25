@@ -787,7 +787,73 @@ set func_xonsh [string map [list <QUAR> $func_xonsh_quar <TCLSH>\
     $tclshlocre <MODULECMD> $modulecmd_pathre <TTY> $is_stderr_tty]\
     $func_xonsh]
 
+set func_elvish [string map {^ \\^} [escre {use re
+use str
+fn _module_raw {|&env=[] @args|
+<QUAR>   var cmd = ['<TCLSH>' '<MODULECMD>' elvish]
+   if (not-eq $env []) {
+      e:env $@env $@cmd $@args
+   } else {
+      (external $cmd[0]) (all $cmd[1..]) $@args
+   }
+}
+fn module {|@args|
+   var redirect = $<TTY>
+   if (has-env MODULES_REDIRECT_OUTPUT) {
+      if (eq $E:MODULES_REDIRECT_OUTPUT 0) {
+         set redirect = $false
+      } elif (eq $E:MODULES_REDIRECT_OUTPUT 1) {
+         set redirect = $true
+      }
+   }
+   if (has-value $args --no-redirect) {
+      set redirect = $false
+   } elif (has-value $args --redirect) {
+      set redirect = $true
+   }
+   var code = ''
+   if $redirect {
+      { set code = (_module_raw $@args 2>&3 | slurp) } 3>&1
+   } else {
+      set code = (_module_raw $@args | slurp)
+   }
+   var success = $true
+   eval $code &on-end={|ns|
+      if (has-key $ns _mlstatus) {
+         set success = $ns[_mlstatus]
+      }
+   }
+   if (not $success) {
+      fail 'module command failed'
+   }
+}
+nop ?(eval 'edit:add-var module~ $module~')}]]
+if {$install_quarantinesupport eq y} {
+    set func_elvish_quar [string map {^ \\^} [escre {   if (has-env MODULES_RUN_QUARANTINE) {
+      for name [(str:split ' ' $E:MODULES_RUN_QUARANTINE)] {
+         if (re:match '^[A-Za-z_][A-Za-z0-9_]*$' $name) {
+            if (has-env $name) {
+               set env = [$@env '__MODULES_QUAR_'$name'='(get-env $name)]
+            }
+            var runenv = ''
+            if (has-env MODULES_RUNENV_$name) {
+               set runenv = (get-env MODULES_RUNENV_$name)
+            }
+            set env = [$@env $name'='$runenv __MODULES_QUARANTINE_SET=1]
+         }
+      }
+   }
+}]]
+} else {
+    set func_elvish_quar {}
+}
+set func_elvish [string map [list <QUAR> $func_elvish_quar <TCLSH>\
+    $tclshlocre <MODULECMD> $modulecmd_pathre <TTY> [expr {$is_stderr_tty ?\
+    {true} : {false}}]] $func_elvish]
+
 if {$install_ml eq {y} && !$modrc1_exinstalled} {
+append func_elvish \n[escre {fn ml {|@args| module ml $@args }
+nop ?(eval 'edit:add-var ml~ $ml~')}]
 append func_xonsh \n[escre {def _ml(args, stdin=None, stdout=None, stderr=None, spec=None):
    return _module(['ml'] + list(args), stdin, stdout, stderr, spec)
 aliases['ml'] = _ml}]
@@ -864,6 +930,7 @@ append func_pwsh "
 
 # code indentation is lost when modulecmd.tcl is instrumented for coverage
 set func_xonsh [regsub -all {\n +} $func_xonsh "\n\\\\s*"]
+set func_elvish [regsub -all {\n +} $func_elvish "\n\\\\s*"]
 
 if {$is_mogui_avail} {
 append func_sh "
@@ -1036,13 +1103,13 @@ foreach set_shell_startup [list {} 0 1] {
                 if {$install_versioning eq "y"} {
                     lappend ans [list set MODULE_VERSION_STACK "(.*)"]
                     lappend ans [list set MODULES_CMD $modulecmd_path]
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                         if {$extra_sysmanpath} {
                             lappend ans [list set __MODULES_SHARE_MANPATH :1]
                         }
                         lappend ans [list set MANPATH $updatedmanpath]
                     }
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                         lappend ans [list set PATH $updatedpath]
                     }
                     if {[is_real_shell $shell] && ($env(MODULES_SET_SHELL_STARTUP) eq {1} || ($env(MODULES_SET_SHELL_STARTUP) ne {0} && $install_setshellstartup eq {y}))} {
@@ -1062,13 +1129,13 @@ foreach set_shell_startup [list {} 0 1] {
                     lappend ans [list set MODULE_VERSION "(.*)"]
                 } else {
                     lappend ans [list set MODULES_CMD $modulecmd_path]
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                         if {$extra_sysmanpath} {
                             lappend ans [list set __MODULES_SHARE_MANPATH :1]
                         }
                         lappend ans [list set MANPATH $updatedmanpath]
                     }
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                         lappend ans [list set PATH $updatedpath]
                     }
                     if {[is_real_shell $shell] && ($env(MODULES_SET_SHELL_STARTUP) eq {1} || ($env(MODULES_SET_SHELL_STARTUP) ne {0} && $install_setshellstartup eq {y}))} {
@@ -1336,13 +1403,13 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                             lappend ans [list set MODULE_VERSION_STACK "(.*)"]
                         }
                         lappend ans [list set MODULES_CMD $modulecmd_path]
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                             if {$extra_sysmanpath} {
                                 lappend ans [list set __MODULES_SHARE_MANPATH :1]
                             }
                             lappend ans [list set MANPATH $updatedmanpath]
                         }
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                             lappend ans [list set PATH $updatedpath]
                         }
                         if {[is_real_shell $shell] && $install_setshellstartup eq {y}} {
@@ -1366,7 +1433,7 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                 # cumulative use of modulespath then initrc is both are deployed
                 } elseif {$modspath_exinstalled && $modrc1_exinstalled} {
                     # specific result order obtained when updating manpath
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                         lappend ans [list set MANPATH $updatedmanpath]
                         lappend ans [list set LOADEDMODULES null]
                         lappend ans [list set MODULESHOME $moduleshome/init]
@@ -1384,7 +1451,7 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                         lappend ans [list set __MODULES_LMINIT $lminit_modspath_modrc1_exinstalled]
                         lappend ans [list set MODULES_SET_SHELL_STARTUP 0]
                         lappend ans [list set MODULES_SHELLS_WITH_KSH_FPATH "sh:bash"]
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                             lappend ans [list set PATH $updatedpath]
                         }
                         lappend ans [list unset __MODULES_AUTOINIT_INPROGRESS]
@@ -1397,7 +1464,7 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                         }
                         lappend ans [list set MODULES_CMD $modulecmd_path]
                         lappend ans [list set MODULES_SHELLS_WITH_KSH_FPATH "sh:bash"]
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                             lappend ans [list set PATH $updatedpath]
                         }
                         lappend ans [list set MODULES_ML 0]
@@ -1422,13 +1489,13 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                         lappend ans [list set MODULE_VERSION_STACK "(.*)"]
                     }
                     lappend ans [list set MODULES_CMD $modulecmd_path]
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                         if {$extra_sysmanpath} {
                             lappend ans [list set __MODULES_SHARE_MANPATH :1]
                         }
                         lappend ans [list set MANPATH $updatedmanpath]
                     }
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                         lappend ans [list set PATH $updatedpath]
                     }
                     if {[is_real_shell $shell] && $install_setshellstartup eq {y}} {
@@ -1453,13 +1520,13 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                         lappend ans [list set MODULE_VERSION_STACK "(.*)"]
                     }
                     lappend ans [list set MODULES_CMD $modulecmd_path]
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                         if {$extra_sysmanpath} {
                             lappend ans [list set __MODULES_SHARE_MANPATH :1]
                         }
                         lappend ans [list set MANPATH $updatedmanpath]
                     }
-                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                         lappend ans [list set PATH $updatedpath]
                     }
                     if {[is_real_shell $shell] && $install_setshellstartup eq {y}} {
@@ -1483,7 +1550,7 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                     set tserr $tserr_modrc_exinstalled
                 } elseif {!$insmodspath && $modrc1_exinstalled} {
                     # specific result order obtained when updating manpath
-                    if {$shell in {sh bash ksh zsh csh tcsh fish xonsh}} {
+                    if {$shell in {sh bash ksh zsh csh tcsh fish xonsh elvish}} {
                         if {$install_versioning eq "y"} {
                             lappend ans [list set MODULE_VERSION_STACK "(.*)"]
                         }
@@ -1494,7 +1561,7 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                             lappend ans [list set FPATH $install_initdir/ksh-functions]
                         }
                         lappend ans [list set MODULES_CMD $modulecmd_path]
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                             if {$extra_sysmanpath} {
                                 lappend ans [list set __MODULES_SHARE_MANPATH :1]
                             }
@@ -1506,7 +1573,7 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                         lappend ans [list set __MODULES_LMINIT $lminit_modrc1_exinstalled]
                         lappend ans [list set MODULES_SET_SHELL_STARTUP 0]
                         lappend ans [list set MODULES_SHELLS_WITH_KSH_FPATH "sh:bash"]
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                             lappend ans [list set PATH $updatedpath]
                         }
                         lappend ans [list unset __MODULES_AUTOINIT_INPROGRESS]
@@ -1519,7 +1586,7 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                         }
                         lappend ans [list set MODULES_CMD $modulecmd_path]
                         lappend ans [list set MODULES_SHELLS_WITH_KSH_FPATH "sh:bash"]
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                             lappend ans [list set PATH $updatedpath]
                         }
                         lappend ans [list set MODULES_ML 0]
@@ -1549,13 +1616,13 @@ if {(!$insmodspath || $modspath_exinstalled) && (!$insmodrc || $modrc_exinstalle
                         lappend ans [list ERR]
                         lappend ans [list [set "func_$shell"]]
                         lappend ans [list set MODULES_CMD $modulecmd_path]
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_manpath} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_manpath} {
                             if {$extra_sysmanpath} {
                                 lappend ans [list set __MODULES_SHARE_MANPATH :1]
                             }
                             lappend ans [list set MANPATH $updatedmanpath]
                         }
-                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh json} && $change_path} {
+                        if {$shell in {sh bash ksh zsh csh tcsh fish nu xonsh elvish json} && $change_path} {
                             lappend ans [list set PATH $updatedpath]
                         }
                         lappend ans [list unset __MODULES_AUTOINIT_INPROGRESS]
@@ -2228,6 +2295,34 @@ if {$is_stderr_tty && !$modrc1_exinstalled && !$initrc_exinstalled && !$modrc_ex
         testouterr_cmd_re xonsh autoinit $ans {}
 
         file delete $install_initdir/xonsh_completion
+    }
+
+    # create a simple init/elvish_completion
+    if {![file exists $install_initdir/elvish_completion]} {
+        set fid [open $install_initdir/elvish_completion a]
+        close $fid
+
+        set ans [list]
+        lappend ans [list [set func_elvish]]
+        lappend ans [list set MODULES_CMD $modulecmd_path]
+        if {$change_manpath} {
+            if {$extra_sysmanpath} {
+                lappend ans [list set __MODULES_SHARE_MANPATH :1]
+            }
+            lappend ans [list set MANPATH $updatedmanpath]
+        }
+        if {$change_path} {
+            lappend ans [list set PATH $updatedpath]
+        }
+        lappend ans [list unset __MODULES_AUTOINIT_INPROGRESS]
+        lappend ans [list set MODULESHOME $moduleshome]
+        lappend ans [list set LOADEDMODULES {}]
+        lappend ans [list set __MODULES_LMINIT {}]
+        lappend ans [list set MODULEPATH {}]
+        lappend ans [list [escre "nop ?(eval (slurp < '$install_initdir/elvish_completion'))"]]
+        testouterr_cmd_re elvish autoinit $ans {}
+
+        file delete $install_initdir/elvish_completion
     }
 } else {
     send_user "\tskipping completion script source tests\n"

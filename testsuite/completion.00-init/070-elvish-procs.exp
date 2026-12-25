@@ -1,0 +1,139 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		completion.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/25
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Defines the procedures driving Elvish completion. Completion is
+#			only available on interactive sessions, so shell is started on a
+#			terminal. Candidates are not read from its completion menu but
+#			fetched from the completer function by the script
+#			testsuite/bin/completion_test_elvish, used as run control file
+#		}C%
+#
+##############################################################################
+
+# start an interactive elvish session with the completion script under test
+# loaded
+proc completion_elvish_start {} {
+   global elvishbin elvishcompletion completion_elvish_spawn_id TCLSH\
+      MODULECMD env completionhome timeout spawn_out
+
+   # keep command history out of the one of the user running the tests
+   spawn env TESTSUITE_TCLSH=$TCLSH TESTSUITE_MODULECMD=$MODULECMD\
+      TESTSUITE_COMPFILE=$elvishcompletion TERM=xterm-256color $elvishbin -db\
+      $completionhome/elvish.db -sock $completionhome/elvish.sock -rc\
+      $env(TESTSUITEDIR)/bin/completion_test_elvish
+   set completion_elvish_spawn_id $spawn_id
+   match_max -i $spawn_id 200000
+   # command lines sent are not part of what is read back and not truncated
+   stty -echo rows 40 columns 500 < $spawn_out(slave,name)
+   completion_elvish_read
+}
+
+# get lines printed until end marker
+proc completion_elvish_read {} {
+   global completion_elvish_spawn_id completion_last_cmdline
+
+   set spawn_id $completion_elvish_spawn_id
+   set lines {}
+   expect {
+      -re {^(.*?)<END>\r*\n} {
+         foreach line [split $expect_out(1,string) \n] {
+            set line [string trimright $line \r]
+            if {$line ne {}} {
+               lappend lines $line
+            }
+         }
+      }
+      timeout {
+         unresolved {completion elvish does not answer}
+      }
+      eof {
+         unresolved {completion elvish has exited}
+      }
+   }
+   return $lines
+}
+
+# run a module command whose output is not asserted on
+proc completion_elvish_raw {line} {
+   send -i $::completion_elvish_spawn_id "!$line\r"
+   completion_elvish_read
+}
+
+# get candidates for a partial command line, without the space appended when
+# a word is fully completed
+proc completion_elvish_list {cmdline} {
+   set words {}
+   foreach word [completion_elvish_inline $cmdline] {
+      lappend words [string trimright $word { }]
+   }
+   return $words
+}
+
+# get candidates for a partial command line, followed by a space if shell
+# appends one when completing word
+proc completion_elvish_inline {cmdline} {
+   global completion_elvish_spawn_id completion_last_cmdline
+
+   set completion_last_cmdline $cmdline
+   send -i $completion_elvish_spawn_id "$cmdline\r"
+   return [completion_elvish_read]
+}
+
+# leave candidate queries to type commands at the prompt
+proc completion_elvish_prompt {} {
+   global completion_elvish_spawn_id
+
+   send -i $completion_elvish_spawn_id "\r"
+   completion_elvish_type {}
+}
+
+# type text at the prompt and submit it, then get value of environment variable
+proc completion_elvish_type {text {var LOADEDMODULES}} {
+   global completion_elvish_spawn_id completion_last_cmdline
+
+   set completion_last_cmdline $text
+   set spawn_id $completion_elvish_spawn_id
+   if {$text ne {}} {
+      # let shell complete the word then accept the candidate selected in its
+      # menu before submitting the command line
+      set timeout 1
+      foreach key [list $text \r \r] {
+         send -- $key
+         expect -re {.+} {exp_continue} timeout {}
+      }
+      set timeout 30
+   }
+   # marker is not found in the command line echoed by shell
+   send -- "echo '<V'ALUE'='(get-env $var)'>'\r"
+   expect {
+      -re {<VALUE=([^\r\n]*)>\r*\n} {
+         return $expect_out(1,string)
+      }
+      timeout {
+         unresolved "completion elvish does not answer to '$text'"
+      }
+   }
+}
+
+proc completion_elvish_close {} {
+   global completion_elvish_spawn_id
+
+   catch {close -i $completion_elvish_spawn_id}
+   catch {wait -i $completion_elvish_spawn_id}
+   unset completion_elvish_spawn_id
+}
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

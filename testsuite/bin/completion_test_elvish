@@ -1,0 +1,66 @@
+#!/usr/bin/env elvish
+#
+# COMPLETION_TEST_ELVISH, elvish driver for shell completion non-reg suite
+# Copyright (C) Modules Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+##########################################################################
+
+# This script is the run control file of an interactive session, the only kind
+# where completion is available. Read command lines from terminal. Print the
+# completion candidates Elvish gets for each of them, one per line, followed by
+# an end marker. Run the module command instead if line starts with an
+# exclamation mark. Let user type at the prompt when line is empty.
+
+use str
+
+# evaluate the completion script built rather than the one installed, in the
+# context where autoinit defines module functions
+var module~
+eval ((external $E:TESTSUITE_TCLSH) $E:TESTSUITE_MODULECMD elvish autoinit | slurp) &on-end={|ns|
+   set module~ = $ns[module~]
+   eval &ns=$ns (slurp < $E:TESTSUITE_COMPFILE)
+}
+
+fn print-candidates {|line|
+   var words = [(str:split ' ' $line)]
+   # shell strips quotes prior calling completer
+   $edit:completion:arg-completer[$words[0]] $@words | each {|cand|
+      var name suffix = $cand ''
+      if (not-eq (kind-of $cand) string) {
+         set name suffix = $cand[stem] $cand[code-suffix]
+      }
+      # shell filters the candidates
+      if (str:has-prefix $name $words[-1]) {
+         echo $name$suffix
+      }
+   }
+}
+
+echo '<END>'
+while $true {
+   var line = (read-line)
+   if (eq $line '') {
+      break
+   } elif (str:has-prefix $line '!') {
+      var _ @args = (str:split ' ' $line)
+      nop ?(module $@args)
+   } else {
+      print-candidates $line
+   }
+   echo '<END>'
+}
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

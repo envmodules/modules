@@ -70,8 +70,8 @@ program and has the shell evaluate the command's output. The first argument to
 The initialization scripts are kept in |file initdir_shell| where *<shell>* is
 the name of the sourcing shell. For example, a C Shell user sources the
 |file initdir_csh| script. The sh, csh, tcsh, bash, ksh, zsh, fish, cmd, pwsh,
-nu and xonsh shells are supported by :file:`modulecmd.tcl`. In addition,
-python, perl, ruby, tcl, cmake, r and lisp "shells" are supported which writes
+nu, xonsh and elvish shells are supported by :file:`modulecmd.tcl`. In
+addition, python, perl, ruby, tcl, cmake, r and lisp "shells" are supported which writes
 the environment changes to stdout as python, perl, ruby, tcl, lisp, r or cmake
 code. A description of the environment changes is written in JSON format when
 ``json`` is specified (see the :ref:`JSON output` section in the
@@ -143,6 +143,13 @@ Xonsh (xonsh):
      source \ |initdir|\ /xonsh.xsh
      module load modulefile modulefile ...
 
+Elvish (elvish):
+
+.. parsed-literal::
+
+     eval (slurp < \ |initdir|\ /elvish)
+     module load modulefile modulefile ...
+
 Perl:
 
 .. parsed-literal::
@@ -185,6 +192,12 @@ Xonsh with :subcmd:`autoinit` sub-command:
 .. parsed-literal::
 
      execx($(\ |libexecdir|\ /modulecmd.tcl xonsh autoinit))
+
+Elvish with :subcmd:`autoinit` sub-command:
+
+.. parsed-literal::
+
+     eval (\ |libexecdir|\ /modulecmd.tcl elvish autoinit | slurp)
 
 
 .. _Modulecmd startup:
@@ -646,15 +659,15 @@ switches are accepted:
 .. option:: --redirect
 
  Send message output to stdout instead of stderr. Only supported on sh, bash,
- ksh, zsh, fish, pwsh, nu and xonsh shells. On nu, messages are returned as
- the output of the command once it has ended.
+ ksh, zsh, fish, pwsh, nu, xonsh and elvish shells. On nu, messages are
+ returned as the output of the command once it has ended.
 
  .. only:: html or latex
 
     .. versionadded:: 5.1
 
     .. versionchanged:: 5.8
-       Support for nu and xonsh shells added
+       Support for nu, xonsh and elvish shells added
 
 .. option:: --silent, -s
 

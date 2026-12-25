@@ -1,0 +1,80 @@
+#!/usr/bin/env elvish
+#
+# INSTALL_TEST_ELVISH, elvish test script for install non-reg suite
+# Copyright (C) Modules Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+##########################################################################
+
+use str
+
+if (not-eq (count $args) (num 2)) {
+   # print usage message
+   echo 'Usage: '(src)[name]' initfile command[:command]' >&2
+   exit 1
+}
+
+var initfile cmdlist = $@args
+
+if (not ?(test -r $initfile)) {
+   echo 'Cannot read '$initfile >&2
+   exit 1
+}
+
+# source module init file
+var module~ ml~
+eval (slurp < $initfile) &on-end={|ns|
+   set module~ = $ns[module~]
+   set ml~ = $ns[ml~]
+}
+
+# execute command list
+var code = 0
+var cmd = $module~
+
+# run command, print the text it outputs and record its failure or its
+# negative answer
+fn run {|cmd @args|
+   var ok = ?($cmd $@args | each {|value|
+      if (eq $value $false) {
+         set code = 1
+      } elif (not-eq $value $true) {
+         echo $value
+      }
+   })
+   if (not $ok) {
+      set code = 1
+   }
+}
+
+for cmdargs [(str:split ':' $cmdlist)] {
+   # call ml command instead of module
+   if (eq $cmdargs ml) {
+      set cmd = $ml~
+   # run a command which is not module
+   } elif (str:has-prefix $cmdargs '!') {
+      var name @rest = (str:split ',' $cmdargs[1..])
+      run (external $name) $@rest
+   # if command equals to NOARG string, means call with no arg passed
+   } elif (eq $cmdargs NOARG) {
+      run $cmd
+   } else {
+      run $cmd (str:split ',' $cmdargs)
+   }
+}
+
+exit $code
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

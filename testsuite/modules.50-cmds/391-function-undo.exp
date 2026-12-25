@@ -80,6 +80,16 @@ lappend ans_json [list {{"op": "unset-function", "name": "testsuite4"}}]
 lappend ans_json [list {{"op": "unset-function", "name": "testsuite"}}]
 lappend ans_json [list {{"op": "unset-function", "name": "testsuite5"}}]
 
+set ans_elvish [list]
+lappend ans_elvish [list unset _LMFILES_]
+lappend ans_elvish [list unset LOADEDMODULES]
+lappend ans_elvish [list unset __MODULES_LMREFRESH]
+lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite2~''')}]
+lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite3~''')}]
+lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite4~''')}]
+lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite~''')}]
+lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite5~''')}]
+
 set ans_empty [list]
 lappend ans_empty [list unset _LMFILES_]
 lappend ans_empty [list unset LOADEDMODULES]
@@ -98,6 +108,8 @@ foreach sh $supported_shells {
         test_cmd "$sh" "unload $module" $ans_pwsh
     } elseif { $sh == "json" } {
         test_cmd "$sh" "unload $module" $ans_json
+    } elseif { $sh == "elvish" } {
+        test_cmd "$sh" "unload $module" $ans_elvish
     } else {
         test_cmd "$sh" "unload $module" $ans_empty
     }

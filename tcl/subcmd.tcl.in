@@ -2144,7 +2144,7 @@ proc cmdModuleAutoinit {} {
 
    # define Modules init script as shell startup file
    if {[getConf set_shell_startup] && [getState shelltype] in [list sh csh\
-      fish xonsh]} {
+      fish xonsh elvish]} {
       # setup ENV variables to get module defined in sub-shells (works for
       # 'sh' and 'ksh' in interactive mode and 'sh' (zsh-compat), 'bash' and
       # 'ksh' (zsh-compat) in non-interactive mode.
@@ -2152,7 +2152,7 @@ proc cmdModuleAutoinit {} {
       setenv BASH_ENV {@initdir@/bash}
    }
 
-   if {[getState shelltype] in {sh csh fish nu xonsh json}} {
+   if {[getState shelltype] in {sh csh fish nu xonsh elvish json}} {
       # add Modules bin directory to PATH if enabled but do not increase ref
       # counter variable if already there
       ##nagelfar ignore #26 Strange command
@@ -2202,6 +2202,10 @@ proc cmdModuleAutoinit {} {
          if {[getState shell] eq {xonsh}} {
             putsModfileCmd dummy "execx(open([getXonshString\
                $compfile]).read(), 'exec', globals())"
+         # completion can only be defined if shell provides its line editor
+         } elseif {[getState shell] eq {elvish}} {
+            putsModfileCmd dummy "nop ?(eval (slurp < [getElvishString\
+               $compfile]))"
          } else {
             putsModfileCmd dummy "source '$compfile';"
          }

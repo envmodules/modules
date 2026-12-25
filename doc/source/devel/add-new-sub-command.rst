@@ -49,9 +49,10 @@ New sub-command should be referred in the shell completion scripts.
 
 Files that should be edited to add reference to the new sub-command:
 
-- :file:`init/Makefile` (contains definitions to build *bash*, *tcsh* and
-  *xonsh* completion scripts)
+- :file:`init/Makefile` (contains definitions to build *bash*, *elvish*,
+  *tcsh* and *xonsh* completion scripts)
 - :file:`init/bash_completion.in`
+- :file:`init/elvish_completion.in`
 - :file:`init/fish_completion`
 - :file:`init/nu.in`
 - :file:`init/tcsh_completion.in`
