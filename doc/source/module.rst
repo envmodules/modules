@@ -73,7 +73,9 @@ sources the |file initdir_csh| script. The sh, csh, tcsh, bash, ksh,
 zsh, fish, cmd, pwsh and nu shells are supported by :file:`modulecmd.tcl`. In
 addition, python, perl, ruby, tcl, cmake, r and lisp "shells" are supported
 which writes the environment changes to stdout as python, perl, ruby, tcl,
-lisp, r or cmake code.
+lisp, r or cmake code. A description of the environment changes is written in
+JSON format when ``json`` is specified (see the :ref:`JSON output` section in
+the :ref:`modulecmd(1)` man page).
 
 Initialization may also be performed by directly calling the
 :subcmd:`autoinit` sub-command of the :file:`modulecmd.tcl` program.

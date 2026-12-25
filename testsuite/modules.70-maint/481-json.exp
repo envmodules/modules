@@ -1,0 +1,76 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.70-maint/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/25
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, append-path, is-avail, mod-to-sh
+#   Modulefiles:	puts, bad
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Test output specific to json mode
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+# characters not allowed as-is in a JSON string are escaped
+unsetenv_var FOO
+testouterr_cmd json "append-path FOO a\x1b\"b\\c\n\td" [list [list\
+    {{"op": "setenv", "name": "FOO", "value": "a\u001b\"b\\c\n\td"}}] [list OK\
+    nop]] {}
+
+# error is stated both in output and with exit code
+set tserr "$error_msgs: Unable to locate a modulefile for 'unk'"
+testall_cmd json "load unk" ERR $tserr 1
+
+# error raised by a sub-command that answers a question is not an answer
+testall_cmd json "ml is-avail" ERR "$error_msgs:\
+    Unexpected number of args for 'is-avail' command
+  Try 'module --help' for more information." 1
+
+# answer is returned as a result
+setenv_path_var MODULEPATH $modpath
+testall_cmd json "is-avail setenv/1.0" OK {} 0
+testall_cmd json "is-avail unk" ERR {} 0
+testall_cmd json "path setenv/1.0" [list [list text $modpath/setenv/1.0]] {} 0
+
+# content sent to stdout by modulefile is described, with one object per line
+# of content
+set ans [list]
+lappend ans [list set __MODULES_LMREFRESH puts/1]
+lappend ans [list set _LMFILES_ $modpath/puts/1]
+lappend ans [list set LOADEDMODULES puts/1]
+lappend ans [list set testsuite ok]
+lappend ans [list {{"op": "puts", "text": "stdout"}}]
+lappend ans [list {{"op": "puts", "text": "stderr"}}]
+lappend ans [list {{"op": "puts", "text": "stdoutstderrtextout1"}}]
+lappend ans [list {{"op": "puts", "text": "textout2textout3"}}]
+testouterr_cmd json "load puts/1" $ans "texterr1\ntexterr2texterr3"
+
+# messages are not mixed with the description of changes
+testouterr_cmd_re json "--redirect --version" OK "$warn_msgs: Unsupported\
+    option '--redirect' on json shell\n$vers_reportre"
+
+# describe changes from another shell
+testouterr_cmd sh "mod-to-sh json setenv/1.0" [list [list OK nop]]\
+    {{"op": "setenv", "name": "testsuite", "value": "yes"}}
+
+# get code for another shell from json mode
+testouterr_cmd json "mod-to-sh sh setenv/1.0" [list [list OK nop]]\
+    {testsuite='yes'; export testsuite;}
+
+
+#
+#  Cleanup
+#
+
+reset_test_env

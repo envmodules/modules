@@ -324,6 +324,8 @@ testouterr_cmd_re sh {exec-cmd xfunc arg} "(.*\n)*_mlexec='xfunc '\\\\''arg'\\\\
 testouterr_cmd_re sh {exec-cmd xalias} "(.*\n)*_mlexec='xalias';\ntest 0;" [msg_load shcmd/1.0]
 testouterr_cmd_re csh {exec-cmd xalias} "(.*\n)*set _mlexec = 'xalias';\ntest 0;" [msg_load shcmd/1.0]
 testouterr_cmd csh {exec-cmd xfunc} ERR "$error_msgs: No module provides 'xfunc' command"
+testouterr_cmd json {exec-cmd xalias} ERR "$error_msgs: No module provides 'xalias' command"
+testouterr_cmd json {exec-cmd xfunc} ERR "$error_msgs: No module provides 'xfunc' command"
 
 
 #
@@ -361,6 +363,16 @@ testouterr_cmd fish {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {
 set ans [list]
 lappend ans [list out {$_mlexec = '& xfoo ''a b'' ''it''''s'' ''$HOME'' ''*'' ''x!y'' ''back\slash'' ''"dq"'''}]
 testouterr_cmd pwsh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+
+# command line is described on json
+set ans [list]
+lappend ans [list {{"op": "exec-cmd", "command": "xfoo", "args": ["a b", "it's", "$HOME", "*", "x!y", "back\\slash", "\"dq\""]}}]
+lappend ans [list OK nop]
+testouterr_cmd json {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+set ans [list]
+lappend ans [list {{"op": "exec-cmd", "command": "xfoo", "args": []}}]
+lappend ans [list OK nop]
+testouterr_cmd json {exec-cmd xfoo} $ans {}
 
 # no argument and empty argument
 set ans [list]

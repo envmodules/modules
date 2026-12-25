@@ -168,6 +168,10 @@ foreach shell $supported_shells {
             lappend ans [list out {Unregister-ArgumentCompleter -CommandName cmd}]
             lappend ans [list out {Unregister-ArgumentCompleter -CommandName othercmd}]
         }
+        json {
+            lappend ans [list {{"op": "uncomplete", "name": "cmd"}}]
+            lappend ans [list {{"op": "uncomplete", "name": "othercmd"}}]
+        }
     }
     testouterr_cmd $shell "load $mod" $ans {}
 }

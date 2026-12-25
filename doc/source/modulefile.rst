@@ -990,7 +990,8 @@ the *modulefile* is being loaded.
   If a *shellname* is given, returns ``1`` if :file:`modulecmd.tcl`'s current
   shell is *shellname*, returns ``0`` otherwise. *shellname* can be: ``sh``,
   ``bash``, ``ksh``, ``zsh``, ``csh``, ``tcsh``, ``fish``, ``cmd``, ``pwsh``,
-  ``nu``, ``tcl``, ``perl``, ``python``, ``ruby``, ``lisp``, ``cmake``, ``r``.
+  ``nu``, ``tcl``, ``perl``, ``python``, ``ruby``, ``lisp``, ``cmake``, ``r``,
+  ``json``.
 
  **module-info shelltype** [shelltypename]
 
@@ -1003,7 +1004,8 @@ the *modulefile* is being loaded.
   If a *shelltypename* is given, returns ``1`` if :file:`modulecmd.tcl`'s
   current shell type is *shelltypename*, returns ``0`` otherwise.
   *shelltypename* can be: ``sh``, ``csh``, ``fish``, ``cmd``, ``pwsh``,
-  ``nu``, ``tcl``, ``perl``, ``python``, ``ruby``, ``lisp``, ``cmake``, ``r``.
+  ``nu``, ``tcl``, ``perl``, ``python``, ``ruby``, ``lisp``, ``cmake``, ``r``,
+  ``json``.
 
  **module-info specified**
 
@@ -2755,7 +2757,8 @@ Shell support
 The :file:`modulecmd.tcl` program that evaluates *modulefiles* supports a
 variety of shells or languages: *sh* family shells (*sh*, *bash*, *ksh* and
 *zsh*), *csh* family shells (*csh* and *tcsh*), *fish*, *cmd*, *pwsh*,
-*nu*, *python*, *perl*, *ruby*, *tcl*, *cmake*, *r*, and *lisp*.
+*nu*, *python*, *perl*, *ruby*, *tcl*, *cmake*, *r*, and *lisp*. A *json*
+output is also available.
 
 Modulefiles produce environment changes when evaluated, like defining an
 environment variable. The :file:`modulecmd.tcl` program outputs the
@@ -2764,6 +2767,8 @@ by the :command:`module` alias or function to update the current environment.
 On *nu*, which is not able to evaluate code, the program outputs a description
 of the changes that is applied by the :command:`envmodule` command. The shell
 code a modulefile sends to stdout with ``puts`` is ignored on this shell.
+With *json*, all changes are described for the calling program to process them
+(see the :ref:`JSON output` section in the :ref:`modulecmd(1)` man page).
 
 Depending on the "shell" kind, not all the environment changes that can be
 defined in modulefiles are supported. The following table summarizes the
@@ -2811,6 +2816,8 @@ changes that are supported by the shells supported by :file:`modulecmd.tcl`.
 | r      | x                     |                      |                         |                     | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 | lisp   | x                     |                      |                         |                     | x              | x                   | x              |
++--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
+| json   | x                     | x                    | x                       | x                   | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 
 The :mfcmd:`source-sh` command evaluates a shell script and produces the

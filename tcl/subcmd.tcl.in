@@ -2152,7 +2152,7 @@ proc cmdModuleAutoinit {} {
       setenv BASH_ENV {@initdir@/bash}
    }
 
-   if {[getState shelltype] in {sh csh fish nu}} {
+   if {[getState shelltype] in {sh csh fish nu json}} {
       # add Modules bin directory to PATH if enabled but do not increase ref
       # counter variable if already there
       ##nagelfar ignore #26 Strange command
@@ -3146,8 +3146,9 @@ proc cmdModuleSpider {show_oneperline show_mtime show_filter search_filter\
 # function or alias run this command with the arguments passed
 proc cmdModuleExecCmd {cmd args} {
    checkCmdName $cmd
-   # shells whose module function or alias is able to run a command line
-   if {[getState shelltype] ni {sh csh fish pwsh}} {
+   # shells whose module function or alias is able to run a command line, json
+   # only describes this command line
+   if {[getState shelltype] ni {sh csh fish pwsh json}} {
       knerror "Command 'exec-cmd' not supported on [getState shell] shell"
    }
    # no shell function or batch file runs a command line on this platform
