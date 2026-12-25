@@ -126,7 +126,24 @@ def --wrapped _envmodule_list [...args: string] {
          _envmodule_run [$args.0 --redirect --color=never -s -t ...($args | skip 1)]
       } | default '' | lines
          | where $it !~ '(:|^No (named|stash) collection\.|(Named|Stash) collection list)$'
+         # names holding special characters are reported enclosed in quotes
+         | str replace --regex "^'(.*)'(/?)$" '$1$2'
    } catch { [] }
+}
+
+# Shell inserts candidates as is on the command line: quote those that are not
+# only made of safe characters to prevent the code they may hold from being
+# evaluated
+def _envmodule_quote [name: string, opened_quote: string] {
+   if $name =~ '^[\w@%+=:,./~-]+$' {
+      $name
+   } else if $opened_quote == '"' or "'" in $name {
+      # only this kind of string supports every character
+      '"' + ($name | str replace --all '\' '\\'
+         | str replace --all '"' '\"') + '"'
+   } else {
+      $"'($name)'"
+   }
 }
 
 def _envmodule_loaded [] {
@@ -151,7 +168,10 @@ def _envmodule_not_yet_loaded [cur: string] {
 # to let shell complete file names.
 def _envmodule_complete [context: string] {
    let words = ($context | str trim --left | split row --regex '\s+')
-   let cur = ($words | last)
+   # quote opened by user is not part of the searched name
+   let opened_quote = ($words | last | parse --regex "^(?<quote>[\"'`])"
+      | get 0?.quote? | default '')
+   let cur = ($words | last | str replace --regex "^[\"'`]" '')
    let is_ml = ($words.0 == 'ml')
    let aliases = ($env.MODULES_SUBCMD_ALIAS? | default '' | split row ':'
       | parse --regex '^(?<name>[A-Za-z0-9_][A-Za-z0-9_-]*)=(?<target>[a-z][a-z-]*)$'
@@ -237,8 +257,10 @@ def _envmodule_complete [context: string] {
    if $candidates != null and ($cur =~ '^[~./]') and ($candidates
       | where ($it | str starts-with $cur) | is-empty) {
       null
-   } else {
-      $candidates
+   } else if $candidates != null {
+      # control characters could tamper with terminal when displayed
+      $candidates | where $it !~ '\p{Cc}'
+         | each {|name| _envmodule_quote $name $opened_quote }
    }
 }
 
