@@ -76,6 +76,8 @@ if { [module-info shell sh] } {
     set sh "pwsh"
 } elseif { [module-info shell nu] } {
     set sh "nu"
+} elseif { [module-info shell json] } {
+    set sh "json"
 } else {
     set sh "unknown"
 }
@@ -113,6 +115,8 @@ if { [module-info shelltype sh] } {
     set sht "pwsh"
 } elseif { [module-info shelltype nu] } {
     set sht "nu"
+} elseif { [module-info shelltype json] } {
+    set sht "json"
 } else {
     set sht "unknown"
 }

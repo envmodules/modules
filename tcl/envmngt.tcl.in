@@ -50,12 +50,12 @@ proc renderTrue {} {
    renderBool 1
 }
 
-# Render a change to apply on nu shell, which cannot evaluate generated code:
-# a JSON object is output on its own line for each change and the module shell
-# command, defined in initialization script, applies the changes described.
-# Object is made of the operation name and the key and value pairs passed as
-# argument, whose values are all strings.
-proc renderNuChange {op args} {
+# Describe a change to apply rather than render the code applying it, for the
+# json output and for nu shell which cannot evaluate generated code: a JSON
+# object is output on its own line for each change. Object is made of the
+# operation name and the key and value pairs passed as argument, whose values
+# are all strings.
+proc renderJsonChange {op args} {
    set json "{\"op\": \"$op\""
    foreach {key val} $args {
       append json ", \"$key\": [formatStringToJson $val]"
@@ -64,16 +64,17 @@ proc renderNuChange {op args} {
    lappend ::g_shcode_out "$json}"
 }
 
-# Same as renderNuChange for a boolean value
-proc renderNuBool {op bool} {
+# Same as renderJsonChange for a boolean value
+proc renderJsonBool {op bool} {
    lappend ::g_shcode_out "{\"op\": \"$op\", \"value\": [expr {$bool ?\
       {true} : {false}}]}"
 }
 
 # render a boolean value most of the time through a variable assignment that
 # will be looked at in the shell module function calling modulecmd.tcl to
-# return in turns a boolean status. Except for python, cmake, pwsh and nu, the
-# value assigned to variable is also returned as the entire rendering status
+# return in turns a boolean status. Except for python, cmake, pwsh, nu and
+# json, the value assigned to variable is also returned as the entire
+# rendering status
 proc renderBool {bool} {
    # code rendering false value then code rendering true value
    switch -- [getState shelltype] {
@@ -112,10 +113,10 @@ proc renderBool {bool} {
             -Scope Global} {Set-Variable -Name "_mlstatus" -Value $true\
             -Scope Global}]
       }
-      nu {
+      nu - json {
          # sub-commands that answer a question return the answer as a result
          # to distinguish it from the status of the other sub-commands
-         renderNuBool [expr {[getState error_count] == 0 && [info\
+         renderJsonBool [expr {[getState error_count] == 0 && [info\
             exists ::g_return_bool] ? {result} : {status}}] $bool
          return
       }
@@ -168,8 +169,8 @@ proc renderText {text} {
          lappend ::g_shcode_out "Set-Variable -Name \"_mlstatus\" -Value\
             '$text' -Scope Global"
       }
-      nu {
-         renderNuChange result value [join $text \n]
+      nu - json {
+         renderJsonChange result value [join $text \n]
       }
    }
 }
@@ -211,6 +212,15 @@ proc renderExecCmd {cmd args} {
             append line " '[string map {' ''} $arg]'"
          }
          lappend ::g_shcode_out "\$_mlexec = '[string map {' ''} $line]'"
+      }
+      json {
+         set json_args {}
+         foreach arg $args {
+            lappend json_args [formatStringToJson $arg]
+         }
+         ##nagelfar ignore #2 Unescaped close brace
+         lappend ::g_shcode_out "{\"op\": \"exec-cmd\", \"command\":\
+            [formatStringToJson $cmd], \"args\": \[[join $json_args {, }]\]}"
       }
    }
 }
@@ -264,8 +274,33 @@ proc renderXResourceMerge {xrdb var val} {
          set res [charEscaped $res {\\'}]
          lappend ::g_shcode_out "system('$xrdb -merge', input='$res')"
       }
-      nu {
-         renderNuChange xrdb-merge command $xrdb input $res
+      nu - json {
+         renderJsonChange xrdb-merge command $xrdb input $res
+      }
+   }
+}
+
+# Render content sent to stdout by modulefiles, provided as a list of newline
+# flag and message pairs. A message without newline is continued by next one.
+proc renderStdoutPuts {puts_list} {
+   set out_list {}
+   foreach {newline msg} $puts_list {
+      append outmsg $msg
+      if {$newline} {
+         lappend out_list $outmsg
+         unset outmsg
+      }
+   }
+   # add last remaining message
+   if {[info exists outmsg]} {
+      lappend out_list $outmsg
+   }
+
+   foreach out $out_list {
+      if {[isStateEqual shell json]} {
+         renderJsonChange puts text $out
+      } else {
+         lappend ::g_shcode_out $out
       }
    }
 }
@@ -302,17 +337,7 @@ proc renderSettings {} {
 
    # send pre content deferred during modulefile interpretation
    if {[info exists ::g_prestdoutPuts]} {
-      foreach {newline msg} $::g_prestdoutPuts {
-         append outmsg $msg
-         if {$newline} {
-            lappend g_shcode_out $outmsg
-            unset outmsg
-         }
-      }
-      # add last remaining message
-      if {[info exists outmsg]} {
-         lappend g_shcode_out $outmsg
-      }
+      renderStdoutPuts $::g_prestdoutPuts
    }
 
    if {[getState autoinit]} {
@@ -406,8 +431,8 @@ proc renderSettings {} {
                   set val [charEscaped $::env($var) ']
                   lappend g_shcode_out "\$env:$var = '$val'"
                }
-               nu {
-                  renderNuChange setenv name $var value $::env($var)
+               nu - json {
+                  renderJsonChange setenv name $var value $::env($var)
                }
             }
          }
@@ -451,8 +476,8 @@ proc renderSettings {} {
                   lappend g_shcode_out "Remove-Item -Path env:$var\
                      -ErrorAction SilentlyContinue"
                }
-               nu {
-                  renderNuChange unsetenv name $var
+               nu - json {
+                  renderJsonChange unsetenv name $var
                }
             }
          }
@@ -489,6 +514,9 @@ proc renderSettings {} {
                pwsh {
                   lappend g_shcode_out "function global:$var { $val }"
                }
+               json {
+                  renderJsonChange set-alias name $var value $val
+               }
             }
          }
          del {
@@ -508,6 +536,9 @@ proc renderSettings {} {
                pwsh {
                   lappend g_shcode_out "Remove-Item -Path function:$var\
                      -ErrorAction SilentlyContinue"
+               }
+               json {
+                  renderJsonChange unset-alias name $var
                }
             }
          }
@@ -532,6 +563,10 @@ proc renderSettings {} {
                pwsh {
                   lappend g_shcode_out "function global:$funcname { $val }"
                }
+               json {
+                  renderJsonChange set-function name $funcname body\
+                     $::g_Functions($funcname)
+               }
             }
          }
          del {
@@ -547,6 +582,9 @@ proc renderSettings {} {
                   lappend g_shcode_out "Remove-Item -Path function:$funcname\
                      -ErrorAction SilentlyContinue"
                }
+               json {
+                  renderJsonChange unset-function name $funcname
+               }
             }
          }
       }
@@ -555,8 +593,10 @@ proc renderSettings {} {
       switch -- $g_stateCompletes($compname) {
          new {
             foreach {compshell body} $::g_Completes($compname) {
-               # skip definition not made for current shell
-               if {$compshell eq [getState shell]} {
+               # skip definition not made for current shell, json describes
+               # the definitions made for every shell
+               if {$compshell eq [getState shell] || [isStateEqual shell\
+                  json]} {
                   switch -- [getState shell] {
                      bash {
                         lappend g_shcode_out "complete $body $compname;"
@@ -576,6 +616,11 @@ proc renderSettings {} {
                         lappend g_shcode_out "Register-ArgumentCompleter\
                            -CommandName $compname -ScriptBlock { $body }"
                      }
+                     json {
+                        ##nagelfar ignore #2 Found constant
+                        renderJsonChange complete name $compname shell\
+                           $compshell body $body
+                     }
                   }
                }
             }
@@ -594,6 +639,9 @@ proc renderSettings {} {
                pwsh {
                   lappend g_shcode_out "Unregister-ArgumentCompleter\
                      -CommandName $compname"
+               }
+               json {
+                  renderJsonChange uncomplete name $compname
                }
             }
          }
@@ -651,8 +699,8 @@ proc renderSettings {} {
                   set var [charEscaped $var {\\'}]
                   lappend g_shcode_out "system('$xrdb -merge $var')"
                }
-               nu {
-                  renderNuChange xrdb-merge command $xrdb file $var
+               nu - json {
+                  renderJsonChange xrdb-merge command $xrdb file $var
                }
             }
          } else {
@@ -715,8 +763,8 @@ proc renderSettings {} {
          pwsh {
             lappend g_shcode_out "Set-Location '$::g_changeDir'"
          }
-         nu {
-            renderNuChange chdir path $::g_changeDir
+         nu - json {
+            renderJsonChange chdir path $::g_changeDir
          }
       }
       # cannot change current directory of cmake "shell"
@@ -744,23 +792,16 @@ proc renderSettings {} {
          r {
             lappend g_shcode_out "Sys.umask('$::g_changeUmask')"
          }
+         json {
+            renderJsonChange umask value $::g_changeUmask
+         }
       }
       # tcl, cmake, cmd, pwsh and nu have no mean to change their own mask
    }
 
    # send content deferred during modulefile interpretation
    if {[info exists ::g_stdoutPuts]} {
-      foreach {newline msg} $::g_stdoutPuts {
-         append outmsg $msg
-         if {$newline} {
-            lappend g_shcode_out $outmsg
-            unset outmsg
-         }
-      }
-      # add last remaining message
-      if {[info exists outmsg]} {
-         lappend g_shcode_out $outmsg
-      }
+      renderStdoutPuts $::g_stdoutPuts
    }
 
    # record command line to run once environment changes are applied
@@ -791,8 +832,8 @@ proc renderSettings {} {
    } elseif {[getState return_false]} {
       reportDebug {false value should be returned.}
       renderFalse
-   } elseif {$has_rendered || ([isStateEqual shell nu] && [info exists\
-      ::g_return_bool])} {
+   } elseif {$has_rendered || ([getState shelltype] in {nu json} && [info\
+      exists ::g_return_bool])} {
       # finish with true statement if something has been put
       renderTrue
    }
@@ -1535,6 +1576,10 @@ ml <- function(...){
          # shell commands are defined by initialization script, as they
          # cannot be defined from the evaluation of another command. only
          # the initial environment changes are produced
+      }
+      json {
+         # no shell command to define, only describe the initial environment
+         # changes
       }
    }
 

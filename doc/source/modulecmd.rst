@@ -28,7 +28,9 @@ The :command:`module` shell function or wrapper script invokes
 environment changes.
 
 The following shells are supported: sh, csh, tcsh, bash, ksh, zsh, fish, cmd,
-pwsh, nu, python, perl, ruby, tcl, cmake, r and lisp.
+pwsh, nu, python, perl, ruby, tcl, cmake, r and lisp. In addition, ``json`` can
+be specified as *shell* to get a description of the environment changes rather
+than code (see `JSON output`_ section).
 
 See the :ref:`modulecmd startup`, :ref:`command line switches` and
 :ref:`module sub-commands` sections in the :ref:`module(1)` man page.
@@ -36,6 +38,83 @@ See the :ref:`modulecmd startup`, :ref:`command line switches` and
 Direct invocation of :command:`modulecmd` is primarily intended for debugging
 and advanced usage. End users should normally use the :command:`module`
 command instead.
+
+.. _JSON output:
+
+JSON OUTPUT
+-----------
+
+When *shell* is ``json``, :command:`modulecmd.tcl` writes to standard output a
+structured description of the environment changes. It enables any program to
+apply or analyze these changes without having to evaluate shell code.
+
+Output is made of one JSON object per line. Each object describes an operation,
+named by its ``op`` key. Operations have to be applied in the order they are
+output.
+
++--------------------+---------------------------+----------------------------------+
+| ``op``             | Other keys                | Operation                        |
++====================+===========================+==================================+
+| ``setenv``         | ``name``, ``value``       | Set environment variable         |
++--------------------+---------------------------+----------------------------------+
+| ``unsetenv``       | ``name``                  | Unset environment variable       |
++--------------------+---------------------------+----------------------------------+
+| ``set-alias``      | ``name``, ``value``       | Define shell alias               |
++--------------------+---------------------------+----------------------------------+
+| ``unset-alias``    | ``name``                  | Remove shell alias               |
++--------------------+---------------------------+----------------------------------+
+| ``set-function``   | ``name``, ``body``        | Define shell function            |
++--------------------+---------------------------+----------------------------------+
+| ``unset-function`` | ``name``                  | Remove shell function            |
++--------------------+---------------------------+----------------------------------+
+| ``complete``       | ``name``, ``shell``,      | Define completion of command     |
+|                    | ``body``                  | ``name`` for ``shell``           |
++--------------------+---------------------------+----------------------------------+
+| ``uncomplete``     | ``name``                  | Remove completion of command     |
++--------------------+---------------------------+----------------------------------+
+| ``chdir``          | ``path``                  | Change current working directory |
++--------------------+---------------------------+----------------------------------+
+| ``umask``          | ``value``                 | Set file mode creation mask, an  |
+|                    |                           | octal number                     |
++--------------------+---------------------------+----------------------------------+
+| ``xrdb-merge``     | ``command`` and either    | Run ``xrdb`` command to merge a  |
+|                    | ``file`` or ``input``     | file or a string                 |
++--------------------+---------------------------+----------------------------------+
+| ``puts``           | ``text``                  | Content sent to stdout by a      |
+|                    |                           | modulefile                       |
++--------------------+---------------------------+----------------------------------+
+| ``exec-cmd``       | ``command``, ``args``     | Run command, once the other      |
+|                    |                           | changes are applied              |
++--------------------+---------------------------+----------------------------------+
+| ``result``         | ``value``                 | Value returned by sub-command, a |
+|                    |                           | string or a boolean              |
++--------------------+---------------------------+----------------------------------+
+| ``status``         | ``value``                 | Whether sub-command succeeded, a |
+|                    |                           | boolean                          |
++--------------------+---------------------------+----------------------------------+
+
+All values are strings, except ``args`` which is an array of strings and the
+boolean values mentioned above.
+
+::
+
+    $ modulecmd json load foo/1.0
+    {"op": "setenv", "name": "FOO", "value": "bar"}
+    {"op": "setenv", "name": "LOADEDMODULES", "value": "foo/1.0"}
+    {"op": "set-alias", "name": "foo", "value": "foo.sh --verbose"}
+    {"op": "status", "value": true}
+
+The last object is either a ``result`` or a ``status``. Nothing is output if
+sub-command succeeds with neither a change to apply nor a value to return.
+Changes described prior to a ``false`` status have to be applied: they were made
+before the error occurred.
+
+Messages are written to standard error. The exit status is the same as for the
+other shells.
+
+.. only:: html or latex
+
+    .. versionadded:: 5.8
 
 EXIT STATUS
 -----------

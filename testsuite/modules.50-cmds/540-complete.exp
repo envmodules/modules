@@ -142,6 +142,16 @@ foreach shell $supported_shells {
             lappend ans [list out {Register-ArgumentCompleter -CommandName cmd\
                 -ScriptBlock { some arg list for pwsh }}]
         }
+        json {
+            # definitions made for every shell are described
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "bash", "body": "-o default -F _cmd"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "tcsh", "body": "some arg list for tcsh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "fish", "body": "some arg list for fish"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "fish", "body": "other arg list for fish"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "zsh", "body": "some arg list for zsh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "unksh", "body": "some arg list for unksh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "pwsh", "body": "some arg list for pwsh"}}]
+        }
     }
     testouterr_cmd $shell "load $mod" $ans {}
 }
@@ -168,6 +178,9 @@ foreach shell $supported_shells {
         pwsh {
             lappend ans [list out {Unregister-ArgumentCompleter -CommandName cmd}]
         }
+        json {
+            lappend ans [list {{"op": "uncomplete", "name": "cmd"}}]
+        }
     }
     testouterr_cmd $shell "unload $mod" $ans {}
 }
@@ -193,6 +206,17 @@ foreach shell $supported_shells {
             set ans [list]
             lappend ans [list out {Register-ArgumentCompleter -CommandName cmd\
                 -ScriptBlock { some arg list for pwsh }}]
+        }
+        json {
+            set ans [list]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "bash", "body": "-o default -F _cmd"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "tcsh", "body": "some arg list for tcsh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "fish", "body": "some arg list for fish"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "fish", "body": "other arg list for fish"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "zsh", "body": "some arg list for zsh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "unksh", "body": "some arg list for unksh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "pwsh", "body": "some arg list for pwsh"}}]
+            lappend ans [list OK nop]
         }
         default {
             set ans [list [list OK nop]]
@@ -271,6 +295,10 @@ foreach shell $supported_shells {
                 -ScriptBlock { some arg list for shell }}]
             lappend ans [list out {Register-ArgumentCompleter -CommandName cmd\
                 -ScriptBlock { other arg list for shell }}]
+        }
+        json {
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "json", "body": "some arg list for shell"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "json", "body": "other arg list for shell"}}]
         }
     }
     testouterr_cmd $shell "load $mod" $ans {}

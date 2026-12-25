@@ -95,6 +95,17 @@ lappend ans_pwsh [list function global:testsuite4 "{" "$function2_pwsh" "}"]
 lappend ans_pwsh [list function global:testsuite "{" "$function_pwsh" "}"]
 lappend ans_pwsh [list function global:testsuite5 "{" "$function3_pwsh" "}"]
 
+# function body is described as written in modulefile
+set ans_json [list]
+lappend ans_json [list set __MODULES_LMREFRESH $module]
+lappend ans_json [list set _LMFILES_ $modulefile]
+lappend ans_json [list set LOADEDMODULES $module]
+lappend ans_json [list {{"op": "set-function", "name": "testsuite2", "body": "\n    echo $1\n "}}]
+lappend ans_json [list {{"op": "set-function", "name": "testsuite3", "body": "\n    echo $1; \n"}}]
+lappend ans_json [list {{"op": "set-function", "name": "testsuite4", "body": "echo $1;"}}]
+lappend ans_json [list {{"op": "set-function", "name": "testsuite", "body": "eval $(echo cd $1)"}}]
+lappend ans_json [list {{"op": "set-function", "name": "testsuite5", "body": "\n    echo $1\n    echo $2\n; "}}]
+
 lappend ans_unsh [list set _LMFILES_ $modulefile]
 lappend ans_unsh [list set LOADEDMODULES $module]
 lappend ans_unsh [list unset "-g" testsuite]
@@ -114,6 +125,8 @@ foreach sh $supported_shells {
         test_cmd "$sh" "load $module" $ans_sh
     } elseif {$sh eq "pwsh"} {
         test_cmd "$sh" "load $module" $ans_pwsh
+    } elseif {$sh eq "json"} {
+        test_cmd "$sh" "load $module" $ans_json
     } else {
         test_cmd "$sh" "load $module" $ans_empty
     }

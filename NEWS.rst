@@ -208,6 +208,12 @@ Modules 5.8.0 (not yet released)
   applied by these commands. Environment variable changes, :mfcmd:`chdir` and
   :mfcmd:`x-resource` are supported. (fix issue #758)
 * Doc: add :ref:`new-shell-support` design notes.
+* Add ``json`` output mode to :file:`modulecmd.tcl` to get a structured
+  description of the environment changes rather than shell code. All kind of
+  changes are described, one JSON object per line: environment variables,
+  shell aliases, shell functions, completions, X11 resources, current working
+  directory, file mode creation mask, content sent to stdout and command line
+  to run. See :ref:`JSON output`.
 
 
 .. _5.7 release notes:
