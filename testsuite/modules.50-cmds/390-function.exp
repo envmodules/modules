@@ -106,6 +106,18 @@ lappend ans_json [list {{"op": "set-function", "name": "testsuite4", "body": "ec
 lappend ans_json [list {{"op": "set-function", "name": "testsuite", "body": "eval $(echo cd $1)"}}]
 lappend ans_json [list {{"op": "set-function", "name": "testsuite5", "body": "\n    echo $1\n    echo $2\n; "}}]
 
+# body is evaluated when function is called
+set ans_elvish [list]
+lappend ans_elvish [list set __MODULES_LMREFRESH $module]
+lappend ans_elvish [list set _LMFILES_ $modulefile]
+lappend ans_elvish [list set LOADEDMODULES $module]
+lappend ans_elvish [list {nop ?(eval 'fn f {|@args| eval ''echo $1'' }; edit:add-var ''testsuite2~'' $f~')}]
+lappend ans_elvish [list {nop ?(eval 'fn f {|@args| eval ''echo $1'' }; edit:add-var ''testsuite3~'' $f~')}]
+lappend ans_elvish [list {nop ?(eval 'fn f {|@args| eval ''echo $1'' }; edit:add-var ''testsuite4~'' $f~')}]
+lappend ans_elvish [list {nop ?(eval 'fn f {|@args| eval ''eval $(echo cd $1)'' }; edit:add-var ''testsuite~'' $f~')}]
+lappend ans_elvish [list {nop ?(eval 'fn f {|@args| eval ''echo $1
+    echo $2'' }; edit:add-var ''testsuite5~'' $f~')}]
+
 lappend ans_unsh [list set _LMFILES_ $modulefile]
 lappend ans_unsh [list set LOADEDMODULES $module]
 lappend ans_unsh [list unset "-g" testsuite]
@@ -127,6 +139,8 @@ foreach sh $supported_shells {
         test_cmd "$sh" "load $module" $ans_pwsh
     } elseif {$sh eq "json"} {
         test_cmd "$sh" "load $module" $ans_json
+    } elseif {$sh eq {elvish}} {
+        test_cmd "$sh" "load $module" $ans_elvish
     } else {
         test_cmd "$sh" "load $module" $ans_empty
     }

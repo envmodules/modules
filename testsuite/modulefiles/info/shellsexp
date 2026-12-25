@@ -80,6 +80,8 @@ if { [module-info shell sh] } {
     set sh "json"
 } elseif { [module-info shell xonsh] } {
     set sh "xonsh"
+} elseif { [module-info shell elvish] } {
+    set sh "elvish"
 } else {
     set sh "unknown"
 }
@@ -121,6 +123,8 @@ if { [module-info shelltype sh] } {
     set sht "json"
 } elseif { [module-info shelltype xonsh] } {
     set sht "xonsh"
+} elseif { [module-info shelltype elvish] } {
+    set sht "elvish"
 } else {
     set sht "unknown"
 }

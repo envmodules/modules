@@ -28,9 +28,9 @@ to supplement or replace the shared modulefiles.
 
 Modules can be loaded and unloaded dynamically and atomically, in an clean
 fashion. All popular shells are supported, including bash, ksh, zsh, sh, csh,
-tcsh, fish, cmd, pwsh, nu, xonsh, as well as some scripting languages such as
-tcl, perl, python, ruby, cmake and r. Environment changes can also be output
-in JSON format.
+tcsh, fish, cmd, pwsh, nu, xonsh, elvish, as well as some scripting languages
+such as tcl, perl, python, ruby, cmake and r. Environment changes can also be
+output in JSON format.
 
 Modules are useful in managing different versions of applications. Modules
 can also be bundled into meta-modules that will load an entire suite of

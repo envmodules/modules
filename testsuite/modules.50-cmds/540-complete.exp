@@ -142,6 +142,9 @@ foreach shell $supported_shells {
             lappend ans [list out {Register-ArgumentCompleter -CommandName cmd\
                 -ScriptBlock { some arg list for pwsh }}]
         }
+        elvish {
+            lappend ans [list {nop ?(eval 'set edit:completion:arg-completer[''cmd''] = {|@words| eval ''put ''''some arg'''' list'' }')}]
+        }
         json {
             # definitions made for every shell are described
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "bash", "body": "-o default -F _cmd"}}]
@@ -151,6 +154,7 @@ foreach shell $supported_shells {
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "zsh", "body": "some arg list for zsh"}}]
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "unksh", "body": "some arg list for unksh"}}]
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "pwsh", "body": "some arg list for pwsh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "elvish", "body": "put 'some arg' list"}}]
         }
     }
     testouterr_cmd $shell "load $mod" $ans {}
@@ -177,6 +181,9 @@ foreach shell $supported_shells {
         }
         pwsh {
             lappend ans [list out {Unregister-ArgumentCompleter -CommandName cmd}]
+        }
+        elvish {
+            lappend ans [list {nop ?(eval 'del edit:completion:arg-completer[''cmd'']')}]
         }
         json {
             lappend ans [list {{"op": "uncomplete", "name": "cmd"}}]
@@ -207,6 +214,11 @@ foreach shell $supported_shells {
             lappend ans [list out {Register-ArgumentCompleter -CommandName cmd\
                 -ScriptBlock { some arg list for pwsh }}]
         }
+        elvish {
+            set ans [list]
+            lappend ans [list {nop ?(eval 'set edit:completion:arg-completer[''cmd''] = {|@words| eval ''put ''''some arg'''' list'' }')}]
+            lappend ans [list OK nop]
+        }
         json {
             set ans [list]
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "bash", "body": "-o default -F _cmd"}}]
@@ -216,6 +228,7 @@ foreach shell $supported_shells {
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "zsh", "body": "some arg list for zsh"}}]
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "unksh", "body": "some arg list for unksh"}}]
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "pwsh", "body": "some arg list for pwsh"}}]
+            lappend ans [list {{"op": "complete", "name": "cmd", "shell": "elvish", "body": "put 'some arg' list"}}]
             lappend ans [list OK nop]
         }
         default {
@@ -247,6 +260,7 @@ complete\tfish cmd {other arg list for fish}
 complete\tzsh cmd {some arg list for zsh}
 complete\tunksh cmd {some arg list for unksh}
 complete\tpwsh cmd {some arg list for pwsh}
+complete\telvish cmd {put 'some arg' list}
 $modlin"
 testouterr_cmd_re bash "display $mod" OK $tserr
 testouterr_cmd_re sh "display $mod" OK $tserr
@@ -295,6 +309,10 @@ foreach shell $supported_shells {
                 -ScriptBlock { some arg list for shell }}]
             lappend ans [list out {Register-ArgumentCompleter -CommandName cmd\
                 -ScriptBlock { other arg list for shell }}]
+        }
+        elvish {
+            lappend ans [list {nop ?(eval 'set edit:completion:arg-completer[''cmd''] = {|@words| eval ''some arg list for shell'' }')}]
+            lappend ans [list {nop ?(eval 'set edit:completion:arg-completer[''cmd''] = {|@words| eval ''other arg list for shell'' }')}]
         }
         json {
             lappend ans [list {{"op": "complete", "name": "cmd", "shell": "json", "body": "some arg list for shell"}}]

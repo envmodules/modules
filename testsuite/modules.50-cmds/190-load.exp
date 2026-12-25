@@ -225,8 +225,8 @@ append out_interr \n\n[msg_load $badmod/before [msg_moderr "$msg_invcmdname \"ba
 if {![is_config_locked implicit_default] || $install_implicitdefault eq {y}} {
 setenv_var MODULES_IMPLICIT_DEFAULT 1
 foreach shell $supported_shells {
-    # error is only stated in output on nu
-    testall_cmd $shell "load $badmod" "ERR2" "$out_interr" [expr {$shell ne {nu}}]
+    # error is only stated in output on nu and elvish
+    testall_cmd $shell "load $badmod" "ERR2" "$out_interr" [expr {$shell ni {nu elvish}}]
 }
 unsetenv_var MODULES_IMPLICIT_DEFAULT
 }
@@ -244,8 +244,8 @@ testouterr_cmd "sh" "load $badmod" "ERR" $out_interr
 set badmod "$env(TESTSUITEDIR)/modulefiles/README"
 set out_interr "$err_magic'$badmod'\n$err_contact"
 foreach shell $supported_shells {
-    # error is only stated in output on nu
-    testall_cmd $shell "load $badmod" "ERR" $out_interr [expr {$shell ne {nu}}]
+    # error is only stated in output on nu and elvish
+    testall_cmd $shell "load $badmod" "ERR" $out_interr [expr {$shell ni {nu elvish}}]
 }
 
 # try with other full path name forms (./ and ../)

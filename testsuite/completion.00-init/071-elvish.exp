@@ -1,0 +1,262 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		completion.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/25
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Check candidates proposed by init/elvish_completion for
+#			module and ml commands. Mirrors the checks made on the
+#			other shells, see 021-bash.exp. Options are proposed
+#			along with the arguments of sub-command, like on Bash,
+#			and only those of the sub-command typed
+#		}C%
+#
+##############################################################################
+
+if {$elvishbin ne {}} {
+
+setenv_path_var MODULEPATH $modpath
+
+completion_elvish_start
+
+set got [completion_elvish_list {module avail }]
+completion_assert_contains $got {advvers/ bar/ baz/ foo/ --all --icase --terse}
+completion_assert_not_contains $got {--force avail load}
+
+set got [completion_elvish_list {module load -}]
+completion_assert_contains $got {--force -f --icase}
+completion_assert_not_contains $got {bar/ --terse}
+
+set got [completion_elvish_list {module load ba}]
+completion_assert_contains $got {bar/ baz/}
+completion_assert_not_contains $got {foo/ advvers/}
+
+# no space is added after a directory-style entry, one is added otherwise
+completion_assert_eq [completion_elvish_inline {module load bar}] {bar/}
+completion_assert_eq [completion_elvish_inline {module load fl}] {{flatlcompat }}
+completion_assert_eq [lsort [completion_elvish_inline {module load bar/}]] {{bar/1.0 } {bar/2.0 }}
+
+# options typed prior sub-command and arguments already there are skipped
+completion_assert_contains [completion_elvish_list {module --silent load foo/1.0 ba}] {bar/ baz/}
+
+# sub-command prefix, sub-command with nothing to propose
+completion_assert_eq [completion_elvish_inline {module is-l}] {{is-loaded }}
+
+completion_elvish_close
+
+
+#
+# loaded modules
+#
+
+setenv_loaded_module [list bar/1.0 baz/1.0 foo/1.0]\
+   [list $modpath/bar/1.0 $modpath/baz/1.0 $modpath/foo/1.0]
+
+completion_elvish_start
+
+completion_assert_contains [completion_elvish_list {module unload }] {bar/1.0 baz/1.0 foo/1.0 --force}
+completion_assert_eq [lsort [completion_elvish_list {module unload ba}]] {bar/1.0 baz/1.0}
+
+# first argument of switch is a loaded module, second one a module to load
+completion_assert_eq [lsort [completion_elvish_list {module switch ba}]] {bar/1.0 baz/1.0}
+completion_assert_contains [completion_elvish_list {module switch bar/1.0 bar/}] {bar/2.0}
+
+# loaded modules are not proposed for load
+completion_assert_eq [completion_elvish_list {module load bar/}] {bar/2.0}
+
+if {$install_ml eq {y}} {
+   set got [completion_elvish_list {ml }]
+   completion_assert_contains $got {avail load bar/ foo/ -bar/1.0 -foo/1.0 --force}
+   completion_assert_eq [completion_elvish_list {ml -ba}] {-bar/1.0 -baz/1.0}
+   completion_assert_contains [completion_elvish_list {ml avail fo}] {foo/}
+   completion_assert_eq [completion_elvish_list {ml foo/1.0 bar/}] {bar/2.0}
+}
+
+completion_elvish_close
+unsetenv_loaded_module
+
+
+#
+# paths
+#
+
+set usedir "$env(TESTSUITEDIR)/completion-use-fixture"
+file delete -force $usedir
+file mkdir $usedir
+setenv_path_var MODULEPATH $modpath $modpath.4
+
+completion_elvish_start
+
+# path completion of shell applies for use sub-command
+completion_assert_eq [completion_elvish_inline "module use [string range $usedir 0 end-3]"] $usedir/
+completion_assert_eq [completion_elvish_list {module use --a}] --append
+completion_assert_eq [lsort [completion_elvish_list "module unuse $modpath"]] [list $modpath $modpath.4]
+
+completion_elvish_close
+file delete -force $usedir
+
+
+#
+# collections
+#
+
+setenv_path_var MODULEPATH $modpath
+
+completion_elvish_start
+
+completion_assert_eq [lsort [completion_elvish_list {module stashpop }]] {--force -f}
+completion_elvish_raw {module save foo}
+completion_elvish_raw {module save fox}
+completion_elvish_raw {module save bar1}
+
+completion_assert_contains [completion_elvish_list {module restore }] {foo fox bar1 --force}
+completion_assert_eq [lsort [completion_elvish_list {module restore fo}]] {foo fox}
+
+
+#
+# ground-truth check against 'module help' and 'module config'
+#
+
+set got [completion_elvish_list {module }]
+completion_assert_contains $got [concat $help_subcmds $help_switches]
+completion_assert_only_known $got * [concat $help_subcmds $help_switches]
+
+foreach subcmd $help_subcmds {
+   if {![info exists help_subcmd_opts($subcmd)]} {
+      continue
+   }
+   set got [completion_elvish_list "module $subcmd -"]
+   completion_assert_contains $got $help_subcmd_opts($subcmd)
+   completion_assert_only_known $got -* $help_subcmd_opts($subcmd)
+}
+
+set got [completion_elvish_list {module config }]
+completion_assert_contains $got $config_opts
+completion_assert_only_known $got * [concat $config_opts $help_subcmd_opts(config)]
+
+foreach subcmd $help_subcmds {
+   if {$subcmd in {list savelist} || ![info exists help_subcmd_argtype($subcmd)]} {
+      continue
+   }
+   switch -- $help_subcmd_argtype($subcmd) {
+      module {
+         # nothing is loaded in this session
+         if {$subcmd ni {rm remove delete unload switch swap}} {
+            completion_assert_any [completion_elvish_list "module $subcmd "] {bar/ foo/}
+         }
+      }
+      collection {
+         completion_assert_any [completion_elvish_list "module $subcmd "] {foo fox bar1}
+      }
+   }
+}
+
+completion_elvish_close
+
+
+#
+# names holding characters special to shell are quoted by it and not evaluated
+#
+
+# created in current directory: name of modules cannot hold the slash of a path
+# nor the colon of the variables giving access to environment
+set marker [pwd]/injmarker
+file delete -force $marker
+set evilname {evil(touch injmarker)}
+file mkdir $injectdir
+# names ending the quote opened by user, redirecting output
+set evildquote {dq"; touch injmarker #}
+set evilsquote {sq'; touch injmarker #}
+set evilredir {re>injmarker}
+foreach name [list $evilname $evildquote $evilsquote $evilredir] {
+   set fd [open $injectdir/$name w]
+   puts $fd {#%Module1.0}
+   close $fd
+}
+set fd [open $injectdir/plain w]
+puts $fd {#%Module1.0}
+close $fd
+# collection and modulepath names
+set evilcoll {coll(touch injmarker)}
+file mkdir $env(HOME)/.module
+set fd [open $env(HOME)/.module/$evilcoll w]
+puts $fd "module use --append $injectdir\nmodule load plain"
+close $fd
+set evilpath {/path(touch injmarker)}
+setenv_path_var MODULEPATH $injectdir $evilpath
+setenv_loaded_module [list] [list]
+
+completion_elvish_start
+
+completion_assert_eq [completion_elvish_list {module load ev}] [list $evilname]
+completion_assert_eq [completion_elvish_list {module load re}] [list $evilredir]
+completion_assert_no_exec $marker
+
+# complete then run command lines
+completion_elvish_prompt
+set loaded {}
+foreach {cmdline name} [list {module load ev} $evilname {module load "dq}\
+   $evildquote {module load 'sq} $evilsquote {module load re} $evilredir] {
+   lappend loaded $name
+   completion_assert_eq [completion_elvish_type "$cmdline\t"] [join $loaded :]
+   completion_assert_no_exec $marker
+}
+# names coming from environment variables and from collections
+completion_assert_eq [completion_elvish_type "module unload ev\t"] [join [lrange $loaded 1 end] :]
+completion_assert_no_exec $marker
+if {$install_ml eq {y}} {
+   completion_assert_eq [completion_elvish_type "ml -dq\t"] [join [lrange $loaded 2 end] :]
+   completion_assert_no_exec $marker
+}
+completion_assert_eq [completion_elvish_type "module unuse /pa\t" MODULEPATH] $injectdir
+completion_assert_no_exec $marker
+completion_assert_eq [completion_elvish_type "module restore co\t"] plain
+completion_assert_no_exec $marker
+
+completion_elvish_close
+unsetenv_loaded_module
+file delete -force $injectdir $env(HOME)/.module/$evilcoll
+
+
+#
+# sub-command aliases
+#
+
+setenv_path_var MODULEPATH $modpath
+setenv_var MODULES_SUBCMD_ALIAS "find=avail:avail=list:list=avail:ls=list:ml=avail:\$(touch>$marker)=avail:x;y=avail"
+
+completion_elvish_start
+
+set got [completion_elvish_list {module }]
+completion_assert_contains $got {find ls avail list load}
+completion_assert_not_contains $got {ml x;y}
+completion_assert_contains [completion_elvish_list {module find }] {advvers/ bar/ --terse}
+# modules are fetched with the avail sub-command, whose name is an alias
+completion_assert_contains [completion_elvish_list {module list }] {advvers/ bar/}
+completion_assert_no_exec $marker
+
+completion_elvish_close
+unsetenv_var MODULES_SUBCMD_ALIAS
+unsetenv_path_var MODULEPATH
+
+} elseif {$verbose} {
+   send_user "\tSkip Elvish completion tests as this shell is not installed\n"
+}
+
+#
+#  Cleanup
+#
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

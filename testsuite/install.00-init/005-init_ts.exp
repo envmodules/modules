@@ -123,7 +123,7 @@ array set shell_init {}
 array set shell_path {}
 array set shell_opts {}
 array set shell_test {}
-foreach shell [list sh bash basheu ksh zsh csh tcsh fish tcl perl python ruby cmake r pwsh nu xonsh] {
+foreach shell [list sh bash basheu ksh zsh csh tcsh fish tcl perl python ruby cmake r pwsh nu xonsh elvish] {
    if {$shell eq {basheu} && $bash_version_is52} {
       send_user "\t'basheu' shell tests ignored on Bash 5.2\n"
       continue
@@ -158,7 +158,7 @@ foreach shell [list sh bash basheu ksh zsh csh tcsh fish tcl perl python ruby cm
    }
    if {$shellbin ne ""} {
       switch -- $shell {
-         tcl - perl - python - ruby - cmake - r - pwsh - nu - xonsh {
+         tcl - perl - python - ruby - cmake - r - pwsh - nu - xonsh - elvish {
             lappend othlang_list $shell
          }
          sh - bash - basheu - ksh - zsh {

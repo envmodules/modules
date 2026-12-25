@@ -278,7 +278,7 @@ endif
 
 # build list of shell whose completion script has to be sourced during
 # autoinit initialization
-shellcompsource := tcsh xonsh
+shellcompsource := tcsh xonsh elvish
 ifeq ($(bashcompletiondir),)
   shellcompsource += bash
 endif

@@ -95,6 +95,12 @@ set xonshbin [find_bin xonsh]
 # built xonsh completion script under test
 set xonshcompletion "$env(OBJDIR)/init/xonsh_completion"
 
+# same for elvish
+set elvishbin [find_bin elvish]
+
+# built elvish completion script under test
+set elvishcompletion "$env(OBJDIR)/init/elvish_completion"
+
 # clean modulefile fixture tree: unlike testsuite/modulefiles, this one holds
 # no modulefile deliberately broken to exercise error paths, which would get
 # in the way of straightforward completion listing checks

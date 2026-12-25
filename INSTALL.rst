@@ -256,6 +256,22 @@ of the shell you use.
       # enable module command
       source /usr/share/modules/init/xonsh.xsh
 
+* For **Elvish**, update personal initialization file
+  (``~/.config/elvish/rc.elv``)::
+
+      # enable module command
+      eval (slurp < /usr/share/modules/init/elvish)
+
+  To also use Modules in Elvish scripts, add its initialization file into a
+  library directory of Elvish like ``~/.config/elvish/lib``::
+
+      ln -s /usr/share/modules/init/elvish ~/.config/elvish/lib/modules.elv
+
+  Then enable the commands at the beginning of the scripts::
+
+      use modules
+      var module~ = $modules:module~
+
 Configuration
 -------------
 

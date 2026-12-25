@@ -492,7 +492,7 @@ proc initStatePaginate {} {
       return 0
    }
 
-   set pager_shell_list [list sh csh fish cmd pwsh nu xonsh]
+   set pager_shell_list [list sh csh fish cmd pwsh nu xonsh elvish]
    if {[getState shelltype] ni $pager_shell_list} {
       return 0
    }

@@ -1,0 +1,201 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:       install.00-init/%M%
+#   Revision:       %I%
+#   First Edition:  2026/12/25
+#   Last Mod.:      %U%, %G%
+#
+#   Authors:        Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:    Testuite testsequence
+#   Command:
+#   Sub-Command:
+#
+#   Comment:    %C{
+#           Check on Elvish the environment changes made by modulefiles, the
+#           result of commands, output redirection and the changes that are
+#           only made on interactive sessions
+#       }C%
+#
+##############################################################################
+
+# type command lines at the prompt of an interactive session where
+# initialization script is evaluated. what they output, cleared from the
+# control sequences sent by the line editor, has to match answer regexps
+proc test_elvish_prompt {cmd_answer_list} {
+   global shell_path shell_init verbose mp spawn_out
+
+   set rcfile $mp/rc.elv
+   set fid [open $rcfile w]
+   puts $fid "eval (slurp < '$shell_init(elvish)')"
+   # know when shell is waiting for a command line
+   puts $fid "set edit:before-readline = \[{ echo '<READY>' }\]"
+   close $fid
+
+   set prev_log_user [log_user]
+   log_user 0
+   set timeout 30
+   # keep command history out of the one of the user running the tests
+   spawn -noecho env TERM=xterm $shell_path(elvish) -db $mp/elvish.db -sock\
+      $mp/elvish.sock -rc $rcfile
+   # line editor outputs a lot of control sequences for each character typed
+   match_max 200000
+   stty rows 40 columns 500 < $spawn_out(slave,name)
+   foreach {cmd answer} [list {} {} {*}$cmd_answer_list] {
+      set test_name "$cmd (elvish on terminal)"
+      if {$cmd ne {}} {
+         if {$verbose} {
+            send_user "   ...  Testing '$test_name'\n"
+         }
+         send -- "$cmd\r"
+      }
+      set out {}
+      set ended 0
+      expect {
+         -re {^(.*?)<READY>\r*\n} {
+            set out $expect_out(1,string)
+         }
+         timeout {
+            set ended 1
+         }
+         eof {
+            set ended 1
+         }
+      }
+      if {$ended} {
+         fail $test_name
+         send_user "no answer received from shell\n"
+         break
+      } elseif {$cmd ne {}} {
+         regsub -all {\x1b(\[[0-9;?]*[a-zA-Z]|[=>])} $out {} out
+         regsub -all {\r+\n} $out "\n" out
+         if {[regexp -- "(^|\n|\r)${answer}(\n|\$)" $out]} {
+            pass $test_name
+         } else {
+            fail $test_name
+            send_user "TTY: '$out'#>\nEXP: '$answer'#>\n"
+         }
+      }
+   }
+   catch {close}
+   catch {wait}
+   log_user $prev_log_user
+}
+
+if {{elvish} in $othlang_list} {
+
+if {$verbose} {
+   send_user "\tChecking Elvish specific behaviors\n"
+}
+
+set elvish_version [exec $shell_path(elvish) -version]
+regexp {^[0-9.]+} $elvish_version elvish_version
+
+set mp $env(TESTSUITEDIR)/elvish-fixture
+file delete -force $mp
+file mkdir $mp/elv $mp/dir
+
+# create modulefile name in fixture modulepath with content as body
+proc create_elvish_modfile {name content} {
+   set fid [open $::mp/elv/$name w]
+   puts $fid "#%Module\n$content"
+   close $fid
+}
+
+create_elvish_modfile chars {setenv ELVTEST "it's a \\back\nnew\tline \$HOME {x} \"q\""}
+create_elvish_modfile misc "chdir $mp/dir
+umask 027"
+create_elvish_modfile code {puts stdout {echo 'from elvish'}}
+# last alias holds code of another shell: changes are made anyway
+create_elvish_modfile func {setenv ELVTEST func
+set-alias elval {echo "it's" first}
+set-function elvfn {if (eq $args []) { echo 'no arg'; return }
+echo args: $@args}
+complete elvish elval {put one 'two words'}
+set-alias elvbad {echo a && echo $1}}
+
+# get a defined environment to avoid messages of default module load
+setenv_path_var MODULEPATH $mp
+setenv_loaded_module [list] [list]
+setenv_var MODULES_VERBOSITY concise
+
+testall_cmd elvish "load,elv/chars:!printenv,ELVTEST" "it's a \\back\nnew\tline \$HOME {x} \"q\"" {} 0
+testall_cmd elvish "load,elv/chars:unload,elv/chars:!printenv,ELVTEST" {} {} 1
+testall_cmd elvish "load,elv/misc:!pwd:!printenv,PWD:!sh,-c,umask" "$mp/dir\n$mp/dir\n0027" {} 0
+testall_cmd elvish "load,elv/code" {from elvish} {} 0
+
+# definitions only made on interactive sessions are ignored
+testall_cmd elvish "load,elv/func:!printenv,ELVTEST:unload,elv/func" func {} 0
+
+# changes are applied even if command fails
+testall_cmd_re elvish "load,elv/chars,unk:!printenv,LOADEDMODULES" elv/chars "$error_msgs: Unable to locate a modulefile for 'unk'" 1
+
+# exec-cmd sub-command is not supported on this shell
+testall_cmd elvish exec-cmd,ls {} "$error_msgs: Command 'exec-cmd' not supported on elvish shell" 1
+
+
+#
+# output redirection
+#
+
+set tsver "Modules Release \\S+ (\\S+)"
+testall_cmd_re elvish --version,--redirect $tsver {} 0
+testall_cmd_re elvish --version,--no-redirect {} $tsver 0
+testall_cmd_re elvish --version,--redirect,--no-redirect {} $tsver 0
+
+setenv_var MODULES_REDIRECT_OUTPUT 0
+testall_cmd_re elvish --version {} $tsver 0
+testall_cmd_re elvish --version,--redirect $tsver {} 0
+setenv_var MODULES_REDIRECT_OUTPUT 1
+testall_cmd_re elvish --version $tsver {} 0
+testall_cmd_re elvish --version,--no-redirect {} $tsver 0
+unsetenv_var MODULES_REDIRECT_OUTPUT
+
+
+#
+# interactive session
+#
+
+set cmd_answer_list [list\
+   {module is-loaded elv/func} {\S+ \$false}\
+   {module load elv/func} {}\
+   {module is-loaded elv/func} {\S+ \$true}\
+   {module path elv/func} [regsub -all {\W} $mp/elv/func {\\&}]\
+   {elval 'a b' c} {it's first a b c}\
+   {elvfn 'a b' c} {args: a b c}\
+   {elvfn} {no arg}\
+   {elvbad} {Exception: [^\n]*}\
+   {$edit:completion:arg-completer[elval] elval ''} "\\S+ one\n\\S+ 'two words'"\
+   {module load elv/unk} {Exception: module command failed}\
+   {module unload elv/func} {}\
+   {echo completer: (has-key $edit:completion:arg-completer elval)} {completer: \$false}]
+# functions cannot be removed on older versions
+if {[lindex [lsort -dictionary [list $elvish_version 0.19]] 0] eq {0.19}} {
+   lappend cmd_answer_list elval {Exception: [^\n]*elval[^\n]*not found[^\n]*}
+}
+if {$install_ml eq {y}} {
+   lappend cmd_answer_list {ml elv/chars} {}\
+      {ml is-loaded elv/chars} {\S+ \$true}
+}
+lappend cmd_answer_list\
+   {echo completer: (has-key $edit:completion:arg-completer module)} {completer: \$true}
+test_elvish_prompt $cmd_answer_list
+
+
+#
+#  Clean up variables used in this test case
+#
+
+file delete -force $mp
+rename create_elvish_modfile {}
+unset mp
+
+} elseif {$verbose} {
+   send_user "\tSkip Elvish specific tests as this shell is not installed\n"
+}
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

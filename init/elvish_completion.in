@@ -1,0 +1,220 @@
+#
+# Elvish commandline completion
+#
+# This file is evaluated by the code autoinit sub-command produces, in the
+# context where _module_raw function is defined.
+#
+use re
+use str
+
+# str:split also gives an empty word for each extra space
+fn split-words {|words|
+   str:split ' ' $words | each {|word| if (not-eq $word '') { put $word } }
+}
+
+var cmds = [(split-words '@comp_cmds@')]
+var global-opts = [(split-words '@comp_opts@')]
+
+# option candidates of sub-commands
+var cmd-opts = [&]
+for def [
+   ['add add-any load load-any try-add try-load switch swap'
+      '@comp_load_opts@']
+   ['rm delete remove unload' '@comp_unload_opts@']
+   ['avail spider' '@comp_avail_opts@']
+   ['aliases' '@comp_aliases_opts@']
+   ['list' '@comp_list_opts@']
+   ['savelist' '@comp_savelist_opts@']
+   ['stashlist' '@comp_stashlist_opts@']
+   ['stashpop' '@comp_stashpop_opts@']
+   ['clear' '@comp_clear_opts@']
+   ['restore' '@comp_restore_opts@']
+   ['use' '@comp_use_opts@']
+   ['display help show test path paths is-loaded info-loaded'
+      '@comp_mfile_opts@']
+   ['is-avail' '@comp_isavail_opts@']
+   ['lint' '@comp_lint_opts@']
+   ['mod-to-sh' '@comp_modtosh_opts@']
+   ['whatis' '@comp_whatis_opts@']
+   ['apropos keyword search' '@comp_search_opts@']
+   ['config' '@comp_config_opts@']
+   ['purge' '@comp_purge_opts@']
+   ['reload update' '@comp_reload_opts@']
+   ['reset' '@comp_reset_opts@']
+   ['stash' '@comp_stash_opts@']
+   ['source' '@comp_source_opts@']
+   ['sh-to-mod' '@comp_shtomod_opts@']
+   ['append-path prepend-path' '@comp_path_opts@']
+   ['remove-path' '@comp_rm_path_opts@']
+] {
+   for cmd [(split-words $def[0])] {
+      set cmd-opts[$cmd] = [(split-words $def[1])]
+   }
+}
+
+# get value of environment variable, empty if undefined
+fn get-var {|name|
+   if (has-env $name) {
+      get-env $name
+   } else {
+      put ''
+   }
+}
+
+# get elements of an environment variable holding a colon-separated list
+fn list-var {|name|
+   str:split ':' (get-var $name) | each {|elt|
+      if (not-eq $elt '') { put $elt }
+   }
+}
+
+# run listing sub-command and get names from its terse output
+fn list-names {|@args|
+   # Elvish closes the output channel of a function when it is redirected after
+   # having been duplicated: discard output code from an inner block
+   {
+      _module_raw &env=[MODULES_SUBCMD_ALIAS=] $@args --color=never -s -t ^
+         >/dev/null
+   } 2>&1 </dev/null | each {|name|
+      # names holding special characters are reported enclosed in quotes
+      put (re:replace '^''(.*)''(/?)$' '$1$2' $name)
+   }
+}
+
+fn list-avail {|prefix &cmd=avail|
+   list-names $cmd -S --no-indepth -o alias:indesym $prefix
+}
+
+fn list-loaded {
+   list-var LOADEDMODULES
+}
+
+fn list-not-loaded {|prefix|
+   var loaded = [(list-loaded)]
+   list-avail $prefix | each {|mod|
+      if (not (has-value $loaded $mod)) { put $mod }
+   }
+}
+
+# skip the header line and the message reported when there is no collection
+fn list-collections {|cmd|
+   list-names $cmd | each {|name|
+      if (not (re:match '(:| collection\.| collection list)$' $name)) {
+         put $name
+      }
+   }
+}
+
+# get sub-command aliases. like module does, skip definitions made with
+# unexpected characters
+fn get-subcmd-aliases {
+   var aliases = [&]
+   list-var MODULES_SUBCMD_ALIAS | each {|def|
+      if (re:match '^[A-Za-z0-9_][A-Za-z0-9_-]*=[a-z][a-z-]*$' $def) {
+         var name cmd = (str:split '=' $def)
+         if (not-eq $name ml) {
+            set aliases[$name] = $cmd
+         }
+      }
+   }
+   put $aliases
+}
+
+# get candidates for an argument of sub-command that is not an option
+fn list-args {|cmd prefix is-first|
+   if (has-value [switch swap] $cmd) {
+      if $is-first {
+         list-loaded
+      } else {
+         list-not-loaded $prefix
+      }
+   } elif (has-value [add add-any load load-any try-add try-load mod-to-sh] ^
+      $cmd) {
+      list-not-loaded $prefix
+   } elif (has-value [avail edit display help show test path paths is-loaded ^
+      info-loaded is-avail lint whatis] $cmd) {
+      list-avail $prefix
+   } elif (eq $cmd spider) {
+      list-avail &cmd=spider $prefix
+   } elif (has-value [rm delete remove unload] $cmd) {
+      list-loaded
+   } elif (has-value [restore save saveshow describe saverm disable ^
+      is-saved] $cmd) {
+      list-collections savelist
+   } elif (has-value [stashpop stashshow stashrm] $cmd) {
+      list-collections stashlist
+   } elif (has-value [unuse is-used] $cmd) {
+      list-var MODULEPATH
+   }
+}
+
+# get candidates for the last of words, which start with command name. shell
+# filters those matching this last word and quotes those that hold characters
+# special to it
+fn complete-words {|is-ml @words|
+   var prefix = $words[-1]
+   var is-opt = (str:has-prefix $prefix '-')
+   var subcmd-aliases = (get-subcmd-aliases)
+   var args = [(all $words[1..-1] | each {|word|
+      if (not (str:has-prefix $word '-')) { put $word }
+   })]
+
+   if (eq $args []) {
+      if $is-ml {
+         list-loaded | each {|mod| put '-'$mod }
+         if (not $is-opt) {
+            list-not-loaded $prefix
+         }
+         all $cmd-opts[load]
+      }
+      all $cmds
+      keys $subcmd-aliases
+      all $global-opts
+      return
+   }
+
+   var cmd = $args[0]
+   if (has-key $subcmd-aliases $cmd) {
+      set cmd = $subcmd-aliases[$cmd]
+   }
+   # ml loads modules when its first argument is not a sub-command
+   if (and $is-ml (not (has-value $cmds $cmd))) {
+      set cmd = load
+   }
+   if (not $is-opt) {
+      list-args $cmd $prefix (eq (count $args) (num 1))
+   }
+   if (has-key $cmd-opts $cmd) {
+      all $cmd-opts[$cmd]
+   }
+}
+
+fn complete-module {|is-ml @words|
+   var seen = [&]
+   var is-found = $false
+   complete-words $is-ml $@words | each {|name|
+      if (not (has-key $seen $name)) {
+         set seen[$name] = $true
+         if (str:has-prefix $name $words[-1]) {
+            set is-found = $true
+         }
+         var suffix = ' '
+         if (re:match '[/=]$' $name) {
+            set suffix = ''
+         }
+         edit:complex-candidate $name &code-suffix=$suffix
+      }
+   }
+   # complete files if there is nothing else to propose. an error is raised if
+   # directory does not exist
+   if (not $is-found) {
+      nop ?(edit:complete-filename $@words)
+   }
+}
+
+set edit:completion:arg-completer[module] = {|@words|
+   complete-module $false $@words
+}
+set edit:completion:arg-completer[ml] = {|@words|
+   complete-module $true $@words
+}

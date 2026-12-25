@@ -72,9 +72,9 @@ proc renderJsonBool {op bool} {
 
 # render a boolean value most of the time through a variable assignment that
 # will be looked at in the shell module function calling modulecmd.tcl to
-# return in turns a boolean status. Except for python, cmake, pwsh, nu, xonsh
-# and json, the value assigned to variable is also returned as the entire
-# rendering status
+# return in turns a boolean status. Except for python, cmake, pwsh, nu, xonsh,
+# elvish and json, the value assigned to variable is also returned as the
+# entire rendering status
 proc renderBool {bool} {
    # code rendering false value then code rendering true value
    switch -- [getState shelltype] {
@@ -122,6 +122,13 @@ proc renderBool {bool} {
       }
       xonsh {
          set code_list [list {_mlstatus = False} {_mlstatus = True}]
+      }
+      elvish {
+         # sub-commands that answer a question output the answer as a value,
+         # a negative one is not a failure
+         set code_list [expr {[getState error_count] == 0 && [info\
+            exists ::g_return_bool] ? {{put $false} {put $true}} : {{var\
+            _mlstatus = $false} {var _mlstatus = $true}}}]
       }
       default {
          return
@@ -180,12 +187,31 @@ proc renderText {text} {
             lappend ::g_shcode_out "print([getXonshString $word])"
          }
       }
+      elvish {
+         foreach word $text {
+            # unlike put, echo output can be redirected to a file
+            lappend ::g_shcode_out "echo [getElvishString $word]"
+         }
+      }
    }
 }
 
 # Get Xonsh string literal corresponding to value passed as argument
 proc getXonshString {val} {
    return '[string map {\\ \\\\ ' \\' \n \\n \r \\r} $val]'
+}
+
+# Get Elvish string literal corresponding to value passed as argument
+proc getElvishString {val} {
+   return '[string map {' ''} $val]'
+}
+
+# Render Elvish code that relies on its line editor, which is the only way to
+# define a command or a completion for the session. Editor only exists on
+# interactive sessions: as an unknown variable prevents the evaluation of the
+# whole code, evaluate separately the part referring to it and ignore errors.
+proc renderElvishEdit {code} {
+   lappend ::g_shcode_out "nop ?(eval [getElvishString $code])"
 }
 
 # Render code recording in a variable of the shell the command line to run
@@ -291,6 +317,11 @@ proc renderXResourceMerge {xrdb var val} {
          lappend ::g_shcode_out "subprocess.run(\[[getXonshString $xrdb],\
             '-merge'\], input=[getXonshString $res\n], text=True,\
             env=\${...}.detype())"
+      }
+      elvish {
+         # do not stop evaluation of the changes that follow on error
+         lappend ::g_shcode_out "nop ?(echo [getElvishString $res] |\
+            (external [getElvishString $xrdb]) -merge)"
       }
       nu - json {
          renderJsonChange xrdb-merge command $xrdb input $res
@@ -456,6 +487,10 @@ proc renderSettings {} {
                   lappend g_shcode_out "\${...}\['$var'\] =\
                      [getXonshString $::env($var)]"
                }
+               elvish {
+                  lappend g_shcode_out "set-env [getElvishString $var]\
+                     [getElvishString $::env($var)]"
+               }
             }
          }
          del {
@@ -504,6 +539,9 @@ proc renderSettings {} {
                xonsh {
                   lappend g_shcode_out "\${...}.pop('$var', None)"
                }
+               elvish {
+                  lappend g_shcode_out "unset-env [getElvishString $var]"
+               }
             }
          }
       }
@@ -546,6 +584,14 @@ proc renderSettings {} {
                   lappend g_shcode_out "aliases\[[getXonshString $var]\] =\
                      [getXonshString $val]"
                }
+               elvish {
+                  # evaluate alias value when alias is called: an error in
+                  # it, like some code made for another shell, is reported at
+                  # this moment and other changes are not affected
+                  ##nagelfar ignore Unescaped close brace
+                  renderElvishEdit "edit:add-var [getElvishString $var~]\
+                     {|@args| eval [getElvishString "$val \$@args"] }"
+               }
             }
          }
          del {
@@ -572,6 +618,9 @@ proc renderSettings {} {
                xonsh {
                   lappend g_shcode_out "aliases.pop([getXonshString $var],\
                      None)"
+               }
+               elvish {
+                  renderElvishEdit "edit:del-var [getElvishString $var~]"
                }
             }
          }
@@ -600,6 +649,12 @@ proc renderSettings {} {
                   renderJsonChange set-function name $funcname body\
                      $::g_Functions($funcname)
                }
+               elvish {
+                  # use a named function for 'return' to be handled in body
+                  ##nagelfar ignore Unescaped close brace
+                  renderElvishEdit "fn f {|@args| eval [getElvishString\
+                     $val] }; edit:add-var [getElvishString $funcname~] \$f~"
+               }
             }
          }
          del {
@@ -617,6 +672,10 @@ proc renderSettings {} {
                }
                json {
                   renderJsonChange unset-function name $funcname
+               }
+               elvish {
+                  renderElvishEdit "edit:del-var [getElvishString\
+                     $funcname~]"
                }
             }
          }
@@ -654,6 +713,12 @@ proc renderSettings {} {
                         renderJsonChange complete name $compname shell\
                            $compshell body $body
                      }
+                     elvish {
+                        ##nagelfar ignore #2 Unescaped close brace
+                        renderElvishEdit "set edit:completion:arg-completer\[[
+                           getElvishString $compname]\] = {|@words| eval\
+                           [getElvishString $body] }"
+                     }
                   }
                }
             }
@@ -675,6 +740,10 @@ proc renderSettings {} {
                }
                json {
                   renderJsonChange uncomplete name $compname
+               }
+               elvish {
+                  renderElvishEdit "del edit:completion:arg-completer\[[
+                     getElvishString $compname]\]"
                }
             }
          }
@@ -739,6 +808,10 @@ proc renderSettings {} {
                   lappend g_shcode_out "subprocess.run(\[[getXonshString\
                      $xrdb], '-merge', [getXonshString $var]\],\
                      env=\${...}.detype())"
+               }
+               elvish {
+                  lappend g_shcode_out "nop ?((external [getElvishString\
+                     $xrdb]) -merge [getElvishString $var])"
                }
             }
          } else {
@@ -810,6 +883,9 @@ proc renderSettings {} {
             lappend g_shcode_out {from xonsh.dirstack import cd}
             lappend g_shcode_out "cd(\[[getXonshString $::g_changeDir]\])"
          }
+         elvish {
+            lappend g_shcode_out "cd [getElvishString $::g_changeDir]"
+         }
       }
       # cannot change current directory of cmake "shell"
    }
@@ -842,6 +918,10 @@ proc renderSettings {} {
          xonsh {
             lappend g_shcode_out {import os}
             lappend g_shcode_out "os.umask(0o$::g_changeUmask)"
+         }
+         elvish {
+            lappend g_shcode_out {use unix}
+            lappend g_shcode_out "set unix:umask = 0o$::g_changeUmask"
          }
       }
       # tcl, cmake, cmd, pwsh and nu have no mean to change their own mask
@@ -880,8 +960,8 @@ proc renderSettings {} {
    } elseif {[getState return_false]} {
       reportDebug {false value should be returned.}
       renderFalse
-   } elseif {$has_rendered || ([getState shelltype] in {nu json} && [info\
-      exists ::g_return_bool])} {
+   } elseif {$has_rendered || ([getState shelltype] in {nu elvish json} &&\
+      [info exists ::g_return_bool])} {
       # finish with true statement if something has been put
       renderTrue
    }
@@ -1690,6 +1770,78 @@ aliases['module'] = _module}
 def _ml(args, stdin=None, stdout=None, stderr=None, spec=None):
    return _module(['ml'] + list(args), stdin, stdout, stderr, spec)
 aliases['ml'] = _ml}
+         }
+      }
+      elvish {
+         # env command is used to set variables for modulecmd.tcl process
+         # only: commands of a pipeline share the environment of the shell
+         set raw_body {}
+         if {[getConf quarantine_support]} {
+            append raw_body {
+   if (has-env MODULES_RUN_QUARANTINE) {
+      for name [(str:split ' ' $E:MODULES_RUN_QUARANTINE)] {
+         if (re:match '^[A-Za-z_][A-Za-z0-9_]*$' $name) {
+            if (has-env $name) {
+               set env = [$@env '__MODULES_QUAR_'$name'='(get-env $name)]
+            }
+            var runenv = ''
+            if (has-env MODULES_RUNENV_$name) {
+               set runenv = (get-env MODULES_RUNENV_$name)
+            }
+            set env = [$@env $name'='$runenv __MODULES_QUARANTINE_SET=1]
+         }
+      }
+   }}
+         }
+         append raw_body "\n   var cmd = \[[getElvishString $tclshbin]\
+            [getElvishString $::argv0] elvish\]"
+         append raw_body {
+   if (not-eq $env []) {
+      e:env $@env $@cmd $@args
+   } else {
+      (external $cmd[0]) (all $cmd[1..]) $@args
+   }}
+         set module_body "\n   var redirect = \$[expr {[getState\
+            is_stderr_tty] ? {true} : {false}}]"
+         # code output by modulecmd.tcl is captured: messages are sent to the
+         # output channel of module function through an additional descriptor
+         append module_body {
+   if (has-env MODULES_REDIRECT_OUTPUT) {
+      if (eq $E:MODULES_REDIRECT_OUTPUT 0) {
+         set redirect = $false
+      } elif (eq $E:MODULES_REDIRECT_OUTPUT 1) {
+         set redirect = $true
+      }
+   }
+   if (has-value $args --no-redirect) {
+      set redirect = $false
+   } elif (has-value $args --redirect) {
+      set redirect = $true
+   }
+   var code = ''
+   if $redirect {
+      { set code = (_module_raw $@args 2>&3 | slurp) } 3>&1
+   } else {
+      set code = (_module_raw $@args | slurp)
+   }
+   var success = $true
+   eval $code &on-end={|ns|
+      if (has-key $ns _mlstatus) {
+         set success = $ns[_mlstatus]
+      }
+   }
+   if (not $success) {
+      fail 'module command failed'
+   }}
+         ##nagelfar ignore #6 Unescaped close brace
+         set fdef "use re\nuse str
+fn _module_raw {|&env=\[\] @args|$raw_body\n}
+fn module {|@args|$module_body\n}
+nop ?(eval 'edit:add-var module~ \$module~')"
+         if {[getConf ml]} {
+            append fdef {
+fn ml {|@args| module ml $@args }
+nop ?(eval 'edit:add-var ml~ $ml~')}
          }
       }
       nu {

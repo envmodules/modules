@@ -220,6 +220,13 @@ Modules 5.8.0 (not yet released)
   :subcmd:`autoinit` sub-command. Environment variable changes,
   :mfcmd:`set-alias`, :mfcmd:`chdir`, :mfcmd:`x-resource` and :mfcmd:`umask`
   are supported. (fix issue #759)
+* Add support for Elvish (``elvish``). The :command:`module` and :command:`ml`
+  commands, along with their completion, are defined by the initialization
+  script :file:`init/elvish` or by evaluating the output of the
+  :subcmd:`autoinit` sub-command. Environment variable changes,
+  :mfcmd:`chdir`, :mfcmd:`x-resource` and :mfcmd:`umask` are supported.
+  :mfcmd:`set-alias`, :mfcmd:`set-function` and :mfcmd:`complete` are supported
+  on interactive sessions. (fix issue #760)
 
 
 .. _5.7 release notes:
