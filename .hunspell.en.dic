@@ -1808,3 +1808,10 @@ cacheStaticModule
 getStaticEltAnsweringSearch
 recordModuleStaticElt
 searchSpiderModulePaths
+Xonsh
+execx
+xonsh
+xsh
+completers
+Completers
+namespace
