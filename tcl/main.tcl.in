@@ -697,13 +697,15 @@ if {[catch {
    sourceSiteConfig
 
    setState supported_shells {sh bash ksh zsh csh tcsh fish cmd tcl perl\
-      python ruby lisp cmake r pwsh nu xonsh elvish groovy json}
+      python ruby lisp cmake r pwsh nu xonsh elvish rc groovy json}
 
    # Parse shell
    setState shell [lindex $argv 0]
    if {[getState shell] ni [getState supported_shells]} {
       reportErrorAndExit "Unknown shell type '([getState shell])'"
    }
+
+   restoreRcEnvVars
 
    # extract options and command switches from other args
    set otherargv {}
@@ -798,7 +800,7 @@ if {[catch {
             }
             --redirect {
                if {[getState shelltype] ni {sh fish pwsh nu xonsh\
-                  elvish}} {
+                  elvish rc}} {
                   reportWarning "Unsupported option '--redirect' on [getState\
                      shell] shell"
                } else {

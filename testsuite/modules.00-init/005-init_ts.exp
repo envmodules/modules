@@ -410,7 +410,7 @@ set sep_line [string repeat - 67]
 # List of supported shells
 set sh_shells [list sh bash ksh zsh]
 set csh_shells [list csh tcsh]
-set real_shells [concat $sh_shells $csh_shells [list fish xonsh elvish]]
+set real_shells [concat $sh_shells $csh_shells [list fish xonsh elvish rc]]
 set other_shells [list tcl cmd perl python ruby lisp cmake r pwsh nu groovy json]
 set supported_shells [concat $real_shells $other_shells]
 

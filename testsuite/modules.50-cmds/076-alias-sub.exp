@@ -112,6 +112,9 @@ lappend ans4 [list alias testsuite {echo $(grep "report .Modules " modulecmd.tcl
 set ans5 [lrange $ans 0 end-1]
 lappend ans5 [list alias testsuite {echo (grep "report .Modules " modulecmd.tcl | tr -d '\' | awk '{print $3}')}]
 
+set ans6 [lrange $ans 0 end-1]
+lappend ans6 [list alias testsuite {echo `{grep 'report .Modules ' modulecmd.tcl | tr -d '\' | awk '{print $3}'}}]
+
 
 foreach sh $supported_shells {
     switch -- $sh {
@@ -129,6 +132,9 @@ foreach sh $supported_shells {
         }
         {elvish} {
             test_cmd $sh "load $module" $ans5
+        }
+        {rc} {
+            test_cmd $sh "load $module" $ans6
         }
     }
 }

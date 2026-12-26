@@ -2144,7 +2144,7 @@ proc cmdModuleAutoinit {} {
 
    # define Modules init script as shell startup file
    if {[getConf set_shell_startup] && [getState shelltype] in [list sh csh\
-      fish xonsh elvish]} {
+      fish xonsh elvish rc]} {
       # setup ENV variables to get module defined in sub-shells (works for
       # 'sh' and 'ksh' in interactive mode and 'sh' (zsh-compat), 'bash' and
       # 'ksh' (zsh-compat) in non-interactive mode.
@@ -2152,7 +2152,7 @@ proc cmdModuleAutoinit {} {
       setenv BASH_ENV {@initdir@/bash}
    }
 
-   if {[getState shelltype] in {sh csh fish nu xonsh elvish json}} {
+   if {[getState shelltype] in {sh csh fish nu xonsh elvish rc json}} {
       # add Modules bin directory to PATH if enabled but do not increase ref
       # counter variable if already there
       ##nagelfar ignore #26 Strange command
@@ -3159,7 +3159,7 @@ proc cmdModuleExecCmd {cmd args} {
    checkCmdName $cmd
    # shells whose module function or alias is able to run a command line, json
    # only describes this command line
-   if {[getState shelltype] ni {sh csh fish pwsh json}} {
+   if {[getState shelltype] ni {sh csh fish pwsh rc json}} {
       knerror "Command 'exec-cmd' not supported on [getState shell] shell"
    }
    # no shell function or batch file runs a command line on this platform

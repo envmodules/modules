@@ -77,6 +77,9 @@ proc shell_err {test_shell {nb_err 1} {re_mode 0}} {
         {elvish} {
             set answer "var _mlstatus = [expr {$re_mode ? "\\" : ""}]\$false"
         }
+        {rc} {
+            set answer "~ 0 1"
+        }
         default {
             set answer ""
         }
@@ -134,6 +137,9 @@ proc shell_ok {test_shell {re_mode 0}} {
         }
         {elvish} {
             set answer "var _mlstatus = [expr {$re_mode ? "\\" : ""}]\$true"
+        }
+        {rc} {
+            set answer "~ 0 0"
         }
         default {
             set answer ""
@@ -226,6 +232,17 @@ proc shell_text {test_shell val {re_mode 0}} {
                 set answer ""
             }
         }
+        {rc} {
+            foreach word $val {
+                if {[info exists answer]} {
+                    append answer "\n"
+                }
+                append answer "echo '$word'"
+            }
+            if {![info exists answer]} {
+                set answer ""
+            }
+        }
         default {
             set answer ""
         }
@@ -266,7 +283,7 @@ proc shell_val {test_shell val {re_mode 0} {alias_val 0}} {
             {xonsh} - {groovy} {
                 set val [string map {\\ \\\\ ' \\' \n \\n \r \\r} $val]
             }
-            {elvish} {
+            {elvish} - {rc} {
                 # quotes in alias value are handled by shell_alias
                 if {!$alias_val} {
                     set val [string map {' ''} $val]
@@ -346,6 +363,9 @@ proc shell_set {test_shell var val {re_mode 0} {escval 1}} {
         {elvish} {
             set answer "set-env '$var' '$val'"
         }
+        {rc} {
+            set answer "$var='$val'"
+        }
         default {
             set answer ""
         }
@@ -411,6 +431,9 @@ proc shell_unset {test_shell var {re_mode 0}} {
         {elvish} {
             set answer "unset-env '$var'"
         }
+        {rc} {
+            set answer "$var=${esc}(${esc})"
+        }
         default {
             set answer ""
         }
@@ -454,6 +477,18 @@ proc shell_alias {test_shell var val {re_mode 0} {escval 1}} {
             # alias definition is evaluated separately
             set answer "nop ${esc}?${esc}(eval 'edit:add-var ''$var~'' ${esc}{${esc}|@args${esc}| eval ''[string map {' ''''} $val] ${esc}\$@args'' ${esc}}'${esc})"
         }
+        {rc} {
+            # arguments are added unless alias value refers to them, quoted
+            # strings aside
+            regsub -all {'[^']*'} $val {} unquoted_val
+            if {![regexp {\$([0-9]|\*)} $unquoted_val]} {
+                append val " ${esc}\$${esc}*"
+            }
+            if {[lindex [split $val] 0] eq $var} {
+                set val "builtin $val"
+            }
+            set answer "_mlfn='fn ''$var'' ${esc}{\n[string map {' ''} $val]\n${esc}}' ${esc}{@ ${esc}{eval ${esc}\$_mlfn${esc}} >${esc}\[2${esc}\]/dev/null && eval ${esc}\$_mlfn${esc}}"
+        }
         default {
             set answer ""
         }
@@ -493,6 +528,9 @@ proc shell_unalias {test_shell var {re_mode 0}} {
         }
         {elvish} {
             set answer "nop ${esc}?${esc}(eval 'edit:del-var ''$var~'''${esc})"
+        }
+        {rc} {
+            set answer "fn '$var'"
         }
         default {
             set answer ""
@@ -537,6 +575,9 @@ proc shell_umask {test_shell val {re_mode 0}} {
         }
         {elvish} {
             set answer "use unix\nset unix:umask = 0o$val"
+        }
+        {rc} {
+            set answer "umask $val"
         }
         default {
             set answer ""
@@ -588,6 +629,9 @@ proc shell_chdir {test_shell val {re_mode 0}} {
             set answer "from xonsh.dirstack import cd\ncd${esc}(${esc}\['$val'${esc}\]${esc})"
         }
         {elvish} {
+            set answer "cd '$val'"
+        }
+        {rc} {
             set answer "cd '$val'"
         }
         default {
@@ -689,6 +733,13 @@ proc shell_xres {test_shell var val {re_mode 0}} {
                 set answer "nop ${esc}?${esc}(${esc}(external '$xrdb'${esc}) -merge '$var'${esc})"
             }
         }
+        {rc} {
+            if {$val ne ""} {
+                set answer "echo '$var: $val' ${esc}| '$xrdb' -merge"
+            } else {
+                set answer "'$xrdb' -merge '$var'"
+            }
+        }
         default {
             set answer ""
         }
@@ -743,6 +794,9 @@ proc shell_unxres {test_shell var {re_mode 0}} {
         }
         {elvish} {
             set answer "nop ${esc}?${esc}(echo '$var:' ${esc}| ${esc}(external '$xrdb'${esc}) -merge${esc})"
+        }
+        {rc} {
+            set answer "echo '$var:' ${esc}| '$xrdb' -merge"
         }
         default {
             set answer ""

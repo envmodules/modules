@@ -118,6 +118,16 @@ lappend ans_elvish [list {nop ?(eval 'fn f {|@args| eval ''eval $(echo cd $1)'' 
 lappend ans_elvish [list {nop ?(eval 'fn f {|@args| eval ''echo $1
     echo $2'' }; edit:add-var ''testsuite5~'' $f~')}]
 
+# function is only defined if its body is valid
+set ans_rc [list]
+lappend ans_rc [list set __MODULES_LMREFRESH $module]
+lappend ans_rc [list set _LMFILES_ $modulefile]
+lappend ans_rc [list set LOADEDMODULES $module]
+foreach {name body} [list testsuite2 {echo $1} testsuite3 {echo $1} testsuite4\
+    {echo $1} testsuite {eval $(echo cd $1)} testsuite5 "echo \$1\n    echo \$2"] {
+    lappend ans_rc [list "_mlfn='fn ''$name'' {\n$body\n}' {@ {eval \$_mlfn} >\[2\]/dev/null && eval \$_mlfn}"]
+}
+
 lappend ans_unsh [list set _LMFILES_ $modulefile]
 lappend ans_unsh [list set LOADEDMODULES $module]
 lappend ans_unsh [list unset "-g" testsuite]
@@ -141,6 +151,8 @@ foreach sh $supported_shells {
         test_cmd "$sh" "load $module" $ans_json
     } elseif {$sh eq {elvish}} {
         test_cmd "$sh" "load $module" $ans_elvish
+    } elseif {$sh eq {rc}} {
+        test_cmd "$sh" "load $module" $ans_rc
     } else {
         test_cmd "$sh" "load $module" $ans_empty
     }
