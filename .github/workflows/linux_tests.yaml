@@ -461,7 +461,7 @@ jobs:
           curl -fsSL https://apt.fury.io/nushell/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/fury-nushell.gpg
           echo "deb [signed-by=/etc/apt/keyrings/fury-nushell.gpg] https://apt.fury.io/nushell/ /" | sudo tee /etc/apt/sources.list.d/fury-nushell.list
           sudo apt-get -y update
-          sudo apt-get install -y expect-dev dejagnu python3-sphinx gzip bash tcsh ksh zsh fish perl python3 ruby cmake r-base-core powershell nushell xonsh elvish groovy
+          sudo apt-get install -y expect-dev dejagnu python3-sphinx gzip bash tcsh ksh zsh fish perl python3 ruby cmake r-base-core powershell nushell xonsh elvish groovy rsync
           # libtclenvmodules build requirements
           sudo apt-get install -y gcc autoconf
           # manually install tcl9.1
@@ -484,6 +484,10 @@ jobs:
           make test-deps
           script/mt -j "$(nproc)"
           eval $EXTRA_SCRIPT_POSTTEST
+      - name: Test cookbook recipes
+        working-directory: modules-1.2.3+branch_name-91-g6dd3db49
+        run: |
+          script/mt cook
       - name: Install Modules
         working-directory: modules-1.2.3+branch_name-91-g6dd3db49
         run: |
@@ -504,6 +508,7 @@ jobs:
             modules-1.2.3+branch_name-91-g6dd3db49/modules.log
             modules-1.2.3+branch_name-91-g6dd3db49/.testshards/*/modules.log
             modules-1.2.3+branch_name-91-g6dd3db49/install.log
+            modules-1.2.3+branch_name-91-g6dd3db49/cookbook.log
           retention-days: 5
           include-hidden-files: true
 
