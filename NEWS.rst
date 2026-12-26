@@ -232,6 +232,9 @@ Modules 5.8.0 (not yet released)
   evaluating the output of the :subcmd:`autoinit` sub-command. Only environment
   variable changes are supported. They are applied to the ``env`` map of the
   script, as a Java process cannot change its own environment. (fix issue #446)
+* Doc: add the :ref:`load-modules-in-jenkins` cookbook recipe. It provides a
+  ``withModules`` pipeline step that loads modules for all the steps of a
+  block, based on the ``json`` output mode of :file:`modulecmd.tcl`.
 
 
 .. _5.7 release notes:

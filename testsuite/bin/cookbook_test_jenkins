@@ -1,0 +1,100 @@
+#!/usr/bin/env groovy
+//
+// COOKBOOK_TEST_JENKINS, run a Jenkins library step outside of Jenkins
+// Copyright (C) Modules Contributors
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+//////////////////////////////////////////////////////////////////////////
+
+import groovy.json.JsonSlurper
+
+if (args.length < 2) {
+   System.err.println(
+      'Usage: cookbook_test_jenkins libfile module[,module] [...]')
+   System.exit(1)
+}
+
+// stand-ins for the Jenkins steps, mimicking how Jenkins behaves: a variable
+// set to an empty value is unset and a failing command fails the build
+binding.env = new TreeMap(System.getenv())
+
+binding.sh = { Map opts ->
+   def script = File.createTempFile('jenkins', '.sh')
+   def out = new StringBuilder()
+   try {
+      script.text = opts.script
+      def proc = ['/bin/sh', script.path].execute(
+         env.collect { name, value -> "$name=$value" }, null)
+      proc.waitForProcessOutput(out, System.err)
+      if (proc.exitValue() != 0) {
+         throw new Exception(
+            "script returned exit code ${proc.exitValue()}")
+      }
+   } finally {
+      script.delete()
+   }
+   return out.toString()
+}
+
+binding.readJSON = { Map opts -> new JsonSlurper().parseText(opts.text) }
+
+binding.withEnv = { List changes, Closure body ->
+   def saved = binding.env
+   binding.env = new TreeMap(saved)
+   changes.each { change ->
+      def (name, value) = change.split('=', 2)
+      if (value) {
+         binding.env[name] = value
+      } else {
+         binding.env.remove(name)
+      }
+   }
+   try {
+      body()
+   } finally {
+      binding.env = saved
+   }
+}
+
+def step = new GroovyShell(binding).parse(new File(args[0]))
+
+// print the variables of interest, each on its own line
+def report = { title ->
+   println("[$title]")
+   env.findAll { it.key ==~ /JKTS_.*|LOADEDMODULES|MODULEPATH/ }.each {
+      name, value -> println("$name=$value")
+   }
+}
+
+// each argument is a withModules block nested in the previous one
+def nest
+nest = { List blocks ->
+   if (blocks) {
+      step.call(blocks[0].split(',').toList()) {
+         report("in ${blocks[0]}")
+         nest(blocks.drop(1))
+      }
+      report("after ${blocks[0]}")
+   }
+}
+
+try {
+   nest(args.toList().tail())
+} catch (Exception e) {
+   println("ERROR: ${e.message}")
+   System.exit(1)
+}
+
+// vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

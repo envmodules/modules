@@ -1,0 +1,15 @@
+@Library('modules') _
+
+pipeline {
+   agent any
+   stages {
+      stage('Build') {
+         steps {
+            withModules(['foo/1.0', 'bar/2.1']) {
+               sh 'make'
+               sh 'make install'
+            }
+         }
+      }
+   }
+}
