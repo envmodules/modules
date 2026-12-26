@@ -503,7 +503,8 @@ which shares the variables of the script, called the binding.
 
 Groovy support targets standalone scripts. Jenkins pipelines, where ``env`` is
 not a map and where Groovy code does not run on the node that executes the
-commands, are not covered.
+commands, are not covered. See the :ref:`load-modules-in-jenkins` cookbook
+recipe.
 
 JSON
 ----

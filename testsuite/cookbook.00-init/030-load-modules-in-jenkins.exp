@@ -1,0 +1,174 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		cookbook.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/26
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		autoinit, load
+#   Modulefiles:	jkfoo, jkbar, jkodd, jkbad (created in sandbox)
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Exercise the 'Load modules in Jenkins pipelines'
+#			cookbook recipe
+#			(doc/source/cookbook/load-modules-in-jenkins.rst): the
+#			exact withModules.groovy file shipped in
+#			doc/example/load-modules-in-jenkins/ is run with
+#			stand-ins for the Jenkins steps it calls (see
+#			testsuite/bin/cookbook_test_jenkins)
+#		}C%
+#
+##############################################################################
+
+set recipe load-modules-in-jenkins
+set recipelib "$cookbookexampledir/$recipe/vars/withModules.groovy"
+
+if {![file readable $recipelib]} {
+   unsupported "cookbook recipe files not found for '$recipe' (this\
+      testsuite requires a full source checkout, not a release tarball)"
+   return
+}
+
+set groovybin [find_bin groovy]
+if {$groovybin eq {}} {
+   unsupported "no groovy binary found to drive the $recipe cookbook recipe"
+   return
+}
+
+#
+# build the sandbox fixture
+#
+
+set recipedir "$cookbooksandbox/$recipe"
+file delete -force $recipedir
+set recipemodpath "$recipedir/modulefiles"
+
+cookbook_write_file $recipemodpath/jkfoo/1.0 {#%Module
+setenv JKTS_FOO foo
+unsetenv JKTS_ORIG
+}
+cookbook_write_file $recipemodpath/jkbar/2.1 {#%Module
+setenv JKTS_BAR "$env(JKTS_FOO)-bar"
+}
+cookbook_write_file $recipemodpath/jkodd/1.0 {#%Module
+setenv JKTS_ODD "a'b\"c\\d\$HOME=\nend"
+puts stdout {echo ignored}
+set-alias jkodd ignored
+}
+cookbook_write_file $recipemodpath/jkbad/1.0 {#%Module
+setenv JKTS_BAD bad
+error {broken modulefile}
+}
+
+# library step runs modulecmd.tcl like any other command, but the one built for
+# the testsuite is not executable
+set recipecmd $recipedir/modulecmd.tcl
+file copy $MODULECMD $recipecmd
+file attributes $recipecmd -permissions 0755
+
+# run library step for the given nested blocks and check its output
+proc test_with_modules {blocks expout {experr {}} {expexit 0}} {
+   global env recipelib
+
+   set outfile "$::recipedir/out"
+   set errfile "$::recipedir/err"
+   set exitcode 0
+   if {[catch {exec $env(TESTSUITEDIR)/bin/cookbook_test_jenkins\
+      $recipelib {*}$blocks >$outfile 2>$errfile} errmsg]} {
+      set exitcode [lindex $::errorCode end]
+   }
+   set out [string trimright [cookbook_read_example_file $outfile {}] \n]
+   set err [cookbook_read_example_file $errfile {}]
+
+   set test "withModules $blocks"
+   if {$exitcode ne $expexit} {
+      send_user "EXIT: '$exitcode' (expected '$expexit')\nERR: '$err'\n"
+      fail "$test (exit code)"
+   } else {
+      pass "$test (exit code)"
+   }
+   if {$out ne [join $expout \n]} {
+      send_user "OUT: '$out'\nEXPECTED: '[join $expout \n]'\n"
+      fail "$test (stdout)"
+   } else {
+      pass "$test (stdout)"
+   }
+   if {$experr ne {}} {
+      if {[string first $experr $err] == -1} {
+         send_user "ERR: '$err'\nEXPECTED: '$experr'\n"
+         fail "$test (stderr)"
+      } else {
+         pass "$test (stderr)"
+      }
+   }
+}
+
+#
+# Modules not initialized: done by the outermost block
+#
+
+unsetenv_var MODULESHOME
+unsetenv_var LOADEDMODULES
+setenv_path_var MODULEPATH $recipemodpath
+setenv_var MODULES_CMD $recipecmd
+setenv_var JKTS_ORIG orig
+
+set mp MODULEPATH=$recipemodpath
+set after [list JKTS_ORIG=orig $mp]
+
+# nested blocks: modules add up, environment is restored at the end of each
+set infoo [list JKTS_FOO=foo LOADEDMODULES=jkfoo/1.0 $mp]
+test_with_modules {jkfoo/1.0 jkbar/2.1} [list {[in jkfoo/1.0]} {*}$infoo\
+   {[in jkbar/2.1]} JKTS_BAR=foo-bar JKTS_FOO=foo\
+   LOADEDMODULES=jkfoo/1.0:jkbar/2.1 $mp\
+   {[after jkbar/2.1]} {*}$infoo {[after jkfoo/1.0]} {*}$after]
+
+# several modules in one block
+test_with_modules jkfoo/1.0,jkbar/2.1 [list {[in jkfoo/1.0,jkbar/2.1]}\
+   JKTS_BAR=foo-bar JKTS_FOO=foo LOADEDMODULES=jkfoo/1.0:jkbar/2.1 $mp\
+   {[after jkfoo/1.0,jkbar/2.1]} {*}$after]
+
+# special characters are preserved, other kinds of changes are ignored
+test_with_modules jkodd [list {[in jkodd]} "JKTS_ODD=a'b\"c\\d\$HOME=\nend"\
+   JKTS_ORIG=orig LOADEDMODULES=jkodd/1.0 $mp {[after jkodd]} {*}$after]
+
+# failed load
+test_with_modules jkbad {{ERROR: script returned exit code 1}}\
+   {broken modulefile} 1
+
+# module name is not interpreted by the shell
+set witness $recipedir/witness
+test_with_modules [list "x';touch\${IFS}$witness;'"]\
+   {{ERROR: script returned exit code 1}} {Unable to locate a modulefile} 1
+if {[file exists $witness]} {
+   fail {withModules does not run code from module name}
+} else {
+   pass {withModules does not run code from module name}
+}
+
+#
+# Modules already initialized on the agent
+#
+
+setenv_var MODULESHOME /unused
+test_with_modules jkfoo/1.0 [list {[in jkfoo/1.0]} {*}$infoo\
+   {[after jkfoo/1.0]} {*}$after]
+
+#
+#  Cleanup
+#
+
+unsetenv_var JKTS_ORIG
+unsetenv_var MODULESHOME
+unsetenv_var MODULES_CMD
+file delete -force $recipedir
+rename test_with_modules {}
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:
