@@ -301,6 +301,9 @@ shell:
   function, which returns the command line with its other results for its
   caller to run it as its last command. No variable has to be erased from the
   shell session this way.
+* On *rc*, ``_mlexec`` is local to the :command:`module` function. As every
+  variable is exported on this shell, it is erased before *cmd* is run. *cmd*
+  is the last command of the function, which returns this way its exit code.
 
 Record and execution of the command line depend on the shell:
 
@@ -315,6 +318,8 @@ Record and execution of the command line depend on the shell:
 | fish       | ``set -g _mlexec cmd arg...;``       | List run as command   |
 +------------+--------------------------------------+-----------------------+
 | pwsh       | ``$_mlexec = '& cmd arg...'``        | ``Invoke-Expression`` |
++------------+--------------------------------------+-----------------------+
+| rc         | ``_mlexec=('cmd' 'arg'...)``         | List run as command   |
 +------------+--------------------------------------+-----------------------+
 
 For instance, ``module exec-cmd samtools view 'my file'`` generates the
@@ -383,9 +388,9 @@ Limits:
   case.
 
 ``exec-cmd`` is available on *sh*, *bash*, *ksh*, *zsh*, *csh*, *tcsh*,
-*fish* and *pwsh* shells. An error is returned on the other kinds of shell
-supported by :file:`modulecmd.tcl`: *cmd* shell and scripting languages. An
-error is also returned on Windows platform, whatever the shell (see `Windows
+*fish*, *pwsh* and *rc* shells. An error is returned on the other kinds of
+shell supported by :file:`modulecmd.tcl`: *cmd*, *nu*, *xonsh* and *elvish*
+shells and scripting languages. An error is also returned on Windows platform, whatever the shell (see `Windows
 platform`_).
 
 Multiple providing modules

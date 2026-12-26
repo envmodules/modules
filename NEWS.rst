@@ -235,6 +235,13 @@ Modules 5.8.0 (not yet released)
 * Doc: add the :ref:`load-modules-in-jenkins` cookbook recipe. It provides a
   ``withModules`` pipeline step that loads modules for all the steps of a
   block, based on the ``json`` output mode of :file:`modulecmd.tcl`.
+* Add support for the rc shell (``rc``), the Unix reimplementation of the Plan 9
+  shell written by Byron Rakitzis. The :command:`module` and :command:`ml`
+  commands are defined by the initialization script :file:`init/rc` or by
+  evaluating the output of the :subcmd:`autoinit` sub-command. Environment
+  variable changes, :mfcmd:`set-alias`, :mfcmd:`set-function`, :mfcmd:`chdir`,
+  :mfcmd:`x-resource` and :mfcmd:`umask` are supported, as well as the
+  :subcmd:`exec-cmd` sub-command.
 
 
 .. _5.7 release notes:

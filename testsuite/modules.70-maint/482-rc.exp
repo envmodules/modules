@@ -1,0 +1,136 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.70-maint/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/26
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, append-path, setenv, set-alias, set-function
+#   Modulefiles:	rcshell
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Test output specific to rc shell and recovery of the
+#			environment variable names this shell alters
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+# only the single quote character is escaped
+unsetenv_var FOO
+testouterr_cmd rc {append-path FOO it's\ $x\y"z} [list [list out\
+    {FOO='it''s $x\y"z'}] [list OK nop]] {}
+
+
+#
+# variable names altered by rc when exported
+#
+
+# internal variable of Modules is recovered
+setenv_var FOO a:b
+setenv_var __5f_MODULES_SHARE_FOO a:2
+testouterr_cmd rc {append-path --duplicates FOO a} [list [list set\
+    __MODULES_SHARE_FOO a:3] [list set FOO a:b:a] [list OK nop]] {}
+# it is renamed in the environment of the other shells
+testouterr_cmd sh {append-path --duplicates FOO a} [list [list set FOO\
+    a:b:a] [list set __MODULES_SHARE_FOO a:3] [list unset\
+    __5f_MODULES_SHARE_FOO] [list OK nop]] {}
+# even if command does not change environment
+testouterr_cmd sh {is-loaded unk} [list [list set __MODULES_SHARE_FOO a:2]\
+    [list unset __5f_MODULES_SHARE_FOO] [list ERR]] {}
+testouterr_cmd rc {is-loaded unk} ERR {}
+
+# variable correctly named takes precedence
+setenv_var __MODULES_SHARE_FOO a:5
+testouterr_cmd rc {append-path --duplicates FOO a} [list [list set\
+    __MODULES_SHARE_FOO a:6] [list set FOO a:b:a] [list OK nop]] {}
+unsetenv_var __MODULES_SHARE_FOO
+unsetenv_var __5f_MODULES_SHARE_FOO
+
+# successive underscores and characters special to shell
+setenv_var FOO__5f__5f_BAR a
+testouterr_cmd rc {append-path FOO___BAR b} [list [list set FOO___BAR a:b]\
+    [list OK nop]] {}
+testouterr_cmd sh {append-path FOO___BAR b} [list [list set FOO___BAR b]\
+    [list OK nop]] {}
+unsetenv_var FOO__5f__5f_BAR
+setenv_var FOO__2eBAR a
+testouterr_cmd rc {append-path FOO.BAR b} [list [list set FOO.BAR a:b] [list\
+    OK nop]] {}
+unsetenv_var FOO__2eBAR
+# name that only looks like an altered one
+setenv_var FOO__bar a
+testouterr_cmd rc {append-path FOO__bar b} [list [list set FOO__bar a:b]\
+    [list OK nop]] {}
+unsetenv_var FOO__bar
+unsetenv_var FOO
+
+
+#
+# changes made by modulefiles
+#
+
+set mp $env(TESTSUITEDIR)/mp-rc
+file mkdir $mp/rcshell
+
+# create modulefile with content as body
+proc create_rc_modfile {version content} {
+    set fid [open $::mp/rcshell/$version w]
+    puts $fid "#%Module\n$content"
+    close $fid
+}
+
+create_rc_modfile name {setenv {FOO(BAR} 1
+setenv 0 1
+setenv FOO 1}
+create_rc_modfile alias {set-alias al1 {cmd -a 'x $1'}
+set-alias al2 {cmd $2 $1}
+set-alias al3 {cmd $* end}
+set-alias al4 {al4 -F}
+set-alias al5 {al5b -F}}
+create_rc_modfile puts {puts stdout {echo out}
+puts prestdout {echo pre}}
+
+setenv_path_var MODULEPATH $mp
+setenv_var MODULES_VERBOSITY concise
+
+# name that rc cannot set
+testouterr_cmd_re rc {load rcshell/name} "(.*\n)*FOO='1'\n(.*\n)*~ 0 0"\
+    "$warn_msgs: Variable '\[^']+' cannot be set on rc shell\n$warn_msgs: Variable '\[^']+' cannot be set on rc shell"
+setenv_loaded_module [list rcshell/name] [list $mp/rcshell/name]
+setenv_var FOO 1
+testouterr_cmd rc {unload rcshell/name} [list [list unset FOO] [list unset\
+    _LMFILES_] [list unset LOADEDMODULES] [list OK nop]] {}
+unsetenv_loaded_module
+unsetenv_var FOO
+
+# arguments are added unless value states where to put them, command overridden
+# by alias is called
+foreach {name body} {al1 {cmd -a ''x $1'' $*} al2 {cmd $2 $1} al3 {cmd $* end}\
+    al4 {builtin al4 -F $*} al5 {al5b -F $*}} {
+    testouterr_cmd_re rc {load rcshell/alias} "(.*\n)*[escre "_mlfn='fn ''$name'' {\n$body\n}' {@ {eval \$_mlfn} >\[2\]/dev/null && eval \$_mlfn}"]\n(.*\n)*~ 0 0" {}
+}
+
+# code sent to stdout by modulefile
+testouterr_cmd_re rc {load rcshell/puts} "echo pre\n(.*\n)*echo out\n~ 0 0" {}
+
+# output redirection is supported by module shell command
+testouterr_cmd_re rc "--redirect --version" OK $vers_reportre
+
+
+#
+#  Cleanup
+#
+
+file delete -force $mp
+rename create_rc_modfile {}
+unset mp
+
+reset_test_env

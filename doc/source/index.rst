@@ -43,9 +43,10 @@ replace the shared modulefiles.
 
 Modules can be **loaded** and **unloaded** dynamically and atomically, in an
 clean fashion. All popular shells are supported, including *bash*, *ksh*,
-*zsh*, *sh*, *csh*, *tcsh*, *fish*, *cmd*, *pwsh*, *nu*, *xonsh*, *elvish*, as
-well as some languages such as *tcl*, *perl*, *python*, *ruby*, *groovy*,
-*cmake* and *r*. Environment changes can also be output in *json* format.
+*zsh*, *sh*, *csh*, *tcsh*, *fish*, *cmd*, *pwsh*, *nu*, *xonsh*, *elvish*,
+*rc*, as well as some languages such as *tcl*, *perl*, *python*, *ruby*,
+*groovy*, *cmake* and *r*. Environment changes can also be output in *json*
+format.
 
 Modules are useful in managing different versions of applications. Modules
 can also be bundled into meta-modules that will load an entire suite of

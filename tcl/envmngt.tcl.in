@@ -133,6 +133,11 @@ proc renderBool {bool} {
             exists ::g_return_bool] ? {{put $false} {put $true}} : {{var\
             _mlstatus = $false} {var _mlstatus = $true}}}]
       }
+      rc {
+         # status is the result of last command like on other real shells, no
+         # builtin command other than match returns a given status
+         set code_list [list {~ 0 1} {~ 0 0}]
+      }
       default {
          return
       }
@@ -199,6 +204,11 @@ proc renderText {text} {
             lappend ::g_shcode_out "echo [getElvishString $word]"
          }
       }
+      rc {
+         foreach word $text {
+            lappend ::g_shcode_out "echo [getRcString $word]"
+         }
+      }
    }
 }
 
@@ -218,6 +228,67 @@ proc getElvishString {val} {
 # whole code, evaluate separately the part referring to it and ignore errors.
 proc renderElvishEdit {code} {
    lappend ::g_shcode_out "nop ?(eval [getElvishString $code])"
+}
+
+# Get rc string literal corresponding to value passed as argument
+proc getRcString {val} {
+   return '[string map {' ''} $val]'
+}
+
+# Render rc code defining a function. A syntax error stops the evaluation of
+# the whole code and ends the script or gets back to the prompt. As body may
+# be written for another shell, it is evaluated first in a subshell and
+# function is only defined if it is valid.
+proc renderRcFunction {name body} {
+   ##nagelfar ignore #3 Unescaped close brace
+   set fdef "fn [getRcString $name] {\n$body\n}"
+   lappend ::g_shcode_out "_mlfn=[getRcString $fdef] {@ {eval \$_mlfn}\
+      >\[2\]/dev/null && eval \$_mlfn}"
+}
+
+# Check if rc shell is able to set a variable of this name: characters that
+# are part of its syntax cannot be quoted there
+proc isRcVarName {name} {
+   return [expr {![regexp {[\s#$&'();<=>^`\{|\}]|^[0-9]+$|^\*$} $name]}]
+}
+
+# Recover the environment variables whose name has been altered by rc shell.
+# When it exports a variable, rc translates into __xx, where xx is their
+# hexadecimal code, the characters not allowed in the variable names of the
+# other shells and also the underscore followed by another one. Many variables
+# internal to Modules have such names.
+proc restoreRcEnvVars {} {
+   # rc gets back the original name when it starts, but the other shells
+   # launched from it do not: rename the internal variables of Modules there
+   set is_rc [isStateEqual shell rc]
+   set var_list [array names ::env [expr {$is_rc ? {*__[0-9a-f][0-9a-f]*} :\
+      {__5f_MODULES_*}}]]
+   if {![llength $var_list]} {
+      return
+   }
+
+   set name_map {}
+   for {set code 33} {$code < 127} {incr code} {
+      set char [format %c $code]
+      if {![string is alnum $char] && $char ne {=}} {
+         lappend name_map [format __%02x $code] $char
+      }
+   }
+   foreach var $var_list {
+      set name [string map $name_map $var]
+      if {$name ne $var} {
+         if {![info exists ::env($name)]} {
+            set ::env($name) $::env($var)
+            if {!$is_rc} {
+               set ::g_stateEnvVars($name) new
+            }
+         }
+         unset ::env($var)
+         if {!$is_rc} {
+            set ::g_stateEnvVars($var) del
+         }
+      }
+   }
 }
 
 # Get Groovy expression corresponding to value passed as argument. A string
@@ -264,6 +335,14 @@ proc renderExecCmd {cmd args} {
             append line " '[string map {\\ \\\\ ' \\'} $arg]'"
          }
          lappend ::g_shcode_out "$line;"
+      }
+      rc {
+         # variable is a list holding the words of command line
+         set word_list {}
+         foreach word [list $cmd {*}$args] {
+            lappend word_list [getRcString $word]
+         }
+         lappend ::g_shcode_out "_mlexec=([join $word_list])"
       }
       pwsh {
          set line "& $cmd"
@@ -342,6 +421,10 @@ proc renderXResourceMerge {xrdb var val} {
          # do not stop evaluation of the changes that follow on error
          lappend ::g_shcode_out "nop ?(echo [getElvishString $res] |\
             (external [getElvishString $xrdb]) -merge)"
+      }
+      rc {
+         lappend ::g_shcode_out "echo [getRcString $res] | [getRcString\
+            $xrdb] -merge"
       }
       nu - json {
          renderJsonChange xrdb-merge command $xrdb input $res
@@ -515,6 +598,13 @@ proc renderSettings {} {
                   lappend g_shcode_out "set-env [getElvishString $var]\
                      [getElvishString $::env($var)]"
                }
+               rc {
+                  if {[isRcVarName $var]} {
+                     lappend g_shcode_out "$var=[getRcString $::env($var)]"
+                  } else {
+                     reportWarning "Variable '$var' cannot be set on rc shell"
+                  }
+               }
             }
          }
          del {
@@ -569,6 +659,11 @@ proc renderSettings {} {
                elvish {
                   lappend g_shcode_out "unset-env [getElvishString $var]"
                }
+               rc {
+                  if {[isRcVarName $var]} {
+                     lappend g_shcode_out "$var=()"
+                  }
+               }
             }
          }
       }
@@ -619,6 +714,21 @@ proc renderSettings {} {
                   renderElvishEdit "edit:add-var [getElvishString $var~]\
                      {|@args| eval [getElvishString "$val \$@args"] }"
                }
+               rc {
+                  # there is no alias, only functions: arguments are added
+                  # unless alias value states where to put them, quoted
+                  # strings aside as nothing is expanded there
+                  regsub -all {'[^']*'} $val {} unquoted_val
+                  if {![regexp {\$([0-9]|\*)} $unquoted_val]} {
+                     append val { $*}
+                  }
+                  # value referring to the command overridden by alias has to
+                  # call it rather than call the function again
+                  if {[regexp {^\s*(\S+)} $val match cmd] && $cmd eq $var} {
+                     set val "builtin $val"
+                  }
+                  renderRcFunction $var $val
+               }
             }
          }
          del {
@@ -648,6 +758,9 @@ proc renderSettings {} {
                }
                elvish {
                   renderElvishEdit "edit:del-var [getElvishString $var~]"
+               }
+               rc {
+                  lappend g_shcode_out "fn [getRcString $var]"
                }
             }
          }
@@ -682,6 +795,9 @@ proc renderSettings {} {
                   renderElvishEdit "fn f {|@args| eval [getElvishString\
                      $val] }; edit:add-var [getElvishString $funcname~] \$f~"
                }
+               rc {
+                  renderRcFunction $funcname $val
+               }
             }
          }
          del {
@@ -703,6 +819,9 @@ proc renderSettings {} {
                elvish {
                   renderElvishEdit "edit:del-var [getElvishString\
                      $funcname~]"
+               }
+               rc {
+                  lappend g_shcode_out "fn [getRcString $funcname]"
                }
             }
          }
@@ -840,6 +959,10 @@ proc renderSettings {} {
                   lappend g_shcode_out "nop ?((external [getElvishString\
                      $xrdb]) -merge [getElvishString $var])"
                }
+               rc {
+                  lappend g_shcode_out "[getRcString $xrdb] -merge\
+                     [getRcString $var]"
+               }
             }
          } else {
             renderXResourceMerge $xrdb $var " $val"
@@ -913,6 +1036,9 @@ proc renderSettings {} {
          elvish {
             lappend g_shcode_out "cd [getElvishString $::g_changeDir]"
          }
+         rc {
+            lappend g_shcode_out "cd [getRcString $::g_changeDir]"
+         }
       }
       # cannot change current directory of cmake "shell"
    }
@@ -949,6 +1075,9 @@ proc renderSettings {} {
          elvish {
             lappend g_shcode_out {use unix}
             lappend g_shcode_out "set unix:umask = 0o$::g_changeUmask"
+         }
+         rc {
+            lappend g_shcode_out "umask $::g_changeUmask"
          }
       }
       # tcl, cmake, cmd, pwsh and nu have no mean to change their own mask
@@ -1022,7 +1151,7 @@ proc renderAutoinit {} {
    set define_cmd_not_found [expr {[getConf command_not_found] && [getState\
       is_stderr_tty]}]
 
-   ##nagelfar ignore #543 Close brace not aligned with line
+   ##nagelfar ignore #613 Close brace not aligned with line
    switch -- [getState shelltype] {
       csh {
          set pre_hi {set _histchars = $histchars; unset histchars;}
@@ -1914,6 +2043,73 @@ nop ?(eval 'edit:add-var module~ \$module~')"
             append fdef {
 fn ml {|@args| module ml $@args }
 nop ?(eval 'edit:add-var ml~ $ml~')}
+         }
+      }
+      rc {
+         # env command is used to set variables for modulecmd.tcl process
+         # only and with names not altered by shell
+         set raw_cmd "[getRcString $tclshbin] [getRcString $::argv0] rc \$*"
+         if {[getConf quarantine_support]} {
+            set raw_body {
+      for (_mlv in ``(' ' '
+') {echo $MODULES_RUN_QUARANTINE}) {
+         if (~ $_mlv [A-Za-z_]* && ! ~ $_mlv *[~A-Za-z0-9_]*) {
+            if (! ~ $#$_mlv 0) {
+               _mlre=($_mlre __MODULES_QUAR_^$_mlv^'='^$^$_mlv)
+            }
+            _mlrv=MODULES_RUNENV_^$_mlv {
+               _mlre=($_mlre $_mlv^'='^$^$_mlrv)
+            }
+         }
+      }
+      if (! ~ $#_mlre 0) {
+         _mlre=(env $_mlre '__MODULES_QUARANTINE_SET=1')
+      }}
+            set raw_body "\n   _mlre=() _mlv=() {$raw_body\n      \$_mlre\
+               $raw_cmd\n   }"
+         } else {
+            set raw_body "\n   $raw_cmd"
+         }
+         # messages are sent to the output channel of module function through
+         # an additional descriptor, as regular one is captured to get the
+         # code to evaluate. a group of commands or a function cannot be
+         # redirected without being run in a subshell. status is initialized
+         # prior evaluation as no code is output if there is nothing to
+         # change. once changes are applied, run the command line recorded by
+         # exec-cmd if any. every variable is exported: clear those of this
+         # function first
+         set module_body {
+      if (~ $MODULES_REDIRECT_OUTPUT 0 1) {
+         _mlredir=$MODULES_REDIRECT_OUTPUT
+      }
+      if (~ $* --no-redirect) {
+         _mlredir=0
+      } else if (~ $* --redirect) {
+         _mlredir=1
+      }
+      if (~ $_mlredir 1) {
+         exec >[19=1]
+         eval 'exec >[19=]; ~ 0 0;' ``() {_module_raw $* >[2=19] >[19=]}
+      } else {
+         eval '~ 0 0;' ``() {_module_raw $*}
+      }
+      _mlstatus=$status
+      if (~ $#_mlexec 0) {
+         return $_mlstatus
+      } else {
+         *=$_mlexec
+         _mlredir=() _mlstatus=() _mlexec=()
+         $*
+      }}
+         set fdef "fn _module_raw {$raw_body\n}
+fn module {
+   _mlredir=[getState is_stderr_tty] _mlstatus=() _mlexec=()\
+      {$module_body\n   }\n}"
+         if {[getConf ml]} {
+            append fdef {
+fn ml {
+   module ml $*
+}}
          }
       }
       nu {

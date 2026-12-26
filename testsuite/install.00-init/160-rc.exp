@@ -1,0 +1,273 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:       install.00-init/%M%
+#   Revision:       %I%
+#   First Edition:  2026/12/26
+#   Last Mod.:      %U%, %G%
+#
+#   Authors:        Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:    Testuite testsequence
+#   Command:
+#   Sub-Command:
+#
+#   Comment:    %C{
+#           Check on rc the environment changes made by modulefiles, the
+#           commands run by exec-cmd, output redirection and the use of
+#           module command from scripts and from interactive sessions
+#       }C%
+#
+##############################################################################
+
+# type command lines at the prompt of a login session whose personal
+# initialization file evaluates init script. what they output has to match
+# answer regexps
+proc test_rc_prompt {cmd_answer_list} {
+   global shell_path shell_init verbose mp spawn_out
+
+   set fid [open $mp/.rcrc w]
+   puts $fid ". '$shell_init(rc)'"
+   # know when shell is waiting for a command line
+   puts $fid "prompt=('<READY>' '')"
+   close $fid
+
+   set prev_log_user [log_user]
+   log_user 0
+   set timeout 30
+   # messages are not paged for output to be fetched at once
+   spawn -noecho env HOME=$mp TERM=dumb MODULES_PAGER= $shell_path(rc) -l
+   stty rows 40 columns 500 < $spawn_out(slave,name)
+   foreach {cmd answer} [concat [list {} {}] $cmd_answer_list] {
+      set test_name "$cmd (rc on terminal)"
+      if {$cmd ne {}} {
+         if {$verbose} {
+            send_user "   ...  Testing '$test_name'\n"
+         }
+         send -- "$cmd\r"
+      }
+      set out {}
+      set ended 0
+      expect {
+         -re {^(.*?)<READY>} {
+            set out $expect_out(1,string)
+         }
+         timeout {
+            set ended 1
+         }
+         eof {
+            set ended 1
+         }
+      }
+      if {$ended} {
+         fail $test_name
+         send_user "no answer received from shell, got '$out'\n"
+         break
+      } elseif {$cmd ne {}} {
+         # clear control sequences sent if shell is built with a line editor
+         regsub -all {\x1b\[[0-9;?]*[a-zA-Z]|\r} $out {} out
+         if {[regexp -- "\n${answer}(\n|\$)" $out]} {
+            pass $test_name
+         } else {
+            fail $test_name
+            send_user "TTY: '$out'#>\nEXP: '$answer'#>\n"
+         }
+      }
+   }
+   catch {close}
+   catch {wait}
+   log_user $prev_log_user
+}
+
+if {{rc} in $othlang_list} {
+
+if {$verbose} {
+   send_user "\tChecking rc specific behaviors\n"
+}
+
+set mp $env(TESTSUITEDIR)/rc-fixture
+file delete -force $mp
+file mkdir $mp/rcs $mp/dir $mp/bin
+
+# create modulefile name in fixture modulepath with content as body
+proc create_rc_modfile {name content} {
+   set fid [open $::mp/rcs/$name w]
+   puts $fid "#%Module\n$content"
+   close $fid
+}
+
+create_rc_modfile chars {setenv RCTEST "it's a \\back\nnew\tline \$HOME {x} \"q\" `b` ^"}
+create_rc_modfile misc "chdir $mp/dir
+umask 027"
+create_rc_modfile code {if {[module-info mode load]} {puts stdout {echo 'from rc'}}}
+create_rc_modfile path "prepend-path --duplicates RCPATH /a
+prepend-path PATH $mp/bin
+pushenv RC__NAME 1"
+# content of the function made for another shell prevents its definition but
+# the other changes are made
+create_rc_modfile func {setenv RCTEST func
+set-alias rcal {echo 'it''s' first}
+set-alias rcswap {echo $2 $1}
+set-alias printf {printf '<%s>\n'}
+set-function rcfn {if (~ $#* 0) return 4
+echo args $*}
+set-function shfn {if [ -n "$1" ]; then echo "$1"; fi}
+set-alias badal {echo "it's"}}
+
+# command reporting what it receives
+set fid [open $mp/bin/rcprobe w]
+puts $fid {#!/bin/sh
+for arg in "$@"; do
+   echo "arg:$arg"
+done
+if [ "${1:-}" = 'stdin' ]; then
+   cat
+fi
+echo 'probe err' >&2
+env | grep '^_ml' >&2
+exit 3}
+close $fid
+file attributes $mp/bin/rcprobe -permissions 0755
+
+# rc script run from a session where module command is defined
+set fid [open $mp/script.rc w]
+puts $fid {module load rcs/func
+rcfn a 'b c'
+rcfn
+echo $status
+rcal x
+rcswap x y
+printf 1 '2 3'
+whatis shfn >[2]/dev/null || echo no shfn
+x=`{module info-loaded rcs/func}
+echo x $x
+module unload rcs/func
+whatis rcfn rcal >[2]/dev/null || echo no func
+module is-loaded rcs/func || echo not loaded
+if (! module load rcs/unk >[2]/dev/null) echo failed
+module exec-cmd rcprobe stdin 'a b' 'it''s' '$HOME' '*' '' '`{x}' 'new
+line' >[2]/dev/null <<<'data
+'
+echo exec $status
+echo data | module exec-cmd rcprobe stdin >[2]/dev/null
+echo $status}
+close $fid
+
+# state of loaded module fetched from another shell
+set fid [open $mp/script.sh w]
+puts $fid ". \"$install_initdir/sh\"
+module unload rcs/path
+echo \"RCPATH=\$RCPATH\"
+echo \"RC__NAME=\${RC__NAME-unset}\"
+module list -t"
+close $fid
+
+# get a defined environment to avoid messages of default module load
+setenv_path_var MODULEPATH $mp
+setenv_loaded_module [list] [list]
+setenv_var MODULES_VERBOSITY concise
+# get messages of module on stderr even if stderr terminal attachment state
+# is forced by siteconfig
+setenv_var MODULES_REDIRECT_OUTPUT 0
+
+testall_cmd rc "load,rcs/chars:!printenv,RCTEST" "it's a \\back\nnew\tline \$HOME {x} \"q\" `b` ^" {} 0
+testall_cmd rc "load,rcs/chars:unload,rcs/chars:!printenv,RCTEST" {} {} 1
+testall_cmd rc "load,rcs/misc:!pwd:!sh,-c,umask" "$mp/dir\n0027" {} 0
+testall_cmd rc "load,rcs/code" {from rc} {} 0
+
+# changes are applied even if command fails
+testall_cmd_re rc "load,rcs/chars,unk:!printenv,LOADEDMODULES" rcs/chars "$error_msgs: Unable to locate a modulefile for 'unk'" 1
+
+# variables whose name is altered when exported by rc are taken into account
+setenv_var RCPATH /b
+testall_cmd rc "load,rcs/path:append-path,--duplicates,RCPATH,/a:unload,rcs/path:!printenv,RCPATH" /a:/b {} 0
+# same if modules are then unloaded from another shell
+testall_cmd rc "load,rcs/path:!sh,$mp/script.sh" "RCPATH=/b\nRC__NAME=unset" $no_loaded 0
+unsetenv_var RCPATH
+
+# aliases and functions, module command available from scripts, exec-cmd
+testall_cmd rc "!$shell_path(rc),$mp/script.rc" "args a b c
+4
+it's first x
+y x
+<1>
+<2 3>
+no shfn
+x rcs/func
+no func
+not loaded
+failed
+arg:stdin
+arg:a b
+arg:it's
+arg:\$HOME
+arg:*
+arg:
+arg:`{x}
+arg:new
+line
+data
+exec 3
+arg:stdin
+data
+0 3" {} 0
+
+# record variables of module function are not seen by command, which is run
+# with the output channels of module function
+testall_cmd rc "exec-cmd,rcprobe,foo" arg:foo "probe err" 1
+testall_cmd rc "--redirect,exec-cmd,rcprobe,foo" arg:foo "probe err" 1
+# value inherited from environment is not run
+setenv_var _mlexec {echo injected}
+testall_cmd rc "load,rcs/chars" {} {} 0
+unsetenv_var _mlexec
+
+
+#
+# output redirection
+#
+
+set tsver "Modules Release \\S+ (\\S+)"
+testall_cmd_re rc --version,--redirect $tsver {} 0
+testall_cmd_re rc --version,--no-redirect {} $tsver 0
+testall_cmd_re rc --version,--redirect,--no-redirect {} $tsver 0
+setenv_var MODULES_REDIRECT_OUTPUT 1
+testall_cmd_re rc --version $tsver {} 0
+testall_cmd_re rc --version,--no-redirect {} $tsver 0
+unsetenv_var MODULES_REDIRECT_OUTPUT
+
+
+#
+# interactive session
+#
+
+set cmd_answer_list [list\
+   {module is-loaded rcs/func; echo code $status} {code 1}\
+   {module load rcs/func; echo code $status} {code 0}\
+   {module list -t | sed 's/^/out:/'} {out:rcs/func}\
+   {rcfn a 'b c'} {args a b c}\
+   {rcal x} {it's first x}\
+   {module load rcs/unk; echo code $status} {code 1}\
+   {module unload rcs/func; echo code $status} {code 0}\
+   {whatis rcfn || echo gone} {gone}]
+if {$install_ml eq {y}} {
+   lappend cmd_answer_list {ml rcs/chars; ml is-loaded rcs/chars && echo loaded} {loaded}
+}
+test_rc_prompt $cmd_answer_list
+
+
+#
+#  Clean up variables used in this test case
+#
+
+file delete -force $mp
+rename create_rc_modfile {}
+unset mp
+
+} elseif {$verbose} {
+   send_user "\tSkip rc specific tests as this shell is not installed\n"
+}
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

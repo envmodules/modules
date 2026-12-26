@@ -1,0 +1,26 @@
+# define modules runtime quarantine configuration
+@setquarvars@MODULES_RUN_QUARANTINE='@RUN_QUARANTINE@'
+@setquarvars@@RUNENV_VAR='RUNENV_VAL'@
+@notsetquarvars@#MODULES_RUN_QUARANTINE='ENVVARNAME'
+@notsetquarvars@
+_mlre=() _mlv=() {
+   # setup quarantine if defined
+   for (_mlv in ``(' ' '
+') {echo $MODULES_RUN_QUARANTINE}) {
+      if (~ $_mlv [A-Za-z_]* && ! ~ $_mlv *[~A-Za-z0-9_]*) {
+         if (! ~ $#$_mlv 0) {
+            _mlre=($_mlre __MODULES_QUAR_^$_mlv^'='^$^$_mlv)
+         }
+         _mlrv=MODULES_RUNENV_^$_mlv {
+            _mlre=($_mlre $_mlv^'='^$^$_mlrv)
+         }
+      }
+   }
+   if (! ~ $#_mlre 0) {
+      _mlre=(env $_mlre '__MODULES_QUARANTINE_SET=1')
+   }
+
+   # define module command and surrounding initial environment (default value
+   # for MODULESHOME, MODULEPATH, LOADEDMODULES and parse of init config files)
+   eval ``() {$_mlre '@TCLSH@' '@libexecdir@/modulecmd.tcl' rc autoinit}
+}
