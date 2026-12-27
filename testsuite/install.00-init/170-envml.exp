@@ -1,0 +1,149 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:       install.00-init/%M%
+#   Revision:       %I%
+#   First Edition:  2026/12/27
+#   Last Mod.:      %U%, %G%
+#
+#   Authors:        Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:    Testuite testsequence
+#   Command:        envml
+#   Sub-Command:
+#
+#   Comment:    %C{
+#           Check module actions and command run by envml script
+#       }C%
+#
+##############################################################################
+
+if {$install_setbinpath ne {y} || {bash} ni $shell_list} {
+   if {$verbose} {
+      send_user "\tSkipping envml script checks\n"
+   }
+   return
+}
+
+if {$verbose} {
+   send_user "\tChecking module actions and command run by envml script\n"
+}
+
+set mp $env(TESTSUITEDIR)/mp-envml
+set apps $env(TESTSUITEDIR)/apps-envml
+
+file mkdir $mp/envmlfoo $mp/envmlbar $apps
+foreach mod {envmlfoo/1.0 envmlbar/1.0} {
+   set fid [open $mp/$mod w]
+   puts $fid "#%Module"
+   close $fid
+}
+set fid [open $apps/xprobe w]
+puts $fid {#!/bin/sh
+for arg in "$@"; do
+   echo "arg:$arg"
+done
+exit 3}
+close $fid
+file attributes $apps/xprobe -permissions 0755
+
+# module function reporting the arguments it receives, to check what envml
+# requests whatever the configuration of installed module command
+set fid [open $apps/stub.sh w]
+puts $fid {module() {
+   printf 'module:%s\n' "$@"
+}
+export -f module}
+close $fid
+
+# avoid module function to be redefined when envml script starts
+set stub "unset BASH_ENV\; . $apps/stub.sh"
+set probe $apps/xprobe
+
+
+#
+#  Usage message
+#
+
+set usage_re "Usage: .*/envml .*\nRun MODULE_ACTION\\(s\\) .*"
+foreach arg [list {} -h --help] {
+   testall_cmd_re bash "envml $arg" $usage_re {} 0
+}
+
+
+#
+#  Module actions and command
+#
+
+foreach {actions requests} {
+   mod1 {{load mod1}}
+   load=mod1 {{load mod1}}
+   load=mod1/1.0&mod2 {{load mod1/1.0 mod2}}
+   mod1&mod2 {{load mod1 mod2}}
+   unload=mod1&mod2 {{unload mod1 mod2}}
+   switch=mod1&mod2 {{switch mod1 mod2}}
+   purge purge
+   restore restore
+   restore=coll {{restore coll}}
+   purge:mod1:unload=mod2 {purge {load mod1} {unload mod2}}
+} {
+   set ans module:[join $requests \nmodule:]
+   # first argument is a module action, the others are the command
+   testall_cmd bash "$stub\; envml '$actions' $probe foo -t" "$ans\narg:foo\narg:-t" {} 3
+   # everything before separator is a module action
+   testall_cmd bash "$stub\; envml '$actions' -- $probe foo -t" "$ans\narg:foo\narg:-t" {} 3
+   testall_cmd bash "$stub\; envml '$actions' mod3 -- $probe foo" "$ans\nmodule:load mod3\narg:foo" {} 3
+   # no command to run
+   testall_cmd bash "$stub\; envml '$actions'" $ans {} 0
+}
+
+# multiple modules separated like on envml.cmd (semicolon character cannot be
+# set on test command line, as it separates commands there)
+set fid [open $apps/semicolon.sh w]
+puts $fid "envml 'load=mod1;mod2' $probe foo"
+close $fid
+testall_cmd bash "$stub\; . $apps/semicolon.sh" "module:load mod1 mod2\narg:foo" {} 3
+
+# no module action
+testall_cmd bash "$stub\; envml -- $probe foo" arg:foo {} 3
+
+# command arguments are passed verbatim after separator
+testall_cmd bash "$stub\; envml mod1 -- $probe 'a b' c:d '' '*'" "module:load mod1\narg:a b\narg:c:d\narg:\narg:*" {} 3
+
+# module function is not defined
+testall_cmd bash "unset BASH_ENV\; unset -f module\; envml mod1 $probe foo" {} "envml: module command not found..." 1
+
+
+#
+#  Installed module command
+#
+
+setenv_var MODULES_REDIRECT_OUTPUT 0
+setenv_var MODULES_PAGER {}
+setenv_var MODULES_COLOR never
+setenv_var MODULES_VERBOSITY normal
+
+set use "module use $mp\; module purge"
+set printlm "printenv LOADEDMODULES"
+
+# environment set applies to command and calling session is unchanged
+testall_cmd bash "$use\; envml envmlfoo/1.0:envmlbar/1.0 $printlm\; module list -t" envmlfoo/1.0:envmlbar/1.0 $no_loaded 0
+testall_cmd bash "$use\; module load envmlfoo/1.0\; envml 'switch=envmlfoo/1.0&envmlbar/1.0' $printlm" envmlbar/1.0 {} 0
+testall_cmd bash "$use\; module load envmlfoo/1.0\; envml purge:envmlbar/1.0 $printlm" envmlbar/1.0 {} 0
+
+
+#
+#  Clean up variables used in this test case
+#
+
+file delete -force $mp $apps
+
+unsetenv_var MODULES_REDIRECT_OUTPUT
+unsetenv_var MODULES_PAGER
+unsetenv_var MODULES_COLOR
+unsetenv_var MODULES_VERBOSITY
+
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:
