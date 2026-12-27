@@ -261,6 +261,10 @@ Modules 5.8.0 (not yet released)
   configuration directory of the installation, which may define this option.
   When set, the :envvar:`MODULES_INITRC` environment variable supersedes the
   option value. (fix issue #722)
+* Doc: fix description of the :mconfig:`rcfile` configuration option and
+  :envvar:`MODULERCFILE` environment variable: the files they define are
+  evaluated in addition to the :file:`rc` file located in the configuration
+  directory of the installation, not in place of it.
 
 
 .. _5.7 release notes:

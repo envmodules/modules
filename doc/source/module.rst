@@ -250,7 +250,7 @@ user and *modulefile* specific setups. These files are interpreted as
 Upon invocation of :file:`modulecmd.tcl` module run-command files are sourced
 in the following order:
 
-1. Global RC file(s) as specified by :envvar:`MODULERCFILE` variable or
+1. Global RC file(s) as specified by :envvar:`MODULERCFILE` variable, then
    |file etcdir_rc|. If a path element in :envvar:`MODULERCFILE` points to a
    directory, the :file:`modulerc` file in this directory is used as a global
    RC file.
@@ -1780,7 +1780,8 @@ Module Sub-Commands
 
  .. mconfig:: rcfile
 
-  Location of global run-command file(s).
+  Location of global run-command file(s) to evaluate in addition to
+  |file etcdir_rc|.
 
   This configuration option is unset by default. The :envvar:`MODULERCFILE`
   environment variable is defined by :subcmd:`config` sub-command when
@@ -5221,6 +5222,9 @@ ENVIRONMENT
  Several global run-command files may be defined in this environment variable
  by separating each of them by colon character.
 
+ These files are evaluated in addition to the |file etcdir_rc| file, which
+ comes after them.
+
  This environment variable value supersedes the default value set in the
  :mconfig:`rcfile` configuration option. It can be defined with the
  :subcmd:`config` sub-command.
@@ -7199,8 +7203,9 @@ FILES
 
 |file etcdir_rc|
 
- The system-wide modules rc file. The location of this file can be changed
- using the :envvar:`MODULERCFILE` environment variable as described above.
+ The system-wide modules rc file. Additional files, evaluated before this one,
+ can be defined using the :envvar:`MODULERCFILE` environment variable as
+ described above.
 
 :file:`$HOME/.modulerc`
 
