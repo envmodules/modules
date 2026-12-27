@@ -24,6 +24,7 @@ typeset prog=${progpath##*/}
 typeset arg
 typeset subarg
 typeset kind_of_arg='mod'
+typeset modopts=''
 typeset -a modarglist=()
 typeset -a maymodarglist=()
 typeset -a maycmdarglist=()
@@ -55,8 +56,18 @@ arg_into_modaction() {
 
 # print usage message
 echo_usage() {
-    echo "Usage: $progpath [MODULE_ACTION]... [--] COMMAND [ARG]...
+    echo "Usage: $progpath [OPTION]... [MODULE_ACTION]... [--] COMMAND [ARG]...
 Run MODULE_ACTION(s) to setup environment then run COMMAND.
+
+Options:
+  -h, --help             display this message and exit
+  -s, --silent           turn off messages of module actions
+  -v, --verbose          enable verbose messages (-vv for a higher level)
+  -D, --debug            enable debug messages (-DD for a higher level)
+  -T, --trace            enable trace messages
+
+Options are recognized before the first MODULE_ACTION only and verbosity
+options apply to every MODULE_ACTION.
 
 Syntax of supported MODULE_ACTIONs:
   purge                  unload all loaded modulefiles
@@ -76,8 +87,20 @@ considered module action and following arguments are part of command-line.
 Examples:
   $progpath restore command arg1 arg2
   $progpath purge:mod1:mod2 command arg1 arg2
-  $progpath restore load=mod1&mod2 -- command arg1 arg2"
+  $progpath restore load=mod1&mod2 -- command arg1 arg2
+  $progpath -v mod1 command arg1 arg2"
 }
+
+# parse options, which are only recognized before module actions
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -s|--silent|-v|-vv|--verbose|-D|-DD|--debug|-T|--trace)
+            modopts+="$1 "
+            shift
+            ;;
+        *) break ;;
+    esac
+done
 
 # command help is asked
 if [ $# -eq 0 ] || [ "$1" == '-h' ] || [ "$1" == '--help' ]; then
@@ -129,7 +152,9 @@ if ! typeset -F module >/dev/null; then
 fi
 
 for arg in "${modarglist[@]}"; do
-    module "$arg"
+    # options are part of the action string, as module only splits a
+    # multiple-word string when it is its first argument
+    module "$modopts$arg"
 done
 
 # now execute the real command with its interpreter

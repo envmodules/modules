@@ -242,6 +242,11 @@ Modules 5.8.0 (not yet released)
   variable changes, :mfcmd:`set-alias`, :mfcmd:`set-function`, :mfcmd:`chdir`,
   :mfcmd:`x-resource` and :mfcmd:`umask` are supported, as well as the
   :subcmd:`exec-cmd` sub-command.
+* Script: add the ``--silent``/``-s``, ``--verbose``/``-v``/``-vv``,
+  ``--debug``/``-D``/``-DD`` and ``--trace``/``-T`` options to the
+  :ref:`envml(1)` command to control the verbosity of the module actions it
+  performs. These options are recognized before the module actions. (fix issue
+  #721)
 
 
 .. _5.7 release notes:

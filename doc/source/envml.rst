@@ -6,7 +6,7 @@ envml
 SYNOPSIS
 --------
 
-**envml** [*MODULE_ACTION*]... [--] *COMMAND* [*ARG*]...
+**envml** [*OPTION*]... [*MODULE_ACTION*]... [--] *COMMAND* [*ARG*]...
 
 DESCRIPTION
 -----------
@@ -59,9 +59,52 @@ execute.
 OPTIONS
 -------
 
+Options are only recognized before the first module action. Same options set
+after it belong to the command to execute.
+
+Verbosity options are those of the :command:`module` command. They apply to
+every module action performed and have no effect on the executed command.
+
+.. program:: envml
+
+.. option:: --debug, -D, -DD
+
+ Print debugging messages about the progress of module actions. Multiple
+ :option:`-D` options increase the debug verbosity. The maximum is 2.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
 .. option:: --help, -h
 
  Display usage information and exit.
+
+.. option:: --silent, -s
+
+ Turn off error, warning and informational messages of module actions.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
+.. option:: --trace, -T
+
+ Report details on module searches, resolutions, selections and evaluations
+ in addition to printing verbose messages.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
+.. option:: --verbose, -v, -vv
+
+ Enable verbose messages during module actions. Multiple :option:`-v` options
+ increase the verbosity level. The maximum is 2.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
 
 EXAMPLES
 --------
@@ -83,6 +126,12 @@ Use the ``--`` separator to avoid ambiguity:
 .. code-block:: sh
 
     envml restore load=mod1&mod2 -- command arg1 arg2
+
+Report what is done to load ``mod1`` prior to running the command:
+
+.. code-block:: sh
+
+    envml -v mod1 command arg1 arg2
 
 EXIT STATUS
 -----------

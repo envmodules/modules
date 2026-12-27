@@ -478,6 +478,21 @@ One can write:
    #!/bin/bash
    envml purge:gcc -- gcc hello.c
 
+The verbosity options of the :command:`module` command are accepted before the
+module actions. Use ``-v``, ``-T`` or ``-D`` to understand what these actions
+do when the environment obtained is not the one expected:
+
+.. parsed-literal::
+
+   :ps:`$` envml -v purge:gcc -- gcc hello.c
+
+Use ``-s`` to keep the messages of module actions out of the output of a
+script or a job:
+
+.. parsed-literal::
+
+   :ps:`$` envml -s purge:gcc -- gcc hello.c
+
 Protected environment variables
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
