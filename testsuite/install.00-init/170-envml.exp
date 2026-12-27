@@ -108,8 +108,10 @@ testall_cmd bash "$stub\; . $apps/semicolon.sh" "module:load mod1 mod2\narg:foo"
 # no module action
 testall_cmd bash "$stub\; envml -- $probe foo" arg:foo {} 3
 
-# command arguments are passed verbatim after separator
-testall_cmd bash "$stub\; envml mod1 -- $probe 'a b' c:d '' '*'" "module:load mod1\narg:a b\narg:c:d\narg:\narg:*" {} 3
+# command arguments are passed verbatim, with or without separator
+foreach sep {{} {-- }} {
+   testall_cmd bash "$stub\; envml mod1 $sep$probe 'a b' c:d '' '*' 'e=f&g'" "module:load mod1\narg:a b\narg:c:d\narg:\narg:*\narg:e=f&g" {} 3
+}
 
 # verbosity options apply to every module action
 foreach opt {-s --silent -v -vv --verbose -D -DD --debug -T --trace {-v -v}} {

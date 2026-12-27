@@ -247,6 +247,9 @@ Modules 5.8.0 (not yet released)
   :ref:`envml(1)` command to control the verbosity of the module actions it
   performs. These options are recognized before the module actions. (fix issue
   #721)
+* Script: fix :ref:`envml(1)` to pass the arguments of the command to execute
+  unchanged when the ``--`` separator is not used. Arguments were split on
+  space and colon characters and empty arguments were dropped.
 
 
 .. _5.7 release notes:

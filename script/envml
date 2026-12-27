@@ -122,9 +122,12 @@ for arg in "${@}"; do
                     modarglist+=("$(arg_into_modaction "$subarg")")
                 else
                     maymodarglist+=("$(arg_into_modaction "$subarg")")
-                    maycmdarglist+=("$subarg")
                 fi
             done
+            # keep argument as is in case it belongs to the command
+            if [ "$kind_of_arg" == 'maymod' ]; then
+                maycmdarglist+=("$arg")
+            fi
 
             # after first arg, we are not sure
             # following args are about module env
