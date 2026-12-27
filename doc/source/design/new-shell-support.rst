@@ -12,6 +12,7 @@ Shells covered:
 * `Nushell`_ (``nu``), added in version 5.8
 * `Xonsh`_ (``xonsh``), added in version 5.8
 * `Elvish`_ (``elvish``), added in version 5.8
+* `rc`_ (``rc``), added in version 5.8
 * `Groovy`_ (``groovy``), added in version 5.8
 * `JSON`_ (``json``), an output mode rather than a shell, added in version 5.8
 
@@ -433,6 +434,124 @@ where the function that runs :file:`modulecmd.tcl` is defined.
 * Candidates are those of the *xonsh* completion script.
 * Shell filters the candidates and quotes those that hold special characters.
 * File names are proposed if no candidate matches.
+
+rc
+--
+
+This shell is identified as ``rc`` by :file:`modulecmd.tcl`. It designates the
+Unix reimplementation of the Plan 9 shell written by Byron Rakitzis, which is
+the one distributed as the ``rc`` package of Linux distributions.
+
+rc constraints
+^^^^^^^^^^^^^^
+
+rc provides an ``eval`` command and functions, so the model used for most
+shells applies with the following specificities:
+
+* A syntax error in evaluated code is not a failure of ``eval``. It ends the
+  script or gets back to the prompt, so the code that follows is not run.
+* Every variable is exported, so are functions. When a variable is exported,
+  the characters of its name other than letters, digits and underscores are
+  translated into ``__xx``, where *xx* is their hexadecimal code. An
+  underscore followed by another one is also translated: ``__MODULES_LMINIT``
+  is exported as ``__5f_MODULES_LMINIT``. rc translates names back when it
+  starts but the other programs do not.
+* A group of commands or a function is run in a subshell when it is
+  redirected. The changes it makes are lost.
+* There is no alias, only functions. ``return`` is refused in the code
+  evaluated by a function.
+* ``return`` is only available in functions. In evaluated code, a given status
+  is obtained with the match command, ``~``.
+* Completion is not programmable.
+
+The rc shell of *Plan 9 from User Space* is not supported. It has no
+``return`` command and its syntax to split the output of a command, to
+redirect the current shell and to write conditions differs.
+
+rc output
+^^^^^^^^^
+
+rc code is produced. Every value is rendered as a single-quoted string, where
+only the single quote character has to be escaped:
+
+.. code-block:: console
+
+    $ modulecmd rc load foo/1.0
+    FOO='bar'
+    LOADEDMODULES='foo/1.0'
+    fn 'foo' {
+    foo.sh --verbose $*
+    }
+    ~ 0 0
+
+* Status is the one of the last command, ``~ 0 0`` on success and ``~ 0 1`` on
+  failure or for a negative answer.
+* A variable is unset by assigning it an empty list.
+* Text values are printed and content sent to stdout by a modulefile with
+  ``puts`` is evaluated as rc code.
+
+:mfcmd:`set-alias` and :mfcmd:`set-function` are both rendered as a function:
+
+* The arguments of an alias are added after its value, unless this value
+  refers to them with ``$*`` or ``$n`` like it is done for *csh*.
+* An alias that bears the name of the command it runs has to call this command
+  with ``builtin``, which ignores functions. Function calls itself endlessly
+  otherwise.
+
+Limitation: the name of variables and the code of aliases and functions are
+not checked, like on the other shells. If one of them is not valid on rc, like
+a variable name holding a parenthesis or a function written for *bash*, the
+resulting syntax error stops the evaluation: changes rendered after it are not
+applied. If the :command:`module` command is called from a script, this script
+ends.
+
+Completions are not supported.
+
+The :subcmd:`exec-cmd` sub-command is supported (see
+:ref:`exec-cmd-sub-command`).
+
+rc variable names
+^^^^^^^^^^^^^^^^^
+
+As the internal variables of Modules start with ``__MODULES_``, their state
+would be lost from one command to the next. :file:`modulecmd.tcl` translates
+back the names that start with ``__5f_MODULES_`` found in its environment,
+like rc does when it starts.
+
+A program launched from an rc session may use Modules through another shell,
+like a *bash* script. These variables are also translated back there. As this
+shell does not know the regular name, the change is part of the output:
+variable is set with its regular name and the altered one is unset.
+
+Limitation: only the variables whose name starts with ``__MODULES`` are
+handled. The other variables that hold successive underscores or special
+characters in their name are seen as not defined by :file:`modulecmd.tcl`, so
+a modulefile command that updates the value of such variable, like
+:mfcmd:`append-path`, replaces it. The special characters found in the name of
+an internal variable are not translated back either.
+
+rc initialization script
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Commands are defined by the output of the :subcmd:`autoinit` sub-command. It
+can be evaluated by the :file:`init/rc` script or directly from the user
+configuration file:
+
+.. code-block:: console
+
+    eval ``() {/path/to/modulecmd.tcl rc autoinit}
+
+As functions are exported, the commands are available in the scripts launched
+from a session where they are defined.
+
+* The variables of the quarantine mechanism are set with the :command:`env`
+  command, which prevents their name from being altered.
+* When messages are redirected, they are sent to the output channel of the
+  function through an additional file descriptor, as the regular one is
+  captured to get the code to evaluate. This descriptor is opened by the
+  current shell and closed before code is evaluated. Terminal properties are
+  preserved, so pager can be started and text is colored.
+* Variables used by the functions are local to them.
 
 Groovy
 ------
