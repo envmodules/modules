@@ -1,0 +1,235 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.70-maint/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/27
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		autoinit
+#   Modulefiles:
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Tests initrc configuration option
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+# location of built-in initrc file is changed through an additional siteconfig
+# script not to depend on installation content
+if {[is_config_locked extra_siteconfig]} {
+    send_user "\tSkip tests as extra siteconfig is locked\n"
+    reset_test_env
+    return 0
+}
+
+# run autoinit and check the marks left by the initrc files evaluated, along
+# with the error message obtained
+proc test_initrc {desc marks {errre {^$}}} {
+    set test_name "autoinit initrc ($desc)"
+    _test_sub sh autoinit
+    if {$marks eq {}} {
+        set ok [expr {[string first TESTSUITE_MARKS= $::comp_output] == -1}]
+    } else {
+        set ok [regexp "(^|\n)TESTSUITE_MARKS='$marks'; export"\
+            $::comp_output]
+    }
+    if {$ok && [regexp $errre $::comp_error]} {
+        pass $test_name
+    } else {
+        fail $test_name
+        send_user "OUT: '$::comp_output'#>\nERR: '$::comp_error'#>\n"
+    }
+}
+
+# create file that adds its mark to those of the files evaluated before it
+proc create_initrc {path mark {header #%Module} {footer {}}} {
+    set fid [open $path w]
+    puts $fid "$header\nsetenv TESTSUITE_MARKS\
+        \[getenv TESTSUITE_MARKS\]_$mark\n$footer"
+    close $fid
+}
+
+set initrcdir $env(TESTSUITEDIR)/initrc.d
+file mkdir $initrcdir/dir
+create_initrc $initrcdir/site site
+create_initrc $initrcdir/cluster cluster
+create_initrc $initrcdir/dir/initrc dir
+create_initrc $initrcdir/bar@1.0+foo special
+create_initrc $initrcdir/nocookie nocookie {}
+create_initrc $initrcdir/newer newer #%Module99.0
+create_initrc $initrcdir/tclerr tclerr #%Module unknowncmd
+close [open $initrcdir/empty w]
+
+set builtin $initrcdir/builtin
+set real_builtin [expr {$install_initconfin eq {etcdir} ?\
+    "$install_etcdir/initrc" : "$install_initdir/modulerc"}]
+set fid [open $initrcdir/siteconfig.tcl w]
+puts $fid "foreach procname {getInitRcFileList cmdModuleAutoinit} {
+    proc \$procname {} \[string map [list [list $real_builtin $builtin]]\
+        \[info body \$procname\]\]
+}"
+close $fid
+setenv_var MODULES_SITECONFIG $initrcdir/siteconfig.tcl
+
+set nocookie_re "Magic cookie '#%Module' missing"
+
+# files are only evaluated if environment is not yet initialized
+unsetenv_loaded_module
+unsetenv_path_var MODULEPATH
+
+
+#
+# built-in file does not exist
+#
+
+unsetenv_var MODULES_INITRC
+test_initrc {no file} {}
+
+# one file
+setenv_var MODULES_INITRC $initrcdir/site
+test_initrc {one file} _site
+
+# several files evaluated in the order given
+setenv_var MODULES_INITRC $initrcdir/site:$initrcdir/cluster
+test_initrc {two files} _site_cluster
+setenv_var MODULES_INITRC $initrcdir/cluster:$initrcdir/site
+test_initrc {two files, reverse order} _cluster_site
+
+# directories are ignored, even if they hold an initrc file
+setenv_var MODULES_INITRC $initrcdir/dir:$initrcdir/site
+test_initrc directory _site
+
+# file name with characters used in module specification
+setenv_var MODULES_INITRC $initrcdir/bar@1.0+foo
+test_initrc {special characters} _special
+
+
+#
+# built-in file evaluated in addition to configured files
+#
+
+create_initrc $builtin builtin
+
+unsetenv_var MODULES_INITRC
+test_initrc {built-in, option unset} _builtin
+setenv_var MODULES_INITRC {}
+test_initrc {built-in, option empty} _builtin
+setenv_var MODULES_INITRC $initrcdir/site:$initrcdir/cluster
+test_initrc {built-in, two files} _builtin_site_cluster
+setenv_var MODULES_INITRC $initrcdir/unk
+test_initrc {built-in, non-existent file} _builtin
+
+# evaluated once and first even if part of the list
+setenv_var MODULES_INITRC $initrcdir/site:$builtin:$initrcdir/cluster
+test_initrc {built-in part of the list} _builtin_site_cluster
+
+# additional files defined in built-in file
+create_initrc $builtin builtin #%Module "module config initrc\
+    $initrcdir/unk:$initrcdir/site:$initrcdir/cluster"
+unsetenv_var MODULES_INITRC
+test_initrc {defined in built-in} _builtin_site_cluster
+setenv_var MODULES_INITRC $initrcdir/dir/initrc
+test_initrc {defined in built-in, supersede environment}\
+    _builtin_site_cluster
+create_initrc $builtin builtin #%Module "module config initrc\
+    +$initrcdir/site"
+test_initrc {defined in built-in, append to environment} _builtin_dir_site
+create_initrc $builtin builtin
+
+# list is not read again after evaluation of an additional file
+create_initrc $initrcdir/redefine redefine #%Module "module config initrc\
+    $initrcdir/cluster"
+setenv_var MODULES_INITRC $initrcdir/redefine:$initrcdir/site
+test_initrc {defined in additional file} _builtin_redefine_site
+
+# no evaluation if environment is already initialized
+setenv_path_var MODULEPATH $modpath
+test_initrc {already initialized} {}
+unsetenv_path_var MODULEPATH
+
+
+#
+# file issues: evaluation continues with the next files
+#
+
+# non-existent files and empty elements are ignored
+setenv_var MODULES_INITRC\
+    :$initrcdir/unk::$initrcdir/unk/initrc:$initrcdir/site:
+test_initrc {non-existent files} _builtin_site
+
+# target of link should exist when link is created
+create_initrc $initrcdir/target target
+if {[catch {file link -symbolic $initrcdir/broken $initrcdir/target}]} {
+    send_user "\tskipping broken link test as links cannot be created\n"
+} else {
+    file delete $initrcdir/target
+    setenv_var MODULES_INITRC $initrcdir/broken:$initrcdir/site
+    test_initrc {broken symbolic link} _builtin_site
+}
+
+# invalid content
+foreach {name marks errre} [list empty _builtin_site $nocookie_re nocookie\
+    _builtin_site $nocookie_re newer _builtin_site {99\.0} tclerr\
+    {[a-z_]*_site} unknowncmd] {
+    setenv_var MODULES_INITRC $initrcdir/$name:$initrcdir/site
+    test_initrc "invalid file $name" $marks $errre
+}
+
+# built-in file is invalid
+create_initrc $builtin builtin {}
+setenv_var MODULES_INITRC $initrcdir/site
+test_initrc {built-in invalid} _site $nocookie_re
+create_initrc $builtin builtin
+
+if {!$is_file_perms_editable || $tcl_platform(user) eq {root} ||\
+    $is_locked_file_readable} {
+    send_user "\tskipping access tests as files cannot be locked\n"
+} else {
+    # unreadable additional files are ignored
+    change_file_perms $initrcdir/cluster ugo-r
+    setenv_var MODULES_INITRC $initrcdir/cluster:$initrcdir/site
+    test_initrc {unreadable file} _builtin_site
+    restore_file_perms $initrcdir/cluster
+
+    # unreadable built-in file is reported
+    change_file_perms $builtin ugo-r
+    setenv_var MODULES_INITRC $initrcdir/site
+    test_initrc {unreadable built-in} _site {Permission denied on}
+    restore_file_perms $builtin
+
+    # directories are ignored, even if they cannot be read
+    change_file_perms $initrcdir/dir ugo-rx
+    setenv_var MODULES_INITRC $initrcdir/dir:$initrcdir/site
+    test_initrc {unreadable directory} _builtin_site
+    restore_file_perms $initrcdir/dir
+
+    # content of a directory that cannot be searched is seen as non-existent
+    if {!$is_locked_dir_file_readable} {
+        change_file_perms $initrcdir/dir ugo-rx
+        setenv_var MODULES_INITRC $initrcdir/dir/initrc:$initrcdir/site
+        test_initrc {file in unreadable directory} _builtin_site
+        restore_file_perms $initrcdir/dir
+    }
+}
+
+
+#
+#  Cleanup
+#
+
+unsetenv_var MODULES_INITRC
+unsetenv_var MODULES_SITECONFIG
+file delete -force $initrcdir
+unset initrcdir builtin real_builtin nocookie_re
+rename test_initrc {}
+rename create_initrc {}
+
+reset_test_env

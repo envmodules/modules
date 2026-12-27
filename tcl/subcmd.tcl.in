@@ -2118,11 +2118,14 @@ proc cmdModuleAutoinit {} {
 
       # source initialization initrc after modulespaths if it exists
       # use modulerc file in initdir if conf files are located in this dir
+      lappendState commandname source
       if {[file exists {@initrc@}]} {
-         lappendState commandname source
          cmdModuleSource load {@initrc@}
-         lpopState commandname
       }
+      # fetch additional files once built-in initrc is evaluated, as it may
+      # define them
+      cmdModuleSource load {*}[getInitRcFileList]
+      lpopState commandname
 
       # record what has just been loaded in the virtual init collection
       setenv __MODULES_LMINIT [getLoadedInit]

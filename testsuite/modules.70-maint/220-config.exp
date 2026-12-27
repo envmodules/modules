@@ -95,6 +95,7 @@ array set configdfl [list\
     implicit_requirement      [expr {$install_implicitrequirement eq {y}}]\
     init_envvars              $install_initenvvars\
     info_extension            0\
+    initrc                    <undef>\
     linked_envvars            {}\
     list_json_output          $install_listjsonoutput\
     list_output               $install_listoutput\
@@ -176,6 +177,7 @@ array set configvar [list\
     implicit_requirement      MODULES_IMPLICIT_REQUIREMENT\
     init_envvars              MODULES_INIT_ENVVARS\
     info_extension            MODULES_INFO_EXTENSION\
+    initrc                    MODULES_INITRC\
     linked_envvars            MODULES_LINKED_ENVVARS\
     list_json_output          MODULES_LIST_JSON_OUTPUT\
     list_output               MODULES_LIST_OUTPUT\
@@ -312,6 +314,7 @@ array set configkind [list\
     cache_static_elements     l\
     colors                    l\
     init_envvars              l\
+    initrc                    l\
     linked_envvars            l\
     list_json_output          l\
     list_output               l\

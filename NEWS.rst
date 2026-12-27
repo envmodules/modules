@@ -254,6 +254,13 @@ Modules 5.8.0 (not yet released)
   returns ``1``, as documented. The remaining module actions are not performed
   and the command is not executed. Previously, the command was executed
   whatever the result of the module actions.
+* Add the :mconfig:`initrc` configuration option to define the location of
+  additional initialization configuration files. Several files separated by a
+  colon character may be set. They are evaluated in the order given when
+  Modules initializes, after the :file:`initrc` file located in the
+  configuration directory of the installation, which may define this option.
+  When set, the :envvar:`MODULES_INITRC` environment variable supersedes the
+  option value. (fix issue #722)
 
 
 .. _5.7 release notes:

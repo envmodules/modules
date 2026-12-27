@@ -119,6 +119,7 @@ array set g_config_defs [list\
    info_extension {MODULES_INFO_EXTENSION 0 0 b {0 1}}\
    init_envvars {MODULES_INIT_ENVVARS {@initenvvars@} 0 l {} {}\
       initConfInitEnvvars}\
+   initrc {MODULES_INITRC <undef> 0 l}\
    linked_envvars {MODULES_LINKED_ENVVARS {} 0 l {} {}\
       initConfLinkedEnvvars}\
    list_json_output {MODULES_LIST_JSON_OUTPUT {@listjsonoutput@} 0 l\

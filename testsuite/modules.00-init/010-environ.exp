@@ -182,6 +182,9 @@ unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
 # clean any sub-command alias configuration
 unsetenv_var MODULES_SUBCMD_ALIAS
 
+# clean any initialization rc configuration
+unsetenv_var MODULES_INITRC
+
 # clean any user rc configuration
 unsetenv_var MODULES_IGNORE_USER_RC
 unsetenv_var MODULES_MODULEPATH_IGNORE

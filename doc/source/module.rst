@@ -57,7 +57,9 @@ following this order. :file:`modulespath` file contains the list of
 modulepaths to enable during initialization. In this file, the modulepaths are
 separated by newline or colon characters. :file:`initrc` is a modulefile that
 defines during initialization the modulepaths to enable, the modules to load
-and the :command:`module` configuration to apply.
+and the :command:`module` configuration to apply. Additional files
+to evaluate after this :file:`initrc` file can be defined with the
+:envvar:`MODULES_INITRC` environment variable.
 
 During the initialization process, if the Modules environment is found defined
 a :subcmd:`module refresh<refresh>` is automatically applied to restore in the
@@ -1492,6 +1494,19 @@ Module Sub-Commands
   .. only:: html or latex
 
      .. versionadded:: 5.7
+
+ .. mconfig:: initrc
+
+  Location of additional initialization configuration file(s).
+
+  This configuration option is unset by default. The :envvar:`MODULES_INITRC`
+  environment variable is defined by :subcmd:`config` sub-command when
+  changing this configuration option from its default value. See
+  :envvar:`MODULES_INITRC` description for details.
+
+  .. only:: html or latex
+
+     .. versionadded:: 5.8
 
  .. mconfig:: linked_envvars
 
@@ -6111,6 +6126,37 @@ ENVIRONMENT
 
     .. versionadded:: 5.7
 
+.. envvar:: MODULES_INITRC
+
+ The location of additional initialization configuration file(s) evaluated
+ when the Modules environment is initialized. See the :ref:`Package
+ Initialization` section for details.
+
+ Several files may be defined in this environment variable by separating each
+ of them by colon character. They are evaluated in the order given. Elements
+ that do not exist, are not a file or cannot be read are ignored. An error
+ raised by the evaluation of one file does not prevent the evaluation of the
+ next ones.
+
+ These files are evaluated in addition to the |file etcdir_initrc| file, which
+ always comes first and is evaluated only once, even if it is part of the
+ list.
+
+ The list is read once |file etcdir_initrc| has been evaluated. Additional
+ files can thus be defined in this file by setting the :mconfig:`initrc`
+ configuration option with the :subcmd:`config` sub-command. Otherwise this
+ environment variable should be set prior sourcing the Modules initialization
+ script. The list is read only once: a change made by an additional file is not
+ taken into account during the current initialization.
+
+ This environment variable value supersedes the default value set in the
+ :mconfig:`initrc` configuration option. It can be defined with the
+ :subcmd:`config` sub-command.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
 .. envvar:: MODULES_LINKED_ENVVARS
 
  A colon-separated list of environment variable link sets. Each link set is a
@@ -7130,6 +7176,9 @@ FILES
  :file:`initrc` is optional. When this configuration file is present it is
  evaluated after the :file:`modulespath` configuration file. See the
  :ref:`Package Initialization` section for details.
+
+ Additional files to evaluate after this one can be defined using the
+ :envvar:`MODULES_INITRC` environment variable.
 
 |file etcdir_modulespath|
 
