@@ -73,6 +73,28 @@ if errorlevel 1 (
     exit /b 1
 )
 
+:: check environment set by envml and command it runs
+call envml -h 2>&1 | %FIND% "Usage:"
+if errorlevel 1 (
+    echo "'envml -h' test failed"
+    exit /b 1
+)
+call envml load=null -- module list -t 2>&1 | %FIND% "null"
+if errorlevel 1 (
+    echo "'envml load=null' test failed"
+    exit /b 1
+)
+call envml load=null unload=null -- module list 2>&1 | %FIND% "No Modulefiles Currently Loaded."
+if errorlevel 1 (
+    echo "'envml load=null unload=null' test failed"
+    exit /b 1
+)
+module list 2>&1 | %FIND% "No Modulefiles Currently Loaded."
+if errorlevel 1 (
+    echo "'module list' after envml test failed"
+    exit /b 1
+)
+
 :: cmd extra specifier is not supported on Windows platform
 module avail cmd:xprobe 2>&1 | %FIND% "not supported on Windows platform"
 if errorlevel 1 (
