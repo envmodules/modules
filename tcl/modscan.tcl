@@ -255,7 +255,7 @@ proc uncomplete-sc {name} {
 # and to run it from the module shell function
 proc set-alias-sc {alias what} {
    set elt_list [list set-alias]
-   if {[getState shelltype] in {sh csh fish pwsh}} {
+   if {[getState shelltype] in {sh csh fish pwsh rc}} {
       lappend elt_list shell-cmd
    }
    recordScanModuleElt $alias {*}$elt_list
@@ -267,7 +267,7 @@ proc unset-alias-sc {alias} {
 
 proc set-function-sc {function what} {
    set elt_list [list set-function]
-   if {[getState shelltype] in {sh fish pwsh}} {
+   if {[getState shelltype] in {sh fish pwsh rc}} {
       lappend elt_list shell-cmd
    }
    recordScanModuleElt $function {*}$elt_list

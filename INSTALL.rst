@@ -272,6 +272,12 @@ of the shell you use.
       use modules
       var module~ = $modules:module~
 
+* For **rc**, update personal initialization file (``~/.rcrc``), which is read
+  by login shells::
+
+      # enable module command
+      . /usr/share/modules/init/rc
+
 Configuration
 -------------
 

@@ -994,8 +994,8 @@ the *modulefile* is being loaded.
   If a *shellname* is given, returns ``1`` if :file:`modulecmd.tcl`'s current
   shell is *shellname*, returns ``0`` otherwise. *shellname* can be: ``sh``,
   ``bash``, ``ksh``, ``zsh``, ``csh``, ``tcsh``, ``fish``, ``cmd``, ``pwsh``,
-  ``nu``, ``xonsh``, ``elvish``, ``tcl``, ``perl``, ``python``, ``ruby``,
-  ``groovy``, ``lisp``, ``cmake``, ``r``, ``json``.
+  ``nu``, ``xonsh``, ``elvish``, ``rc``, ``tcl``, ``perl``, ``python``,
+  ``ruby``, ``groovy``, ``lisp``, ``cmake``, ``r``, ``json``.
 
  **module-info shelltype** [shelltypename]
 
@@ -1008,8 +1008,8 @@ the *modulefile* is being loaded.
   If a *shelltypename* is given, returns ``1`` if :file:`modulecmd.tcl`'s
   current shell type is *shelltypename*, returns ``0`` otherwise.
   *shelltypename* can be: ``sh``, ``csh``, ``fish``, ``cmd``, ``pwsh``,
-  ``nu``, ``xonsh``, ``elvish``, ``tcl``, ``perl``, ``python``, ``ruby``,
-  ``groovy``, ``lisp``, ``cmake``, ``r``, ``json``.
+  ``nu``, ``xonsh``, ``elvish``, ``rc``, ``tcl``, ``perl``, ``python``,
+  ``ruby``, ``groovy``, ``lisp``, ``cmake``, ``r``, ``json``.
 
  **module-info specified**
 
@@ -2761,8 +2761,8 @@ Shell support
 The :file:`modulecmd.tcl` program that evaluates *modulefiles* supports a
 variety of shells or languages: *sh* family shells (*sh*, *bash*, *ksh* and
 *zsh*), *csh* family shells (*csh* and *tcsh*), *fish*, *cmd*, *pwsh*,
-*nu*, *xonsh*, *elvish*, *python*, *perl*, *ruby*, *groovy*, *tcl*, *cmake*,
-*r*, and *lisp*. A *json* output is also available.
+*nu*, *xonsh*, *elvish*, *rc*, *python*, *perl*, *ruby*, *groovy*, *tcl*,
+*cmake*, *r*, and *lisp*. A *json* output is also available.
 
 Modulefiles produce environment changes when evaluated, like defining an
 environment variable. The :file:`modulecmd.tcl` program outputs the
@@ -2779,6 +2779,17 @@ defined on interactive sessions. They are Elvish code evaluated when called,
 which gets its arguments in the ``args`` variable for functions and the words of
 the command line in the ``words`` variable for completions. Removing aliases and
 functions requires Elvish 0.19 or later.
+
+*rc* designates the Unix reimplementation of the Plan 9 shell written by Byron
+Rakitzis. The version from *Plan 9 from User Space* is not supported. Shell
+aliases are defined as functions on this shell. Their code has to be valid on
+*rc*: a syntax error prevents the changes that follow from being applied. An
+alias that bears the name of the command it runs has to call it with
+``builtin`` (e.g., ``builtin ls -F``). *rc* alters the name of some variables
+when it passes them to the commands it runs: characters other than letters,
+digits and underscores and the first of two successive underscores are
+replaced by their hexadecimal code. The current value of such variables is not
+known by :file:`modulecmd.tcl`, except for the internal variables of Modules.
 
 Depending on the "shell" kind, not all the environment changes that can be
 defined in modulefiles are supported. The following table summarizes the
@@ -2816,6 +2827,8 @@ changes that are supported by the shells supported by :file:`modulecmd.tcl`.
 | xonsh  | x                     | x                    |                         |                     | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 | elvish | x                     | x                    | x                       | x                   | x              | x                   | x              |
++--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
+| rc     | x                     | x                    | x                       |                     | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
 | python | x                     |                      |                         |                     | x              | x                   | x              |
 +--------+-----------------------+----------------------+-------------------------+---------------------+----------------+---------------------+----------------+
