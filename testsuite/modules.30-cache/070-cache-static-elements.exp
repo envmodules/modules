@@ -947,6 +947,55 @@ setenv_var MODULEPATH $mp1
 
 
 #
+# aliases and functions defined for a list of shells
+#
+
+set mpsl $env(HOME)/mpshlist
+set shlistc "$header
+set-alias {bash csh cmd} xlalias {echo alias}
+set-function {bash csh zsh} xlfunc {echo func}
+set-alias fish xlmix {echo alias}
+set-function {bash fish} xlmix {echo func}
+set-alias xlcur {echo current}
+set-alias fish xlcur {echo fish}
+set-alias {} xlnone {echo none}"
+create_modulefile $mpsl/shlist/1.0 $shlistc
+setenv_var MODULEPATH $mpsl
+setenv_var MODULES_CACHE_STATIC_ELEMENTS shell-cmd
+# recorded for the shells listed that support definition, whatever the shell
+# cache is built from
+foreach {shell cur_entry} [list bash {{bash fish} xlcur} csh {{csh fish}\
+    xlcur} python {fish xlcur}] {
+    set tscache "#%Module$static_mcookie_version"
+    append tscache \n[list static-elements [list shell-cmd]]
+    append tscache \n[list modulefile-content shlist/1.0 [file mtime\
+        $mpsl/shlist/1.0] #%Module $shlistc\n]
+    append tscache \n[list modulefile-shell-cmd shlist/1.0 {bash csh} xlalias\
+        {bash zsh} xlfunc {fish bash} xlmix {*}$cur_entry]
+    testouterrfile_cmd $shell "cachebuild $mpsl" OK "scan\
+        shlist/1.0\n[msg_create $mpsl/.modulecache]" $mpsl/.modulecache\
+        $tscache
+}
+
+# modulefile is not evaluated to answer search from another shell than the one
+# cache is built from
+setenv_var MODULES_CACHE_STATIC_ELEMENTS cmd:shell-cmd
+testouterr_cmd bash "cachebuild $mpsl" OK "scan shlist/1.0\n[msg_create\
+    $mpsl/.modulecache]"
+unsetenv_var MODULES_CACHE_STATIC_ELEMENTS
+foreach {shell alias func mix} [list bash shlist/1.0 shlist/1.0 shlist/1.0 csh\
+    shlist/1.0 {} {} zsh {} shlist/1.0 {} fish {} {} shlist/1.0 sh {} {} {}] {
+    testouterr_cmd $shell {avail -t cmd:xlalias} OK $alias
+    testouterr_cmd $shell {avail -t cmd:xlfunc} OK $func
+    testouterr_cmd $shell {avail -t cmd:xlmix} OK $mix
+}
+
+file delete $mpsl/.modulecache
+file delete -force $mpsl
+setenv_var MODULEPATH $mp1
+
+
+#
 # Windows platform
 #
 

@@ -1722,14 +1722,34 @@ the *modulefile* is being loaded.
 
     .. versionadded:: 5.1
 
-.. mfcmd:: set-alias alias-name alias-string
+.. mfcmd:: set-alias [shell] alias-name alias-string
 
  Sets an alias with the name *alias-name* in the user's environment to the
  string *alias-string*. For some shells, aliases are not possible and the
  command has no effect (see `Shell support`_ section). When a *modulefile* is
  unloaded, :mfcmd:`set-alias` becomes :mfcmd:`unset-alias`.
 
-.. mfcmd:: set-function function-name function-string
+ *Alias-string* is shell code, passed as is to the current shell. When it is
+ only valid for some shells, set the optional *shell* argument to the list of
+ these shells. The command is ignored, when loading and unloading, if the
+ current shell under which :file:`modulecmd.tcl` was invoked is not part of
+ this list. See :mfcmd:`module-info shell<module-info>` for the possible shell
+ names. Without this argument, the alias is defined on all shells. For
+ instance::
+
+     set-alias {sh bash ksh zsh} foo-reset {unset FOO_SESSION}
+     set-alias {csh tcsh} foo-reset {unsetenv FOO_SESSION}
+     set-alias fish foo-reset {set -e FOO_SESSION}
+
+ If several definitions of the same alias apply to the current shell, the last
+ one is retained.
+
+ .. only:: html or latex
+
+    .. versionchanged:: 5.8
+       Optional argument *shell* added
+
+.. mfcmd:: set-function [shell] function-name function-string
 
  Creates a function with the name *function-name* in the user's environment
  with the function body *function-string*. For some shells, functions are not
@@ -1737,9 +1757,15 @@ the *modulefile* is being loaded.
  *modulefile* is unloaded, :mfcmd:`set-function` becomes
  :mfcmd:`unset-function`.
 
+ The optional *shell* argument is the list of the shells the function is
+ defined on. It behaves as described for :mfcmd:`set-alias`.
+
  .. only:: html or latex
 
     .. versionadded:: 4.2
+
+    .. versionchanged:: 5.8
+       Optional argument *shell* added
 
 .. mfcmd:: setenv [--set-if-undef] variable value
 

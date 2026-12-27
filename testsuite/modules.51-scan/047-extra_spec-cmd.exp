@@ -131,6 +131,11 @@ set-alias xboth {echo alias}
 set-function xboth {echo func}
 unset-alias xunalias
 unset-function xunfunc"\
+    shcmd/2 "$header
+set-alias {bash csh cmd} xlalias {echo alias}
+set-function {bash csh} xlfunc {echo func}
+set-alias fish xlmix {echo alias}
+set-function zsh xlmix {echo func}"\
     var/1 "$header
 variant --default dfl name dfl oth
 setenv VAR_ROOT $apps/var/root
@@ -317,7 +322,19 @@ foreach shell [list cmd python perl ruby tcl cmake r lisp xonsh elvish groovy] {
 testouterr_cmd sh {avail -t cmd:xunalias} OK {}
 testouterr_cmd sh {avail -t cmd:xunfunc} OK {}
 
+# only on the shells listed by definition and supporting it
+foreach {shell alias func mix} [list sh {} {} {} bash shcmd/2 shcmd/2 {} zsh\
+    {} {} shcmd/2 csh shcmd/2 {} {} tcsh {} {} {} fish {} {} shcmd/2 cmd {}\
+    {} {} python {} {} {}] {
+    testouterr_cmd $shell {avail -t cmd:xlalias} OK $alias
+    testouterr_cmd $shell {avail -t cmd:xlfunc} OK $func
+    testouterr_cmd $shell {avail -t cmd:xlmix} OK $mix
+}
+
 # alias and function specifiers do not depend on current shell
+testouterr_cmd python {avail -t set-alias:xlalias} OK shcmd/2
+testouterr_cmd sh {avail -t set-alias:xlalias} OK shcmd/2
+testouterr_cmd csh {avail -t set-function:xlfunc} OK shcmd/2
 testouterr_cmd python {avail -t set-alias:xalias} OK shcmd/1
 testouterr_cmd csh {avail -t set-function:xfunc} OK shcmd/1
 
@@ -342,6 +359,7 @@ other/1
 other/2
 other/3
 shcmd/1
+shcmd/2
 space/1
 src/1
 src/2

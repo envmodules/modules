@@ -343,12 +343,14 @@ structure is used.
 
 The ``cmd`` extra specifier does not have its own entry in the global
 dictionary. During ``scan`` evaluation, the directories added to ``PATH`` are
-recorded under the ``cmd-dir`` key and the names of the aliases and functions
-supported by current shell under the ``shell-cmd`` key. These two keys are
-not extra specifiers. When ``cmd`` is part of the query, matching modules are
-those recorded for the searched name under ``shell-cmd`` and those recorded
-for a ``cmd-dir`` directory that contains an executable file named this way.
-No file is tested for the search queries that do not use this specifier.
+recorded under the ``cmd-dir`` key. Each alias and function is recorded under
+the ``shell-cmd`` key, once per shell it is defined on: the entry is the pair
+made of its name and of the shell name. These two keys are not extra
+specifiers. When ``cmd`` is part of the query, matching modules are those
+recorded for the searched name and current shell under ``shell-cmd`` and those
+recorded for a ``cmd-dir`` directory that contains an executable file named
+this way. No file is tested for the search queries that do not use this
+specifier.
 
 Specific filtering work is achieved for extra specifiers accepting a module
 specification. See next section.

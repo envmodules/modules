@@ -208,11 +208,17 @@ proc getModuleStaticEltCacheEntries {modpath mod_list elt_list} {
                $limited_dir_list]
          }
       }
-      # aliases and functions are those defined for current shell
+      # aliases and functions are those defined for the shells their
+      # definition lists or for current shell if it does not list any
       if {[info exists mod_elt($mod:shell-cmd)]} {
+         set shell_list_dict [dict create]
+         foreach shell_cmd $mod_elt($mod:shell-cmd) {
+            lassign $shell_cmd name shell
+            dict lappend shell_list_dict $name $shell
+         }
          set entry [list modulefile-shell-cmd $mod]
-         foreach name $mod_elt($mod:shell-cmd) {
-            lappend entry [list [getState shell]] $name
+         dict for {name shell_list} $shell_list_dict {
+            lappend entry $shell_list $name
          }
          lappend entry_list $entry
       }

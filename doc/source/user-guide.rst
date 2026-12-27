@@ -823,6 +823,31 @@ is an empty string.
    evaluated, so these sub-commands always report the name of the resolved
    modulefile.
 
+``set-alias`` and ``set-function``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The :mfcmd:`set-alias` and :mfcmd:`set-function` modulefile commands define a
+shell alias and a shell function. Their code is sent as is to the shell, but it
+is usually valid for some shells only. An optional first argument lists the
+shells the definition applies to. It is ignored on the other shells.
+
+For example:
+
+.. code-block:: tcl
+
+   #%Module
+
+   set-function {sh bash ksh zsh} foo-reset {
+       unset FOO_SESSION
+   }
+   set-function fish foo-reset {
+       set -e FOO_SESSION
+   }
+   set-alias {csh tcsh} foo-reset {unsetenv FOO_SESSION}
+
+The ``foo-reset`` command is this way available on all these shells, without
+having to test :mfcmd:`module-info shell<module-info>` around each definition.
+
 Advanced manipulations
 ----------------------
 

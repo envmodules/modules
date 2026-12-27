@@ -298,6 +298,16 @@ setenv_path_var MODULEPATH $modpath
 set tserr [msg_lint $modpath/prepend/1.6 "$error_msgs   line 24: Wrong number of arguments (3) to \"prepend-path\""]
 testouterr_cmd sh {lint prepend/1.6} ERR $tserr
 
+# shell list argument of set-alias and set-function
+setenv_path_var MODULEPATH $modpath.5
+testouterr_cmd sh {lint shelldef/1} OK {}
+set tserr [msg_lint $modpath.5/shelldef/3\
+    "$error_msgs   line 2: Wrong number of arguments (1) to \"set-alias\""\
+    "$error_msgs   line 4: Wrong number of arguments (4) to \"set-alias\""\
+    "$error_msgs   line 5: Wrong number of arguments (1) to \"set-function\""\
+    "$error_msgs   line 7: Wrong number of arguments (4) to \"set-function\""]
+testouterr_cmd sh {lint shelldef/3} ERR $tserr
+
 # no MODULEPATH set
 unsetenv_path_var MODULEPATH
 set tserr "$error_msgs: $msg_nomodpath"

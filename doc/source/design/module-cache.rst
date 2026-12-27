@@ -181,7 +181,7 @@ Static elements, when recorded, are described with the following commands
 * ``modulefile-cmd foo/1.0 {foo foo-config}``
 * ``limited-access-cmd foo/1.0 /path/to/foo/bin {foo-admin}``
 * ``limited-access-cmd-directory foo/1.0 {/path/to/foo/sbin}``
-* ``modulefile-shell-cmd foo/1.0 bash foo-setup``
+* ``modulefile-shell-cmd foo/1.0 bash foo-setup {bash zsh} foo``
 * ``modulefile-use foo/1.0 {/path/to/foo/1.0/modulefiles}``
 
 Recording full modulefile content or subset of elements

@@ -978,8 +978,8 @@ testouterr_cmd sh {unload source-sh/5.0} $ans {}
 
 # bad modulefile command call in __MODULES_LMSOURCESH (missing alias name and body args)
 setenv_var __MODULES_LMSOURCESH source-sh/5.0\&bash\ testsuite/example/sh-to-mod.sh\&sh\ testsuite/example/mini-sh-to-mod.sh\|prepend-path\ FOOPATH\ /path/to/mini\ \{\}\|set-alias\|setenv\ FOOMINI\ value\&bash\ testsuite/example/sh-to-mod.sh\ arg1\|setenv\ FOOARG1\ arg1
-set tserr "$moderr_msgs: wrong # args: should be \"set-alias alias what\"
-    invoked from within
+set tserr "$moderr_msgs: wrong # args: should be \"set-alias ?shell? name body\"
+    while executing
 \"set-alias {}\"
     invoked from within
 \"interp eval \$itrp \$modcmd\"

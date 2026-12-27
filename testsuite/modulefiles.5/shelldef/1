@@ -1,0 +1,7 @@
+#%Module
+set-alias {sh bash ksh zsh} foo {echo sh $1}
+set-alias {csh tcsh} foo {echo csh $1}
+set-alias fish foo {echo fish}
+set-alias unksh foo {echo unksh}
+set-function {sh bash ksh zsh} bar {echo sh $1}
+set-function {fish rc} bar {echo "other"}

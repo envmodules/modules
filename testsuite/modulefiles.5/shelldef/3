@@ -1,0 +1,7 @@
+#%Module
+set-alias foo
+set-alias {sh bash} foo {echo foo}
+set-alias sh foo {echo foo} bar
+set-function foo
+set-function {sh bash} foo {echo foo}
+set-function sh foo {echo foo} bar

@@ -195,8 +195,8 @@ set ::syntax(remove-path) {o* x x x* p? x*}
 set ::syntax(reportError) 1
 set ::syntax(reportWarning) 1
 set ::syntax(require-fullname) 0
-set ::syntax(set-alias) 2
-set ::syntax(set-function) 2
+set ::syntax(set-alias) {r 2 3}
+set ::syntax(set-function) {r 2 3}
 # setenv accepts option at any position
 set ::syntax(setenv) {o? x o? x o?}
 set ::syntax(source-sh) {o* x x x*}

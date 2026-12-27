@@ -1046,19 +1046,54 @@ proc edit-path-wh {cmd args} {
    return {}
 }
 
-proc set-alias {alias what} {
-   set ::g_Aliases($alias) $what
-   set ::g_stateAliases($alias) new
+# parse arguments sent to the set-alias and set-function modulefile commands.
+# definition applies to current shell, whatever it is, if no shell list is set
+proc parseShellDefCommandArgs {cmd args} {
+   switch -- [llength $args] {
+      2 {
+         lassign $args name body
+         set shell_list [list [getState shell]]
+      }
+      3 {
+         lassign $args shell_list name body
+      }
+      default {
+         knerror "wrong # args: should be \"$cmd ?shell? name body\""
+      }
+   }
+   # json output describes the definitions made for every shell
+   set is_for_shell [expr {[getState shell] in $shell_list || [isStateEqual\
+      shell json]}]
 
-   # current module is qualified for refresh evaluation
+   return [list $name $body $shell_list $is_for_shell]
+}
+
+proc set-alias {args} {
+   lassign [parseShellDefCommandArgs set-alias {*}$args] name body\
+      shell_list is_for_shell
+   if {$is_for_shell} {
+      # last definition is the one retained, apart from json output that
+      # describes them all
+      lappend ::g_Aliases($name) $shell_list $body
+      set ::g_stateAliases($name) new
+   }
+
+   # current module is qualified for refresh evaluation, even if definition is
+   # not made for current shell: refresh may occur on another one
    lappendState -nodup refresh_qualified [currentState modulename]
 
    return {}
 }
 
-# undo set-alias in unload mode
-proc set-alias-un {alias what} {
-   return [unset-alias $alias]
+# undo set-alias in unload mode: an alias not defined by module on current
+# shell is left untouched
+proc set-alias-un {args} {
+   lassign [parseShellDefCommandArgs set-alias {*}$args] name body\
+      shell_list is_for_shell
+   if {$is_for_shell} {
+      unset-alias $name
+   }
+   return {}
 }
 
 proc unset-alias {alias} {
@@ -1068,19 +1103,32 @@ proc unset-alias {alias} {
    return {}
 }
 
-proc set-function {function what} {
-   set ::g_Functions($function) $what
-   set ::g_stateFunctions($function) new
+proc set-function {args} {
+   lassign [parseShellDefCommandArgs set-function {*}$args] name body\
+      shell_list is_for_shell
+   if {$is_for_shell} {
+      # last definition is the one retained, apart from json output that
+      # describes them all
+      lappend ::g_Functions($name) $shell_list $body
+      set ::g_stateFunctions($name) new
+   }
 
-   # current module is qualified for refresh evaluation
+   # current module is qualified for refresh evaluation, even if definition is
+   # not made for current shell: refresh may occur on another one
    lappendState -nodup refresh_qualified [currentState modulename]
 
    return {}
 }
 
-# undo set-function in unload mode
-proc set-function-un {function what} {
-   return [unset-function $function]
+# undo set-function in unload mode: a function not defined by module on
+# current shell is left untouched
+proc set-function-un {args} {
+   lassign [parseShellDefCommandArgs set-function {*}$args] name body\
+      shell_list is_for_shell
+   if {$is_for_shell} {
+      unset-function $name
+   }
+   return {}
 }
 
 proc unset-function {function} {
