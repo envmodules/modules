@@ -159,10 +159,17 @@ foreach opt {-D --debug -DD} {
    testall_cmd_re bash "$use\; envml $opt $load" envmlfoo/1.0 "DEBUG .*" 0
 }
 set tserr "$error_msgs: Unable to locate a modulefile for 'envmlunk'"
-testall_cmd bash "$use\; envml envmlunk echo foo" foo $tserr 0
+testall_cmd bash "$use\; envml envmlunk echo foo" {} $tserr 1
 foreach opt {-s --silent} {
-   testall_cmd bash "$use\; envml $opt envmlunk echo foo" foo {} 0
+   testall_cmd bash "$use\; envml $opt envmlunk echo foo" {} {} 1
 }
+
+# neither next actions nor command are run when a module action fails
+testall_cmd bash "$use\; envml -v envmlunk envmlfoo/1.0 -- echo foo" {} $tserr 1
+testall_cmd bash "$use\; envml -v envmlfoo/1.0 envmlunk -- echo foo" {} "Loading envmlfoo/1.0\n$tserr" 1
+testall_cmd bash "$use\; envml envmlunk" {} $tserr 1
+# unloading a module that is not loaded is not a failure
+testall_cmd bash "$use\; envml unload=envmlfoo/1.0 echo foo" foo {} 0
 
 
 #

@@ -53,6 +53,8 @@ if not defined MODULES_CMD (
 
 :: load all required modules
 call :load_mod "%modarglist%"
+:: do not run command in an environment that is not the one requested
+if %ERRORLEVEL% NEQ 0 exit /B 1
 
 :: now execute the real command with its interpreter
 if "x%cmdarglist%" equ "x" goto:end_script

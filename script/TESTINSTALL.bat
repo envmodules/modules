@@ -90,6 +90,18 @@ if errorlevel 1 (
     exit /b 1
 )
 
+:: check command is not run by envml if a module action fails
+call envml load=unknown -- module -V >nul 2>&1
+if not errorlevel 1 (
+    echo "'envml load=unknown' exit code test failed"
+    exit /b 1
+)
+call envml load=unknown load=null -- module -V 2>&1 | %FIND% "Modules Release"
+if not errorlevel 1 (
+    echo "'envml load=unknown load=null' test failed"
+    exit /b 1
+)
+
 :: check verbosity options of envml
 call envml -v -h 2>&1 | %FIND% "Usage:"
 if errorlevel 1 (
