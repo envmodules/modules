@@ -390,10 +390,10 @@ achieve a specific setup, some additional steps may be required:
 
 5. Prior running the module sub-command specified as argument, the
    :file:`modulecmd.tcl` script evaluates the global run-command files. These
-   files are either the :file:`rc` file in the directory designated by the
-   :instopt:`--etcdir` option, the file(s) designated in the
-   :envvar:`MODULERCFILE` environment variable or the user-specific RC file
-   located in :file:`$HOME/.modulerc`. The RC files are modulefiles (limited
+   files are, in this order, the file(s) designated in the
+   :envvar:`MODULERCFILE` environment variable, the :file:`rc` file in the
+   directory designated by the :instopt:`--etcdir` option and the user-specific
+   RC file located in :file:`$HOME/.modulerc`. The RC files are modulefiles (limited
    to a subset of the :ref:`modulefile Tcl
    commands<Modules specific Tcl commands>`) that could define global module
    aliases, virtual modules or module properties such as tags, forbidding
