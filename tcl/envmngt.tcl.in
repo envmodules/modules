@@ -53,15 +53,40 @@ proc renderTrue {} {
 # Describe a change to apply rather than render the code applying it, for the
 # json output and for nu shell which cannot evaluate generated code: a JSON
 # object is output on its own line for each change. Object is made of the
-# operation name and the key and value pairs passed as argument, whose values
-# are all strings.
+# operation name and the key and value pairs passed as argument. Value is a
+# string, or a list rendered as an array of strings if its key is a list whose
+# second element is 'array'.
 proc renderJsonChange {op args} {
    set json "{\"op\": \"$op\""
    foreach {key val} $args {
-      append json ", \"$key\": [formatStringToJson $val]"
+      lassign $key key_name val_type
+      if {$val_type eq {array}} {
+         set json_elts [list]
+         foreach elt $val {
+            lappend json_elts [formatStringToJson $elt]
+         }
+         set json_val "\[[join $json_elts {, }]\]"
+      } else {
+         set json_val [formatStringToJson $val]
+      }
+      append json ", \"$key_name\": $json_val"
    }
    ##nagelfar ignore Unescaped close brace
    lappend ::g_shcode_out "$json}"
+}
+
+# Describe the definitions made for an alias or a function: one operation per
+# definition, with the list of the shells it is made for. No list is output if
+# it only holds json, which is the current shell: none is set in modulefile
+proc renderJsonShellDefs {op name body_key def_list} {
+   foreach {shell_list body} $def_list {
+      set shells_arg [list]
+      if {$shell_list ne {json}} {
+         lappend shells_arg {shells array} $shell_list
+      }
+      ##nagelfar ignore Found constant
+      renderJsonChange $op name $name {*}$shells_arg $body_key $body
+   }
 }
 
 # Same as renderJsonChange for a boolean value
@@ -319,13 +344,7 @@ proc renderExecCmd {cmd args} {
          lappend ::g_shcode_out "\$_mlexec = '[string map {' ''} $line]'"
       }
       json {
-         set json_args {}
-         foreach arg $args {
-            lappend json_args [formatStringToJson $arg]
-         }
-         ##nagelfar ignore #2 Unescaped close brace
-         lappend ::g_shcode_out "{\"op\": \"exec-cmd\", \"command\":\
-            [formatStringToJson $cmd], \"args\": \[[join $json_args {, }]\]}"
+         renderJsonChange exec-cmd command $cmd {args array} $args
       }
    }
 }
@@ -633,7 +652,7 @@ proc renderSettings {} {
    foreach var [array names g_stateAliases] {
       switch -- $g_stateAliases($var) {
          new {
-            set val $::g_Aliases($var)
+            set val [lindex $::g_Aliases($var) end]
             # convert $n in !!:n and $* in !* on csh (like on compat version)
             if {[getState shelltype] eq {csh}} {
                regsub -all {([^\\]|^)\$([0-9]+)} $val {\1!!:\2} val
@@ -661,7 +680,12 @@ proc renderSettings {} {
                   lappend g_shcode_out "function global:$var { $val }"
                }
                json {
-                  renderJsonChange set-alias name $var value $val
+                  set def_list [list]
+                  foreach {shell_list body} $::g_Aliases($var) {
+                     regsub -all {\\\$} $body {$} body
+                     lappend def_list $shell_list $body
+                  }
+                  renderJsonShellDefs set-alias $var value $def_list
                }
                xonsh {
                   lappend g_shcode_out "aliases\[[getXonshString $var]\] =\
@@ -726,7 +750,8 @@ proc renderSettings {} {
       switch -- $g_stateFunctions($funcname) {
          new {
             # trim function body to smoothly add a finishing ;
-            set val [string trim $::g_Functions($funcname) "; \t\n\r"]
+            set val [string trim [lindex $::g_Functions($funcname) end]\
+               "; \t\n\r"]
             switch -- [getState shell] {
                sh - ksh - zsh {
                   lappend g_shcode_out "$funcname () { $val; };"
@@ -742,7 +767,8 @@ proc renderSettings {} {
                   lappend g_shcode_out "function global:$funcname { $val }"
                }
                json {
-                  renderJsonChange set-function name $funcname body\
+                  ##nagelfar ignore Found constant
+                  renderJsonShellDefs set-function $funcname body\
                      $::g_Functions($funcname)
                }
                elvish {

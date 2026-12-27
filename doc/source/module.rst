@@ -5605,8 +5605,10 @@ ENVIRONMENT
  not readable by everyone. Such modules are evaluated when cache file is
  used.
 
- Shell aliases and functions are recorded for the shell :subcmd:`cachebuild`
- is run from: they are only known from cache file by the users of this shell.
+ Shell aliases and functions are recorded for the shells listed in their
+ definition (see :mfcmd:`set-alias` and :mfcmd:`set-function`). Those defined
+ without a shell list are recorded for the shell :subcmd:`cachebuild` is run
+ from: they are only known from cache file by the users of this shell.
  A command added to or removed from a directory after cache file build is not
  seen until cache file is built again.
 

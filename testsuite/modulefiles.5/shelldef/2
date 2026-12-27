@@ -1,0 +1,6 @@
+#%Module
+if {[info exists env(TESTSUITE_SHELLDEF)]} {
+    foreach def $env(TESTSUITE_SHELLDEF) {
+        {*}$def
+    }
+}

@@ -1029,29 +1029,33 @@ all the shells where it is defined, be it as an alias or as a function.
 
 When cache is built, a modulefile is evaluated only once in ``scan`` mode,
 for the shell :subcmd:`cachebuild` is run from. It is not evaluated again to
-find what it defines on the other shells. Aliases and functions obtained are
-those of this shell, so each name is recorded paired with this shell only.
+find what it defines on the other shells.
 
-* A function is not recorded when cache is built from *csh* or *tcsh*, where
-  :mfcmd:`set-function` has no effect.
-* Nothing is recorded when cache is built from a scripting language, where
-  an alias or a function cannot be run by ``exec-cmd``.
-
-As a consequence, these records depend on the shell cache is built from.
-Users running another shell do not find in cache the commands that modules
-provide through aliases and functions. Cache has to be built from the shell
-most users rely on.
-
-FUTURE: :mfcmd:`set-alias` and :mfcmd:`set-function` modulefile commands will
-be updated to accept a third argument: the list of the shells that support
-the alias or function definition. This list will be recorded as the shell
-list paired with the name, in place of the sole shell cache is built from.
-The single evaluation made when cache is built will this way describe what
-modulefile provides on every shell. Record is a single line in cache file,
-wrapped here to fit::
+:mfcmd:`set-alias` and :mfcmd:`set-function` modulefile commands accept an
+optional *shell* argument: the list of the shells the definition is made for.
+When set, this list is recorded as the shell list paired with the name. The
+single evaluation made when cache is built this way describes what modulefile
+provides on every shell. Record is a single line in cache file, wrapped here
+to fit::
 
     modulefile-shell-cmd foo/1.0 {sh bash ksh zsh fish pwsh csh tcsh}\
        foo-setup {sh bash ksh zsh fish pwsh} foo
+
+Without this argument, nothing tells on which shells the definition is valid:
+name is recorded paired with the sole shell cache is built from.
+
+* The shells unable to define an alias or a function, or to run it from
+  ``exec-cmd``, are left out of the recorded list. For instance, a function
+  is never recorded for *csh* or *tcsh*, where :mfcmd:`set-function` has no
+  effect.
+* A definition without a shell list is not recorded when cache is built from
+  a scripting language, where an alias or a function cannot be run by
+  ``exec-cmd``.
+
+As a consequence, the records of the definitions made without a shell list
+depend on the shell cache is built from. Users running another shell do not
+find them in cache. If modulefiles contain such definitions, or if they test
+the current shell, cache has to be built from the shell most users rely on.
 
 Virtual modules
 ^^^^^^^^^^^^^^^

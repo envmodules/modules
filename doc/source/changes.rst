@@ -1385,6 +1385,11 @@ The following modulefile Tcl commands appeared on Modules 5.
  modulefile is evaluated in *scan* mode. It was previously set to an empty
  value.
 
+:mfcmd:`set-alias`, :mfcmd:`set-function`
+
+ Starting with version 5.8, the list of the shells the definition applies to
+ can be set as an optional first argument.
+
 Modules Variables
 """""""""""""""""
 

@@ -1,0 +1,246 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.50-cmds/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/27
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, unload, switch, display, refresh, mod-to-sh
+#   Modulefiles:    shelldef
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Test shell list argument of set-alias and set-function modulefile
+#           commands
+#		}C%
+#
+##############################################################################
+
+set mp $modpath.5
+set mpre [regsub -all "\(\[.+?\]\)" $mp {\\\1}]
+setenv_path_var MODULEPATH $mp
+
+# ensure auto symbolic versions are not set for these tests
+setenv_var MODULES_ADVANCED_VERSION_SPEC 0
+
+set mod1 shelldef/1
+set mod2 shelldef/2
+set mod1p $mp/$mod1
+set mod2p $mp/$mod2
+
+setenv_loaded_module {} {}
+
+# code defining alias and function of mod1 on given shell
+proc get_def_ans {shell} {
+    switch -- $shell {
+        sh - ksh - zsh {
+            return [list [list alias foo {echo sh $1}] [list out\
+                {bar () { echo sh $1; };}]]
+        }
+        bash {
+            return [list [list alias foo {echo sh $1}] [list out\
+                {bar () { echo sh $1; }; export -f bar;}]]
+        }
+        csh - tcsh {
+            return [list [list alias foo {echo csh !!:1}]]
+        }
+        fish {
+            return [list [list alias foo {echo fish}] [list out\
+                {function bar; echo "other"; end;}]]
+        }
+        rc {
+            return [list [list "fn 'bar' {\necho \"other\"\n}"]]
+        }
+        json {
+            # definitions made for every shell are described
+            return [list\
+                [list {{"op": "set-alias", "name": "foo", "shells": ["sh", "bash", "ksh", "zsh"], "value": "echo sh $1"}}]\
+                [list {{"op": "set-alias", "name": "foo", "shells": ["csh", "tcsh"], "value": "echo csh $1"}}]\
+                [list {{"op": "set-alias", "name": "foo", "shells": ["fish"], "value": "echo fish"}}]\
+                [list {{"op": "set-alias", "name": "foo", "shells": ["unksh"], "value": "echo unksh"}}]\
+                [list {{"op": "set-function", "name": "bar", "shells": ["sh", "bash", "ksh", "zsh"], "body": "echo sh $1"}}]\
+                [list {{"op": "set-function", "name": "bar", "shells": ["fish", "rc"], "body": "echo \"other\""}}]]
+        }
+    }
+    return {}
+}
+
+# code removing alias and function of mod1 on given shell
+proc get_undef_ans {shell} {
+    switch -- $shell {
+        sh - bash - ksh - zsh {
+            return [list [list unalias foo] [list out\
+                {unset -f bar 2>/dev/null || true;}]]
+        }
+        csh - tcsh {
+            return [list [list unalias foo]]
+        }
+        fish {
+            return [list [list unalias foo] [list out {functions -e bar;}]]
+        }
+        rc {
+            return [list [list {fn 'bar'}]]
+        }
+        json {
+            return [list [list {{"op": "unset-alias", "name": "foo"}}]\
+                [list {{"op": "unset-function", "name": "bar"}}]]
+        }
+    }
+    return {}
+}
+
+
+#
+# load, unload, refresh
+#
+
+foreach shell $supported_shells {
+    set ans [list]
+    # module is refreshed on every shell whatever the one it is loaded from
+    lappend ans [list set __MODULES_LMREFRESH $mod1]
+    lappend ans [list set _LMFILES_ $mod1p]
+    lappend ans [list set LOADEDMODULES $mod1]
+    testouterr_cmd $shell "load $mod1" [concat $ans [get_def_ans $shell]] {}
+}
+
+setenv_loaded_module [list $mod1] [list $mod1p]
+setenv_var __MODULES_LMREFRESH $mod1
+
+foreach shell $supported_shells {
+    set ans [list]
+    lappend ans [list unset _LMFILES_]
+    lappend ans [list unset LOADEDMODULES]
+    lappend ans [list unset __MODULES_LMREFRESH]
+    # alias and function not defined by module on current shell are kept
+    testouterr_cmd $shell "unload $mod1" [concat $ans [get_undef_ans $shell]]\
+        {}
+}
+
+skip_if_quick_mode
+
+foreach shell $supported_shells {
+    set ans [get_def_ans $shell]
+    if {![llength $ans]} {
+        # no change to apply
+        set ans OK
+    } elseif {$shell in {json rc}} {
+        lappend ans [list OK nop]
+    }
+    testouterr_cmd $shell refresh $ans {}
+}
+
+unsetenv_loaded_module
+unsetenv_var __MODULES_LMREFRESH
+
+
+#
+# several definitions for the same name
+#
+
+set ans_load [list]
+lappend ans_load [list set __MODULES_LMREFRESH $mod2]
+lappend ans_load [list set _LMFILES_ $mod2p]
+lappend ans_load [list set LOADEDMODULES $mod2]
+
+# last definition made for current shell wins, one made for all shells may be
+# used as a fallback
+setenv_var TESTSUITE_SHELLDEF [list {set-alias foo all} {set-alias {fish bash} foo listed}]
+testouterr_cmd bash "load $mod2" [concat $ans_load [list {alias foo listed}]] {}
+testouterr_cmd sh "load $mod2" [concat $ans_load [list {alias foo all}]] {}
+testouterr_cmd json "load $mod2" [concat $ans_load [list\
+    [list {{"op": "set-alias", "name": "foo", "value": "all"}}]\
+    [list {{"op": "set-alias", "name": "foo", "shells": ["fish", "bash"], "value": "listed"}}]]] {}
+
+# whatever the kind of definition
+setenv_var TESTSUITE_SHELLDEF [list {set-alias bash foo listed} {set-alias foo all}]
+testouterr_cmd bash "load $mod2" [concat $ans_load [list {alias foo all}]] {}
+testouterr_cmd json "load $mod2" [concat $ans_load [list\
+    [list {{"op": "set-alias", "name": "foo", "shells": ["bash"], "value": "listed"}}]\
+    [list {{"op": "set-alias", "name": "foo", "value": "all"}}]]] {}
+
+# definition made for no shell
+setenv_var TESTSUITE_SHELLDEF [list {set-alias {} foo none} {set-function {} bar none}]
+testouterr_cmd bash "load $mod2" $ans_load {}
+testouterr_cmd json "load $mod2" [concat $ans_load [list\
+    [list {{"op": "set-alias", "name": "foo", "shells": [], "value": "none"}}]\
+    [list {{"op": "set-function", "name": "bar", "shells": [], "body": "none"}}]]] {}
+
+# escaped dollar character
+setenv_var TESTSUITE_SHELLDEF [list {set-alias {bash csh} foo {echo \$1}}]
+testouterr_cmd bash "load $mod2" [concat $ans_load [list {alias foo {echo $1}}]] {}
+testouterr_cmd json "load $mod2" [concat $ans_load [list\
+    [list {{"op": "set-alias", "name": "foo", "shells": ["bash", "csh"], "value": "echo $1"}}]]] {}
+
+
+#
+# switch: definitions of unloaded module are not described anymore
+#
+
+setenv_loaded_module [list $mod1] [list $mod1p]
+setenv_var __MODULES_LMREFRESH $mod1
+setenv_var TESTSUITE_SHELLDEF [list {set-alias bash foo new}]
+set ans_switch [list]
+lappend ans_switch [list set _LMFILES_ $mod2p]
+lappend ans_switch [list set LOADEDMODULES $mod2]
+lappend ans_switch [list set __MODULES_LMREFRESH $mod2]
+testouterr_cmd bash "switch $mod1 $mod2" [concat $ans_switch [list\
+    {alias foo new} [list out {unset -f bar 2>/dev/null || true;}]]] {}
+testouterr_cmd zsh "switch $mod1 $mod2" [concat $ans_switch [list\
+    {unalias foo} [list out {unset -f bar 2>/dev/null || true;}]]] {}
+testouterr_cmd json "switch $mod1 $mod2" [concat $ans_switch [list\
+    [list {{"op": "set-alias", "name": "foo", "shells": ["bash"], "value": "new"}}]\
+    [list {{"op": "unset-function", "name": "bar"}}]]] {}
+unsetenv_loaded_module
+unsetenv_var __MODULES_LMREFRESH
+
+
+#
+# other sub-commands
+#
+
+setenv_var TESTSUITE_SHELLDEF [list {set-alias {sh bash} foo {echo foo}}\
+    {set-function fish bar {echo bar}}]
+testouterr_cmd_re python "display $mod2" OK "$modlin
+$mpre/$mod2:
+
+set-alias\t{sh bash} foo {echo foo}
+set-function\tfish bar {echo bar}
+$modlin"
+
+# definitions are those of the shell code is produced for
+testouterr_cmd bash "mod-to-sh fish $mod2" [list [list OK nop]]\
+    {function bar; echo bar; end;}
+
+
+#
+# bad arguments
+#
+
+foreach cmd [list set-alias set-function] {
+    foreach def [list $cmd [list $cmd foo] [list $cmd bash foo code more]] {
+        setenv_var TESTSUITE_SHELLDEF [list $def]
+        set errmsg "wrong # args: should be \"$cmd ?shell? name body\""
+        testouterr_cmd_re bash "load $mod2" ERR ".*[escre $errmsg].*"
+        setenv_loaded_module [list $mod2] [list $mod2p]
+        testouterr_cmd_re bash "unload $mod2" ERR ".*[escre $errmsg].*"
+        unsetenv_loaded_module
+    }
+    # malformed shell list
+    setenv_var TESTSUITE_SHELLDEF [list [list $cmd "\{bash" foo code]]
+    foreach shell [list bash json] {
+        testouterr_cmd_re $shell "load $mod2" ERR\
+            {.*unmatched open brace in list.*}
+    }
+}
+
+
+#
+#  Cleanup
+#
+
+reset_test_env

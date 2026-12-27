@@ -265,6 +265,13 @@ Modules 5.8.0 (not yet released)
   :envvar:`MODULERCFILE` environment variable: the files they define are
   evaluated in addition to the :file:`rc` file located in the configuration
   directory of the installation, not in place of it.
+* Add an optional *shell* argument to the :mfcmd:`set-alias` and
+  :mfcmd:`set-function` modulefile commands, placed before the name: the list
+  of the shells the definition applies to. The definition is ignored if the
+  current shell is not part of this list. When the ``shell-cmd`` element is
+  recorded in cache file, such alias or function is recorded for all the
+  shells of its list rather than for the shell cache is built from. (fix issue
+  #762)
 
 
 .. _5.7 release notes:

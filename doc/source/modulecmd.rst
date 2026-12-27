@@ -59,11 +59,13 @@ output.
 +--------------------+---------------------------+----------------------------------+
 | ``unsetenv``       | ``name``                  | Unset environment variable       |
 +--------------------+---------------------------+----------------------------------+
-| ``set-alias``      | ``name``, ``value``       | Define shell alias               |
+| ``set-alias``      | ``name``, ``value`` and   | Define shell alias, only for     |
+|                    | optionally ``shells``     | ``shells`` if set                |
 +--------------------+---------------------------+----------------------------------+
 | ``unset-alias``    | ``name``                  | Remove shell alias               |
 +--------------------+---------------------------+----------------------------------+
-| ``set-function``   | ``name``, ``body``        | Define shell function            |
+| ``set-function``   | ``name``, ``body`` and    | Define shell function, only for  |
+|                    | optionally ``shells``     | ``shells`` if set                |
 +--------------------+---------------------------+----------------------------------+
 | ``unset-function`` | ``name``                  | Remove shell function            |
 +--------------------+---------------------------+----------------------------------+
@@ -93,8 +95,13 @@ output.
 |                    |                           | boolean                          |
 +--------------------+---------------------------+----------------------------------+
 
-All values are strings, except ``args`` which is an array of strings and the
-boolean values mentioned above.
+All values are strings, except ``args`` and ``shells`` which are arrays of
+strings and the boolean values mentioned above.
+
+Shell aliases and functions are described whatever the shells they are made for.
+When a modulefile provides a definition for different shells under the same name,
+there is one object per definition. The last one that applies to a given shell
+is the one to retain.
 
 ::
 

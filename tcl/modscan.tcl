@@ -251,26 +251,35 @@ proc uncomplete-sc {name} {
    recordScanModuleElt $name uncomplete
 }
 
+# Record the command provided by an alias or a function on each shell its
+# definition applies to. Only the shells of supported_list are retained.
+proc recordScanShellCmd {name shell_list supported_list} {
+   foreach shell $shell_list {
+      if {$shell in $supported_list} {
+         recordScanModuleElt [list $name $shell] shell-cmd
+      }
+   }
+}
+
 # An alias is a command provided by module on the shells able to define it
 # and to run it from the module shell function
-proc set-alias-sc {alias what} {
-   set elt_list [list set-alias]
-   if {[getState shelltype] in {sh csh fish pwsh rc}} {
-      lappend elt_list shell-cmd
-   }
-   recordScanModuleElt $alias {*}$elt_list
+proc set-alias-sc {args} {
+   lassign [parseShellDefCommandArgs set-alias {*}$args] name body\
+      shell_list
+   recordScanModuleElt $name set-alias
+   recordScanShellCmd $name $shell_list {sh bash ksh zsh csh tcsh fish pwsh\
+      rc}
 }
 
 proc unset-alias-sc {alias} {
    recordScanModuleElt $alias unset-alias
 }
 
-proc set-function-sc {function what} {
-   set elt_list [list set-function]
-   if {[getState shelltype] in {sh fish pwsh rc}} {
-      lappend elt_list shell-cmd
-   }
-   recordScanModuleElt $function {*}$elt_list
+proc set-function-sc {args} {
+   lassign [parseShellDefCommandArgs set-function {*}$args] name body\
+      shell_list
+   recordScanModuleElt $name set-function
+   recordScanShellCmd $name $shell_list {sh bash ksh zsh fish pwsh rc}
 }
 
 proc unset-function-sc {function} {
@@ -464,9 +473,10 @@ proc isCmdInDirectory {dir name} {
 # searches querying a command pay for file tests
 proc getModProvidingCmd {modpath name} {
    set mod_list [list]
-   if {[dict exists $::g_scanModuleElt $modpath shell-cmd $name]} {
+   set shell_cmd [list $name [getState shell]]
+   if {[dict exists $::g_scanModuleElt $modpath shell-cmd $shell_cmd]} {
       lappend mod_list {*}[dict get $::g_scanModuleElt $modpath shell-cmd\
-         $name]
+         $shell_cmd]
    }
    if {[dict exists $::g_scanModuleElt $modpath cmd-dir]} {
       dict for {dir dir_mod_list} [dict get $::g_scanModuleElt $modpath\
@@ -706,7 +716,8 @@ proc recordModuleStaticElt {modpath mod elt_list} {
             foreach {shell_list name} [getCacheModuleStaticElt $modpath\
                $mod shell-cmd] {
                if {[getState shell] in $shell_list} {
-                  recordModuleElt $mod $modpath $name shell-cmd
+                  recordModuleElt $mod $modpath [list $name [getState\
+                     shell]] shell-cmd
                }
             }
          }
