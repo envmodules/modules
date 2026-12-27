@@ -352,6 +352,17 @@ necessarily mandatory as it depends of the kind of setup you want to achieve.
    tune :command:`module`'s default behaviors. This configuration way is
    recommended over directly modifying the shell initialization scripts.
 
+   To split the initialization in several files, define the additional files to
+   evaluate in :file:`initrc`:
+
+   .. code-block:: tcl
+
+       module config initrc /path/to/cluster/initrc:/path/to/team/initrc
+
+   If the :file:`initrc` file of the installation cannot be changed, set these
+   additional files in the :envvar:`MODULES_INITRC` environment variable prior
+   sourcing the shell initialization script.
+
 See the `Configuration options`_ section to discover all Modules
 :subcmd:`config` options available, their default value and the installation
 options linked to them.
@@ -1992,6 +2003,8 @@ installation.
 +-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
 | :mconfig:`init_envvars`           | *Empty by default*                           | :instopt:`--with-init-envvars`               |              |           |
 |                                   |                                              | :envvar:`MODULES_INIT_ENVVARS`               |              |           |
++-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
+| :mconfig:`initrc`                 | *Unset by default*                           | :envvar:`MODULES_INITRC`                     |              |           |
 +-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+
 | :mconfig:`linked_envvars`         | *Empty by default*                           | :envvar:`MODULES_LINKED_ENVVARS`             |              |           |
 +-----------------------------------+----------------------------------------------+----------------------------------------------+--------------+-----------+

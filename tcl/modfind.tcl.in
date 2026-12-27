@@ -539,6 +539,20 @@ proc getModulepathLabel {modpath} {
    }
 }
 
+# return list of the configured and readable initialization RC files
+proc getInitRcFileList {} {
+   set rclist {}
+   foreach initrc [getConfList initrc] {
+      # built-in file is skipped as it is always evaluated on its own
+      if {[file isfile $initrc] && [file readable $initrc] && $initrc ne\
+         {@initrc@}} {
+         lappend rclist $initrc
+      }
+   }
+
+   return $rclist
+}
+
 # return list of the configured and existing global RC files
 proc getGlobalRcFileList {} {
    set rclist {}

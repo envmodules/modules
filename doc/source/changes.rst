@@ -1181,7 +1181,8 @@ The following environment variables appeared on Modules 5.
 |            | :envvar:`MODULES_FAMILY_\<NAME\>_VERSION`,                      |
 |            | :envvar:`__MODULES_UMASK`, :envvar:`MODULES_SUBCMD_ALIAS`,      |
 |            | :envvar:`MODULES_COMMAND_NOT_FOUND`,                            |
-|            | :envvar:`MODULES_CACHE_STATIC_ELEMENTS`                         |
+|            | :envvar:`MODULES_CACHE_STATIC_ELEMENTS`,                        |
+|            | :envvar:`MODULES_INITRC`                                        |
 +------------+-----------------------------------------------------------------+
 
 Modules Specific Tcl Commands
@@ -1434,7 +1435,8 @@ The following Modules configuration option has been introduced on Modules 5.
 +------------+-----------------------------------------------------------------+
 | 5.8        | :mconfig:`avail_json_output`, :mconfig:`list_json_output`,      |
 |            | :mconfig:`spider_json_output`, :mconfig:`subcmd_alias`,         |
-|            | :mconfig:`command_not_found`, :mconfig:`cache_static_elements`  |
+|            | :mconfig:`command_not_found`, :mconfig:`cache_static_elements`, |
+|            | :mconfig:`initrc`                                               |
 +------------+-----------------------------------------------------------------+
 
 :mconfig:`auto_handling`
