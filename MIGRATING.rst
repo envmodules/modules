@@ -8,8 +8,8 @@ Modules. It provides an overview of the new features and changed behaviors
 that will be encountered when upgrading.
 
 
-v5.8
-----
+v5.8 (not yet released)
+-----------------------
 
 This new version is backward-compatible with previous version 5 release. It
 fixes bugs but also introduces new functionalities that are described in this
@@ -303,6 +303,8 @@ environment changes modulefiles can make on each of them.
   ``module`` and ``ml`` commands
 * Elvish (``elvish``): evaluate the ``elvish`` initialization script to get the
   ``module`` and ``ml`` commands
+* rc (``rc``): source the ``rc`` initialization script to get the ``module``
+  and ``ml`` commands
 * Groovy (``groovy``): evaluate the ``groovy`` initialization script to get the
   ``module`` and ``ml`` commands. Only environment variable changes are
   supported and they are applied to the ``env`` map, as a Java process cannot
