@@ -90,6 +90,14 @@ lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite4~''')}]
 lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite~''')}]
 lappend ans_elvish [list {nop ?(eval 'edit:del-var ''testsuite5~''')}]
 
+set ans_rc [list]
+lappend ans_rc [list unset _LMFILES_]
+lappend ans_rc [list unset LOADEDMODULES]
+lappend ans_rc [list unset __MODULES_LMREFRESH]
+foreach name [list testsuite2 testsuite3 testsuite4 testsuite testsuite5] {
+    lappend ans_rc [list "fn '$name'"]
+}
+
 set ans_empty [list]
 lappend ans_empty [list unset _LMFILES_]
 lappend ans_empty [list unset LOADEDMODULES]
@@ -110,6 +118,8 @@ foreach sh $supported_shells {
         test_cmd "$sh" "unload $module" $ans_json
     } elseif { $sh == "elvish" } {
         test_cmd "$sh" "unload $module" $ans_elvish
+    } elseif { $sh == "rc" } {
+        test_cmd "$sh" "unload $module" $ans_rc
     } else {
         test_cmd "$sh" "unload $module" $ans_empty
     }

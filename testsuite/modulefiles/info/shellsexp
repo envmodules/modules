@@ -82,6 +82,8 @@ if { [module-info shell sh] } {
     set sh "xonsh"
 } elseif { [module-info shell elvish] } {
     set sh "elvish"
+} elseif { [module-info shell rc] } {
+    set sh "rc"
 } elseif { [module-info shell groovy] } {
     set sh "groovy"
 } else {
@@ -127,6 +129,8 @@ if { [module-info shelltype sh] } {
     set sht "xonsh"
 } elseif { [module-info shelltype elvish] } {
     set sht "elvish"
+} elseif { [module-info shelltype rc] } {
+    set sht "rc"
 } elseif { [module-info shelltype groovy] } {
     set sht "groovy"
 } else {

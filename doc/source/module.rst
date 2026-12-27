@@ -70,7 +70,7 @@ program and has the shell evaluate the command's output. The first argument to
 The initialization scripts are kept in |file initdir_shell| where *<shell>* is
 the name of the sourcing shell. For example, a C Shell user sources the
 |file initdir_csh| script. The sh, csh, tcsh, bash, ksh, zsh, fish, cmd, pwsh,
-nu, xonsh and elvish shells are supported by :file:`modulecmd.tcl`. In
+nu, xonsh, elvish and rc shells are supported by :file:`modulecmd.tcl`. In
 addition, python, perl, ruby, groovy, tcl, cmake, r and lisp "shells" are
 supported which writes the environment changes to stdout as python, perl, ruby,
 groovy, tcl, lisp, r or cmake code. A description of the environment changes is
@@ -150,6 +150,13 @@ Elvish (elvish):
      eval (slurp < \ |initdir|\ /elvish)
      module load modulefile modulefile ...
 
+rc (rc):
+
+.. parsed-literal::
+
+     . \ |initdir|\ /rc
+     module load modulefile modulefile ...
+
 Perl:
 
 .. parsed-literal::
@@ -215,6 +222,12 @@ Elvish with :subcmd:`autoinit` sub-command:
 .. parsed-literal::
 
      eval (\ |libexecdir|\ /modulecmd.tcl elvish autoinit | slurp)
+
+rc with :subcmd:`autoinit` sub-command:
+
+.. parsed-literal::
+
+     eval \`\`() {\ |libexecdir|\ /modulecmd.tcl rc autoinit}
 
 
 .. _Modulecmd startup:
@@ -676,15 +689,15 @@ switches are accepted:
 .. option:: --redirect
 
  Send message output to stdout instead of stderr. Only supported on sh, bash,
- ksh, zsh, fish, pwsh, nu, xonsh and elvish shells. On nu, messages are
- returned as the output of the command once it has ended.
+ ksh, zsh, fish, pwsh, nu, xonsh, elvish and rc shells. On nu, messages
+ are returned as the output of the command once it has ended.
 
  .. only:: html or latex
 
     .. versionadded:: 5.1
 
     .. versionchanged:: 5.8
-       Support for nu, xonsh and elvish shells added
+       Support for nu, xonsh, elvish and rc shells added
 
 .. option:: --silent, -s
 
@@ -2246,16 +2259,17 @@ Module Sub-Commands
 
  This sub-command relies on the :command:`module` shell function or alias to
  run *cmd*. It is available on *sh*, *bash*, *ksh*, *zsh*, *csh*, *tcsh*,
- *fish* and *pwsh* shells and cannot be called from a *modulefile*. It is not
- supported on Windows platform. On *bash*, shell aliases are not expanded in
- non-interactive shells: a command provided as an alias cannot be run there.
- On *csh* and *tcsh*, a redirection set on the :command:`module` command line
- or a pipe feeding it does not apply to *cmd*, unless they are set on a
- subshell running :command:`module`. On *pwsh*, the module to load cannot be
- selected: an error is returned if several modules are retained. Still on
- *pwsh*, objects piped to the shell function are not passed to *cmd* and, on
- Unix systems, an argument that is a wildcard pattern matching files or that
- starts with a tilde character is expanded by PowerShell, even if quoted.
+ *fish*, *pwsh* and *rc* shells and cannot be called from a *modulefile*. It
+ is not supported on Windows platform. On *bash*, shell aliases are not
+ expanded in non-interactive shells: a command provided as an alias cannot be
+ run there. On *csh* and *tcsh*, a redirection set on the :command:`module`
+ command line or a pipe feeding it does not apply to *cmd*, unless they are
+ set on a subshell running :command:`module`. On *pwsh*, the module to load
+ cannot be selected: an error is returned if several modules are retained.
+ Still on *pwsh*, objects piped to the shell function are not passed to *cmd*
+ and, on Unix systems, an argument that is a wildcard pattern matching files
+ or that starts with a tilde character is expanded by PowerShell, even if
+ quoted.
 
  As every available modulefile is evaluated to find those providing *cmd*, it
  is advised to build and use :ref:`Module cache` to improve search speed.

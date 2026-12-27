@@ -297,7 +297,7 @@ testouterr_cmd sh {avail -t cmd:xforb} OK {}
 # shell aliases and functions
 #
 
-foreach shell [list sh bash ksh zsh fish pwsh] {
+foreach shell [list sh bash ksh zsh fish pwsh rc] {
     testouterr_cmd $shell {avail -t cmd:xalias} OK shcmd/1
     testouterr_cmd $shell {avail -t cmd:xfunc} OK shcmd/1
     testouterr_cmd $shell {avail -t cmd:xboth} OK shcmd/1

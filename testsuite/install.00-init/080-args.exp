@@ -126,7 +126,7 @@ foreach shell $othlang_list {
    testall_cmd_re "$shell" "load,foo\\ bar" "" $err_locatemod2_re$postmsg 1
    # langs swallow \$ differently
    switch -- $shell {
-      {tcl} - {python} - {cmake} - {pwsh} - {nu} - {xonsh} - {elvish} - {groovy} {
+      {tcl} - {python} - {cmake} - {pwsh} - {nu} - {xonsh} - {elvish} - {rc} - {groovy} {
          testall_cmd_re "$shell" "load,\\\$foo" "" $err_locatemod5_re$postmsg 1
       }
       default {
@@ -151,7 +151,7 @@ foreach shell $othlang_list {
    testall_cmd_re "$shell" "append-path,-d, ,FOO,/path/to/dir2:source,$modfile" "" "$premsg$foo /path/to/dir2" 0
    # langs swallow \$ differently
    switch -- $shell {
-      tcl - pwsh - nu - xonsh - elvish - groovy {
+      tcl - pwsh - nu - xonsh - elvish - rc - groovy {
          testall_cmd_re "$shell" "append-path,FOO,\\\$foo:source,$modfile" "" "$foo:\\\\\\\$foo" 0
       }
       python {

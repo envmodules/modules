@@ -364,6 +364,10 @@ set ans [list]
 lappend ans [list out {$_mlexec = '& xfoo ''a b'' ''it''''s'' ''$HOME'' ''*'' ''x!y'' ''back\slash'' ''"dq"'''}]
 testouterr_cmd pwsh {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
 
+set ans [list]
+lappend ans [list out {_mlexec=('xfoo' 'a b' 'it''s' '$HOME' '*' 'x!y' 'back\slash' '"dq"')}]
+testouterr_cmd rc {exec-cmd xfoo a\ b it's $HOME * x!y back\slash "dq"} $ans {}
+
 # command line is described on json
 set ans [list]
 lappend ans [list {{"op": "exec-cmd", "command": "xfoo", "args": ["a b", "it's", "$HOME", "*", "x!y", "back\\slash", "\"dq\""]}}]
@@ -375,6 +379,12 @@ lappend ans [list OK nop]
 testouterr_cmd json {exec-cmd xfoo} $ans {}
 
 # no argument and empty argument
+set ans [list]
+lappend ans [list out {_mlexec=('xfoo')}]
+testouterr_cmd rc {exec-cmd xfoo} $ans {}
+set ans [list]
+lappend ans [list out {_mlexec=('xfoo' '' 'end')}]
+testouterr_cmd rc {exec-cmd xfoo  end} $ans {}
 set ans [list]
 lappend ans [list out {set -g _mlexec xfoo;}]
 testouterr_cmd fish {exec-cmd xfoo} $ans {}

@@ -37,6 +37,9 @@ switch -- [module-info shelltype] {
    {elvish} {
       set-alias testsuite {echo (grep "report .Modules " modulecmd.tcl | tr -d '\' | awk '{print \$3}')}
    }
+   {rc} {
+      set-alias testsuite {echo `{grep 'report .Modules ' modulecmd.tcl | tr -d '\' | awk '{print \$3}'}}
+   }
    {pwsh} {
       set-alias testsuite {echo (grep "report .Modules " modulecmd.tcl | tr -d \\ | awk '{print \$3}')}
    }
