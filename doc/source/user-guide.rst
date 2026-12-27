@@ -478,6 +478,8 @@ One can write:
    #!/bin/bash
    envml purge:gcc -- gcc hello.c
 
+The command is not executed if one of the module actions fails.
+
 The verbosity options of the :command:`module` command are accepted before the
 module actions. Use ``-v``, ``-T`` or ``-D`` to understand what these actions
 do when the environment obtained is not the one expected:

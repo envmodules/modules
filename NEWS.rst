@@ -250,6 +250,10 @@ Modules 5.8.0 (not yet released)
 * Script: fix :ref:`envml(1)` to pass the arguments of the command to execute
   unchanged when the ``--`` separator is not used. Arguments were split on
   space and colon characters and empty arguments were dropped.
+* Script: :ref:`envml(1)` now stops at the first module action that fails and
+  returns ``1``, as documented. The remaining module actions are not performed
+  and the command is not executed. Previously, the command was executed
+  whatever the result of the module actions.
 
 
 .. _5.7 release notes:

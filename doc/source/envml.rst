@@ -137,7 +137,13 @@ EXIT STATUS
 -----------
 
 The :command:`envml` command returns the exit status of the executed command
-or ``1`` if module action fails.
+or ``1`` if a module action fails. In this latter case, the remaining module
+actions are not performed and the command is not executed.
+
+.. only:: html or latex
+
+   .. versionchanged:: 5.8
+      Command is not executed if a module action fails
 
 DIAGNOSTICS
 -----------

@@ -157,7 +157,8 @@ fi
 for arg in "${modarglist[@]}"; do
     # options are part of the action string, as module only splits a
     # multiple-word string when it is its first argument
-    module "$modopts$arg"
+    # do not run command in an environment that is not the one requested
+    module "$modopts$arg" || exit 1
 done
 
 # now execute the real command with its interpreter
