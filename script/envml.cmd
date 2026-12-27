@@ -21,6 +21,8 @@ setlocal enabledelayedexpansion
 set progpath=%~dpnx0
 set prog=%~nx0
 set kind_of_arg=mod
+set show_help=
+set modopts=
 set modarglist=
 set maymodarglist=
 set maycmdarglist=
@@ -29,13 +31,12 @@ set cmdarglist=
 
 :: command help is asked
 if "x%~1" equ "x" goto:echo_usage&goto:end_script
-if "%~1" equ "-h"  goto:echo_usage&goto:end_script
-if "%~1" equ "--help"  goto:echo_usage&goto:end_script
 
 :: parse arguments
 set ERRORLEVEL=
 call :parse_args %*
 if %ERRORLEVEL% NEQ 0 exit /B %ERRORLEVEL%&goto:end_script
+if defined show_help goto:echo_usage&goto:end_script
 
 :: if a cmd separator has been found what we thought
 :: to be module-related is really module-related
@@ -118,8 +119,18 @@ goto:eof
 :: print usage message
 :echo_usage
 
-echo(Usage: %progpath% [MODULE_ACTION]... [--] COMMAND [ARG]...
+echo(Usage: %progpath% [OPTION]... [MODULE_ACTION]... [--] COMMAND [ARG]...
 echo(Run MODULE_ACTION(s) to setup environment then run COMMAND.
+echo.
+echo(Options:
+echo(  -h, --help             display this message and exit
+echo(  -s, --silent           turn off messages of module actions
+echo(  -v, --verbose          enable verbose messages (-vv for a higher level)
+echo(  -D, --debug            enable debug messages (-DD for a higher level)
+echo(  -T, --trace            enable trace messages
+echo.
+echo(Options are recognized before the first MODULE_ACTION only and verbosity
+echo(options apply to every MODULE_ACTION.
 echo.
 echo(Syntax of supported MODULE_ACTIONs:
 echo(  purge                  unload all loaded modulefiles
@@ -137,12 +148,22 @@ echo(Examples:
 echo(  %progpath% restore command arg1 arg2
 echo(  %progpath% purge:mod1:mod2 command arg1 arg2
 echo(  %progpath% restore load=mod1;mod2 -- command arg1 arg2
+echo(  %progpath% -v load=mod1 -- command arg1 arg2
 
 goto:eof
 
 
 :: parse command-line arguments
 :parse_args
+
+:: parse options, which are only recognized before module actions
+:parse_opt
+if "x%~1" equ "x" set show_help=1&goto:parse_end
+if "%~1" equ "-h" set show_help=1&goto:parse_end
+if "%~1" equ "--help" set show_help=1&goto:parse_end
+for %%O in (-s --silent -v -vv --verbose -D -DD --debug -T --trace) do (
+    if "%~1" equ "%%O" set modopts=!modopts! %%O&shift&goto:parse_opt
+)
 
 :parse_start
 if "x%~1" equ "x" goto:parse_end
@@ -170,8 +191,8 @@ goto:eof
 :load_mod
 
 for /F "tokens=1,* delims=;" %%I in ("%~1") do (
-    if defined MODULE_DEBUG echo "module %%~I"
-    module %%~I
+    if defined MODULE_DEBUG echo "module !modopts! %%~I"
+    module !modopts! %%~I
 	if !ERRORLEVEL! NEQ 0 exit /B !ERRORLEVEL!
     if "%%~J" neq "" call :load_mod "%%~J"
 )

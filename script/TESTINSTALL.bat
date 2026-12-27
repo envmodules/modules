@@ -89,6 +89,46 @@ if errorlevel 1 (
     echo "'envml load=null unload=null' test failed"
     exit /b 1
 )
+
+:: check verbosity options of envml
+call envml -v -h 2>&1 | %FIND% "Usage:"
+if errorlevel 1 (
+    echo "'envml -v -h' test failed"
+    exit /b 1
+)
+for %%O in (-v -vv --verbose) do (
+    call envml %%O load=null -- module list -t 2>&1 | %FIND% "Loading null"
+    if errorlevel 1 (
+        echo "'envml %%O load=null' test failed"
+        exit /b 1
+    )
+)
+for %%O in (-D -DD --debug) do (
+    call envml %%O load=null -- module list -t 2>&1 | %FIND% "DEBUG"
+    if errorlevel 1 (
+        echo "'envml %%O load=null' test failed"
+        exit /b 1
+    )
+)
+for %%O in (-T --trace) do (
+    call envml %%O load=null -- module list -t 2>&1 | %FIND% "Select module:"
+    if errorlevel 1 (
+        echo "'envml %%O load=null' test failed"
+        exit /b 1
+    )
+)
+call envml load=unknown -- module list -t 2>&1 | %FIND% "unknown"
+if errorlevel 1 (
+    echo "'envml load=unknown' test failed"
+    exit /b 1
+)
+for %%O in (-s --silent) do (
+    call envml %%O load=unknown -- module list -t 2>&1 | %FIND% "unknown"
+    if not errorlevel 1 (
+        echo "'envml %%O load=unknown' test failed"
+        exit /b 1
+    )
+)
 module list 2>&1 | %FIND% "No Modulefiles Currently Loaded."
 if errorlevel 1 (
     echo "'module list' after envml test failed"

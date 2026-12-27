@@ -67,7 +67,7 @@ set probe $apps/xprobe
 #
 
 set usage_re "Usage: .*/envml .*\nRun MODULE_ACTION\\(s\\) .*"
-foreach arg [list {} -h --help] {
+foreach arg [list {} -h --help -v {-v -h} {-s --help}] {
    testall_cmd_re bash "envml $arg" $usage_re {} 0
 }
 
@@ -111,6 +111,18 @@ testall_cmd bash "$stub\; envml -- $probe foo" arg:foo {} 3
 # command arguments are passed verbatim after separator
 testall_cmd bash "$stub\; envml mod1 -- $probe 'a b' c:d '' '*'" "module:load mod1\narg:a b\narg:c:d\narg:\narg:*" {} 3
 
+# verbosity options apply to every module action
+foreach opt {-s --silent -v -vv --verbose -D -DD --debug -T --trace {-v -v}} {
+   testall_cmd bash "$stub\; envml $opt purge:mod1 $probe foo" "module:$opt purge\nmodule:$opt load mod1\narg:foo" {} 3
+   testall_cmd bash "$stub\; envml $opt purge 'mod1&mod2' -- $probe foo" "module:$opt purge\nmodule:$opt load mod1 mod2\narg:foo" {} 3
+   # no module action to apply option to
+   testall_cmd bash "$stub\; envml $opt -- $probe foo" arg:foo {} 3
+   # same options set after first module action belong to command
+   testall_cmd bash "$stub\; envml mod1 $probe $opt" "module:load mod1\narg:[join $opt \narg:]" {} 3
+   testall_cmd bash "$stub\; envml mod1 -- $probe $opt" "module:load mod1\narg:[join $opt \narg:]" {} 3
+}
+testall_cmd bash "$stub\; envml -v mod1 $probe -s" "module:-v load mod1\narg:-s" {} 3
+
 # module function is not defined
 testall_cmd bash "unset BASH_ENV\; unset -f module\; envml mod1 $probe foo" {} "envml: module command not found..." 1
 
@@ -131,6 +143,24 @@ set printlm "printenv LOADEDMODULES"
 testall_cmd bash "$use\; envml envmlfoo/1.0:envmlbar/1.0 $printlm\; module list -t" envmlfoo/1.0:envmlbar/1.0 $no_loaded 0
 testall_cmd bash "$use\; module load envmlfoo/1.0\; envml 'switch=envmlfoo/1.0&envmlbar/1.0' $printlm" envmlbar/1.0 {} 0
 testall_cmd bash "$use\; module load envmlfoo/1.0\; envml purge:envmlbar/1.0 $printlm" envmlbar/1.0 {} 0
+
+# verbosity options are honored by module command
+set load "envmlfoo/1.0 $printlm"
+testall_cmd bash "$use\; envml $load" envmlfoo/1.0 {} 0
+foreach opt {-v --verbose -vv} {
+   testall_cmd bash "$use\; envml $opt $load" envmlfoo/1.0 "Loading envmlfoo/1.0" 0
+}
+foreach opt {-T --trace} {
+   testall_cmd_re bash "$use\; envml $opt $load" envmlfoo/1.0 "Get modules: .*Select module: .*Loading envmlfoo/1.0.*" 0
+}
+foreach opt {-D --debug -DD} {
+   testall_cmd_re bash "$use\; envml $opt $load" envmlfoo/1.0 "DEBUG .*" 0
+}
+set tserr "$error_msgs: Unable to locate a modulefile for 'envmlunk'"
+testall_cmd bash "$use\; envml envmlunk echo foo" foo $tserr 0
+foreach opt {-s --silent} {
+   testall_cmd bash "$use\; envml $opt envmlunk echo foo" foo {} 0
+}
 
 
 #
