@@ -1,7 +1,7 @@
-#compdef module
+#compdef @ZSHCOMPCMD@
 
 #
-# Zsh command-line completion for module
+# Zsh command-line completion for @ZSHCOMPCMD@
 # Copyright (C) Modules Contributors
 #
 
@@ -131,8 +131,29 @@ _module_used_paths() {
 }
 
 
-_module() {
+# Propose loaded modules as '-<name>' words, which make ml unload them
+_module_ml_unload_mods() {
+   local -a unload_mods;
+   unload_mods=(${(s.:.)LOADEDMODULES})
+   unload_mods=(${unload_mods/#/-})
+
+   compadd -a unload_mods && ret=0
+}
+
+
+_@ZSHCOMPCMD@() {
    typeset -A opt_args
+   local -a load_opts; load_opts=(
+      '--auto[Enable automated module handling mode]'
+      '--no-auto[Disable automated module handling mode]'
+      '(-f --force)'{-f,--force}'[By-pass dependency consistency]'
+      '(-i --icase)'{-i,--icase}'[Case insensitive match]'
+      '--tag=[Apply tag to loading module]'
+   )
+   local -a ml_opts
+   if [[ @ZSHCOMPCMD@ == ml ]]; then
+      ml_opts=($load_opts)
+   fi
 
    _arguments -C \
       '(-T --trace)'{-T,--trace}'[Enable trace and debug messages]' \
@@ -152,6 +173,7 @@ _module() {
       '--timer[Report execution times]' \
       '--redirect[Send output to stdout]' \
       '--no-redirect[Send output to stderr]' \
+      $ml_opts \
       '(-): :->cmd' \
       '(-)*:: :->arg' && ret=0
 
@@ -235,6 +257,10 @@ _module() {
             && !$+opt_args[-V] && !$+opt_args[--version] \
             && !$+opt_args[--dumpname] )); then
             _describe -t cmds 'Module Sub-Commands' cmds && ret=0
+            if [[ @ZSHCOMPCMD@ == ml ]]; then
+               _module_notloaded_mods "${words[CURRENT]}"
+               _module_ml_unload_mods
+            fi
          fi
          ;;
       (arg)
@@ -248,14 +274,18 @@ _module() {
                cmd=$target
             fi
          done
+         # ml loads and unloads modules if first argument is not a sub-command
+         if [[ @ZSHCOMPCMD@ == ml ]]; then
+            local -a subcmds; subcmds=(@comp_cmds@)
+            if (( !${subcmds[(Ie)$cmd]} )); then
+               cmd=load
+               _module_ml_unload_mods
+            fi
+         fi
          case $cmd in
             (load|add|load-any|add-any|try-load|try-add)
                _arguments \
-                  '--auto[Enable automated module handling mode]' \
-                  '--no-auto[Disable automated module handling mode]' \
-                  '(-f --force)'{-f,--force}'[By-pass dependency consistency]' \
-                  '(-i --icase)'{-i,--icase}'[Case insensitive match]' \
-                  '--tag=[Apply tag to loading module]' \
+                  $load_opts \
                   "*::modulefile:{_module_notloaded_mods $cur}" && ret=0
                ;;
             (avail)
@@ -380,11 +410,7 @@ _module() {
                ;;
             (switch|swap)
                _arguments \
-                  '--auto[Enable automated module handling mode]' \
-                  '--no-auto[Disable automated module handling mode]' \
-                  '(-f --force)'{-f,--force}'[By-pass dependency consistency]' \
-                  '(-i --icase)'{-i,--icase}'[Case insensitive match]' \
-                  '--tag=[Apply tag to loading module]' \
+                  $load_opts \
                   '1:loaded modulefile:_module_loaded_mods' \
                   "2:modulefile:{_module_notloaded_mods $cur}" && ret=0
                ;;
@@ -483,6 +509,6 @@ _module() {
    esac
 }
 
-_module "$@"
+_@ZSHCOMPCMD@ "$@"
 
 # vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

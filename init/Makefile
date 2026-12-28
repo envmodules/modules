@@ -53,7 +53,7 @@ endif
 
 ALL_SHELLS = $(SH_LIKE) $(CSH_LIKE) $(OTHER)
 
-all: $(ALL_SHELLS) initrc bash_completion zsh-functions/_module zsh-functions/_ml  $(EXAMPLE_MODFILES_SRCDIR)/modules
+all: $(ALL_SHELLS) initrc bash_completion zsh-functions/_module zsh-functions/_ml $(EXAMPLE_MODFILES_SRCDIR)/modules
 ifeq ($(versioning),y)
 all: $(EXAMPLE_MODFILES_SRCDIR)/version
 endif
@@ -211,6 +211,7 @@ sed -e 's|@prefix@|$(prefix)|g' \
 	-e '$(notsetquarvarsre)' \
 	-e '$(setmlre)' \
 	-e 's|@SHELLNAME@|$@|g' \
+	-e 's|@ZSHCOMPCMD@|$(patsubst _%,%,$(notdir $@))|g' \
 	-e 's|@VERSIONING@|$(setversioning)|g' \
 	-e 's|@VERSION@|$(VERSION)|g' \
 	-e 's|@SED_ERE@|$(SED_ERE)|g' \
@@ -238,6 +239,10 @@ initrc: initrc.in
 
 # tcsh is derivated from csh init script
 tcsh: csh.in
+	$(translate-in-script)
+
+# zsh completion scripts of module and ml are made from the same source
+zsh-functions/_ml: zsh-functions/_module.in ../Makefile.inc
 	$(translate-in-script)
 
 # this rule is needed for profile.sh to get matched
@@ -312,7 +317,7 @@ else
 	$(INSTALL_DATA) bash_completion '$(DESTDIR)$(bashcompletiondir)/'
 endif
 	$(INSTALL_DATA) zsh-functions/_module '$(DESTDIR)$(zshcompletiondir)/'
-	$(INSTALL_DATA) zsh-functions/_ml '$(DESTDIR)$(zshcompletiondir)'
+	$(INSTALL_DATA) zsh-functions/_ml '$(DESTDIR)$(zshcompletiondir)/'
 	$(INSTALL_DATA) ksh '$(DESTDIR)$(initdir)/ksh-functions/module'
 	$(INSTALL_DATA) ksh '$(DESTDIR)$(initdir)/ksh-functions/ml'
 	$(INSTALL_DATA) initrc '$(DESTDIR)$(initrc)'
@@ -382,7 +387,8 @@ V = 1
 endif
 # let verbose by default the install/clean/test and other specific non-build targets
 $(V).SILENT: sh ksh bash zsh csh tcsh fish perl.pm env_modules.py ruby.rb lisp tcl \
-	cmake r.R bash_completion tcsh_completion zsh-functions/_module zsh-functions/_ml profile.sh \
+	cmake r.R bash_completion tcsh_completion zsh-functions/_module \
+	zsh-functions/_ml profile.sh \
 	profile.csh modulespath initrc $(EXAMPLE_MODFILES_SRCDIR)/modules \
 	$(EXAMPLE_MODFILES_SRCDIR)/version pwsh.ps1 nu \
 	xonsh.xsh xonsh_completion elvish elvish_completion rc groovy

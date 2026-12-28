@@ -186,7 +186,8 @@ shell-specific in a way none of the other three tools are:
 - ``005-init_ts.exp`` / ``006-procs.exp`` / ``010-environ.exp`` /
   ``011-save_test_env.exp`` set up paths (the ``bash``, ``zsh``, ``fish`` and
   ``tcsh`` binaries, the built :file:`init/bash_completion`,
-  :file:`init/zsh-functions/_module`, :file:`init/fish_completion` and
+  :file:`init/zsh-functions/_module` and :file:`init/zsh-functions/_ml`,
+  :file:`init/fish_completion` and
   :file:`init/tcsh_completion` scripts, a clean fixture modulepath), the
   shell-agnostic assert procedures (``completion_assert_contains``,
   ``completion_assert_not_contains``, ``completion_assert_eq``,
