@@ -10,7 +10,7 @@
 #   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
 #
 #   Description:	Testuite testsequence
-#   Command:		avail, load, unload, use, unuse, restore
+#   Command:		avail, load, unload, ml, use, unuse, restore
 #   Sub-Command:
 #
 #   Comment:	%C{
@@ -26,10 +26,9 @@
 #			   common prefix (only a Tab that cannot insert
 #			   anything at all rings the bell), so every such case
 #			   drops the leading "\a" bash expects
-#			 - init/zsh-functions/_module.in has no 'ml' support
-#			   at all (only '#compdef module'), so every section
-#			   mirroring 'ml' behavior in 021-bash.exp is dropped;
-#			   and its avail/load completion offers modulefile
+#			 - init/zsh-functions/_module.in, from which both
+#			   _module and _ml completion scripts are generated,
+#			   has its avail/load completion offer modulefile
 #			   candidates and option flags as two mutually
 #			   exclusive sets gated on whether the word being
 #			   completed starts with '-', same as bash's own
@@ -166,6 +165,90 @@ unsetenv_loaded_module
 
 
 #
+# 'ml' mirrors 'module load' completion when no sub-command is typed, along
+# with the sub-command names, and additionally proposes a "-<name>" candidate
+# for every currently loaded module, which unloads it
+#
+
+setenv_path_var MODULEPATH $modpath
+
+completion_zsh_start
+
+## unlike bash, options are only listed once '-' is typed (see this file's
+## header)
+set got [completion_zsh_list {ml }]
+completion_assert_contains $got {advvers/ bar/ baz/ foo/ avail load}
+completion_assert_not_contains $got {--force --help}
+
+## without any loaded module, no '-' candidate comes with the options
+set got [completion_zsh_list {ml -}]
+completion_assert_contains $got {-h --help -D --force -f --icase}
+completion_assert_not_contains $got {-}
+
+## module names are filtered on the typed prefix, together with the names of
+## sub-commands
+set got [completion_zsh_list {ml a}]
+completion_assert_contains $got {advvers/ avail add}
+completion_assert_not_contains $got {bar/ load}
+
+set got [completion_zsh_inline {ml bar}]
+completion_assert_eq $got {/}
+
+set got [completion_zsh_list {ml bar/}]
+completion_assert_contains $got {bar/1.0 bar/2.0}
+
+completion_zsh_raw {module load bar}
+
+## with bar/2.0 loaded (the default version, no .version file pins it), a
+## "-bar/2.0" candidate must appear among the option flags, those of 'load'
+## and the global ones
+set got [completion_zsh_list {ml -}]
+completion_assert_contains $got {-bar/2.0 --force -f --icase -h --help}
+
+set got [completion_zsh_list {ml }]
+completion_assert_contains $got {-bar/2.0 baz/ avail}
+
+## loaded module is not proposed for load
+set got [completion_zsh_inline {ml bar/}]
+completion_assert_eq $got {1.0 }
+
+## "-bar/2.0" is the only candidate starting with "-ba": a single Tab must
+## complete the rest of it inline, with a trailing space since it is not a
+## directory-style entry
+set got [completion_zsh_inline {ml -ba}]
+completion_assert_eq $got {r/2.0 }
+
+## several modules to load or unload can be typed: arguments following a
+## module name are also modules, not sub-commands
+foreach firstarg {foo/1.0 -bar/2.0 {--force foo/1.0}} {
+   set got [completion_zsh_list "ml $firstarg ba"]
+   completion_assert_contains $got {bar/ baz/}
+   set got [completion_zsh_list "ml $firstarg a"]
+   completion_assert_contains $got {advvers/}
+   completion_assert_not_contains $got {avail add}
+   set got [completion_zsh_inline "ml $firstarg -ba"]
+   completion_assert_eq $got {r/2.0 }
+}
+set got [completion_zsh_list {ml foo/1.0 -}]
+completion_assert_contains $got {-bar/2.0 --auto --icase}
+
+## a "-<name>" candidate is only for the module names typed after 'ml', not
+## for its sub-commands nor for 'module'
+set got [completion_zsh_list {ml load -}]
+completion_assert_not_contains $got {-bar/2.0}
+set got [completion_zsh_list {module -}]
+completion_assert_not_contains $got {-bar/2.0 --force}
+
+## sub-commands without argument do not get modules proposed
+foreach subcmd {refresh state stashclear cacheclear} {
+   set got [completion_zsh_inline "ml $subcmd ba"]
+   completion_assert_eq $got "\a"
+}
+
+completion_zsh_close
+
+
+#
 # 'use' completes a filesystem directory path, through _module.in's own
 # '_files -/' action rather than a fallback to some outer default completer
 # (there is no zsh equivalent of bash's 'complete -o default' registration
@@ -290,6 +373,17 @@ set zsh_help_switches [completion_zsh_expected_opts $help_switches]
 completion_assert_contains $got $zsh_help_switches
 completion_assert_only_known $got {-*} $zsh_help_switches
 
+## 'ml' proposes the same sub-commands, and the options of 'load' in addition
+## to the switches
+set got [completion_zsh_list {ml }]
+completion_assert_contains $got $help_subcmds
+
+set got [completion_zsh_list {ml -}]
+set zsh_help_ml_opts [concat $zsh_help_switches\
+   [completion_zsh_expected_opts $help_subcmd_opts(load)]]
+completion_assert_contains $got $zsh_help_ml_opts
+completion_assert_only_known $got {-*} $zsh_help_ml_opts
+
 completion_zsh_close
 
 
@@ -332,6 +426,39 @@ foreach subcmd $help_subcmds {
       ## other sub-command's full common prefix here
       set dash [expr {$subcmd eq {config} ? {--} : {-}}]
       set got [completion_zsh_list "module $subcmd $dash"]
+      completion_assert_contains $got $expected
+      completion_assert_only_known $got {-*} $expected
+   }
+}
+
+completion_zsh_close
+
+
+#
+# same ground truth, this time against 'ml': apart from what is proposed as
+# its first argument, _ml is the same script as _module, so the exact same
+# fetched option sets apply to 'ml <sub-command> -<Tab><Tab>'
+#
+
+setenv_path_var MODULEPATH $modpath
+
+completion_zsh_start
+
+foreach subcmd $help_subcmds {
+   set expected {}
+   if {[info exists help_subcmd_opts($subcmd)]} {
+      set expected $help_subcmd_opts($subcmd)
+   }
+   set expected [completion_zsh_expected_opts $expected]
+   if {[llength $expected] == 0} {
+      set got [completion_zsh_inline "ml $subcmd -"]
+      completion_assert_eq $got "\a"
+   } elseif {[llength $expected] == 1} {
+      set got [completion_zsh_inline "ml $subcmd -"]
+      completion_assert_eq -[string trim $got] [lindex $expected 0]
+   } else {
+      set dash [expr {$subcmd eq {config} ? {--} : {-}}]
+      set got [completion_zsh_list "ml $subcmd $dash"]
       completion_assert_contains $got $expected
       completion_assert_only_known $got {-*} $expected
    }
@@ -408,6 +535,49 @@ unsetenv_loaded_module
 
 
 #
+# same per-sub-command argument-kind ground truth, this time against 'ml'
+#
+
+setenv_path_var MODULEPATH $modpath
+setenv_loaded_module [list bar/1.0] [list $modpath/bar/1.0]
+
+completion_zsh_start
+
+completion_zsh_raw {module save foo}
+completion_zsh_raw {module save fox}
+completion_zsh_raw {module save bar1}
+
+foreach subcmd $help_subcmds {
+   if {$subcmd in {list savelist}} {
+      continue
+   }
+   if {$subcmd eq {config}} {
+      set got [completion_zsh_list "ml $subcmd "]
+      completion_assert_contains $got $config_opts
+      completion_assert_only_known $got {*} [concat $config_opts\
+         $help_subcmd_opts(config)]
+      continue
+   }
+   if {![info exists help_subcmd_argtype($subcmd)]} {
+      continue
+   }
+   set argtype $help_subcmd_argtype($subcmd)
+   if {$argtype ni {module collection}} {
+      continue
+   }
+   set got [completion_zsh_list "ml $subcmd "]
+   if {$argtype eq {module}} {
+      completion_assert_any $got {bar/ baz/ foo/ advvers/ flatlcompat bar/1.0}
+   } else {
+      completion_assert_any $got {foo fox bar1}
+   }
+}
+
+completion_zsh_close
+unsetenv_loaded_module
+
+
+#
 # candidate words built from untrusted text cannot reach a shell expansion
 # step (see this file's header, and the security fix for the bash-completion
 # command injection this guards against a regression of)
@@ -436,9 +606,12 @@ completion_zsh_start
 ## same protection this file's header notes _module.in relies on instead of
 ## bash's compgen -W): the listing shows 'evil\$\(touch\>\$INJMARKER\)', not
 ## the raw string
-set got [completion_zsh_list {module load }]
-completion_assert_no_exec $marker
-completion_assert_contains $got [list [regsub -all {[$()>]} $evilname {\\&}]]
+foreach cmdline {{module load } {ml }} {
+   set got [completion_zsh_list $cmdline]
+   completion_assert_no_exec $marker
+   completion_assert_contains $got [list [regsub -all {[$()>]} $evilname\
+      {\\&}]]
+}
 
 completion_zsh_close
 unsetenv_path_var MODULEPATH
@@ -455,6 +628,10 @@ completion_zsh_start
 set got [completion_zsh_list {module unload }]
 completion_assert_no_exec $marker
 completion_assert_contains $got [list $evilmod]
+
+set got [completion_zsh_list {ml -}]
+completion_assert_no_exec $marker
+completion_assert_contains $got [list -[regsub -all {[$()>]} $evilmod {\\&}]]
 
 completion_zsh_close
 unsetenv_loaded_module
@@ -510,6 +687,18 @@ set got [completion_zsh_list {module list }]
 completion_assert_contains $got {advvers/ bar/ baz/ foo/}
 
 set got [completion_zsh_list {module ls -}]
+completion_assert_contains $got {--terse --json}
+completion_assert_not_contains $got {--icase --no-indepth}
+
+set got [completion_zsh_list {ml }]
+completion_assert_no_exec $marker
+completion_assert_contains $got {find ls avail list load advvers/}
+
+set got [completion_zsh_list {ml find }]
+completion_assert_no_exec $marker
+completion_assert_contains $got {advvers/ bar/ baz/ foo/}
+
+set got [completion_zsh_list {ml ls -}]
 completion_assert_contains $got {--terse --json}
 completion_assert_not_contains $got {--icase --no-indepth}
 

@@ -46,8 +46,9 @@
 set completion_zsh_csitail {(\x1b\[[0-9;?]*[a-zA-Z])*}
 
 # start a fresh zsh session with the completion script under test wired into
-# FPATH and 'module' completion registered (via the script's own '#compdef
-# module' pragma, picked up by compinit), ready to accept commands
+# FPATH and 'module' and 'ml' completions registered (via the '#compdef'
+# pragma of the _module and _ml scripts, picked up by compinit), ready to
+# accept commands
 proc completion_zsh_start {} {
    global zshbin zshcompletion completion_prompt completion_zsh_spawn_id
    global completion_zsh_csitail TCLSH MODULECMD verbose
@@ -123,8 +124,8 @@ proc completion_zsh_start {} {
 
    completion_zsh_raw {zstyle ':completion:*' list-colors ''}
    # put the built completion script's directory at the front of FPATH and
-   # load it; compinit registers 'module' completion itself, from the
-   # script's own '#compdef module' pragma -- '-u' skips the
+   # load it; compinit registers 'module' and 'ml' completions itself, from
+   # the '#compdef' pragma of each script -- '-u' skips the
    # owner/group-writability check compinit would otherwise run on every
    # function file found on FPATH, which would need real ownership of the
    # (sandboxed, throwaway) test tree to pass

@@ -16,6 +16,7 @@
 /bash_completion
 /tcsh_completion
 /zsh-functions/_module
+/zsh-functions/_ml
 /modulespath
 /profile.sh
 /profile.csh
