@@ -307,6 +307,7 @@ ifeq ($(windowssupport),y)
 endif
 ifeq ($(makefishcompdir),y)
 	$(INSTALL_DATA) fish_completion '$(DESTDIR)$(fishcompletiondir)/module.fish'
+	ln -f -s module.fish '$(DESTDIR)$(fishcompletiondir)/ml.fish'
 else
 	$(INSTALL_DATA) fish_completion '$(DESTDIR)$(fishcompletiondir)/'
 endif
@@ -347,6 +348,7 @@ else
 	rm -f '$(DESTDIR)$(bashcompletiondir)/bash_completion'
 endif
 ifeq ($(makefishcompdir),y)
+	rm -f '$(DESTDIR)$(fishcompletiondir)/ml.fish'
 	rm -f '$(DESTDIR)$(fishcompletiondir)/module.fish'
 else
 	rm -f '$(DESTDIR)$(fishcompletiondir)/fish_completion'

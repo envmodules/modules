@@ -210,8 +210,8 @@ shell-specific in a way none of the other three tools are:
   ``041-fish.exp``, ``051-tcsh.exp``, ``061-xonsh.exp``, ``071-elvish.exp``)
   holds the actual test cases for that shell, calling only its own
   ``completion_<shell>_*`` procs plus the shared asserts. A shell whose completion script covers less ground
-  than the others (e.g. fish's has no ``ml`` support and does not gate its
-  option flags by sub-command; the tcsh ``ml`` has no global switches at all,
+  than the others (e.g. fish's does not gate its option flags by
+  sub-command; the tcsh ``ml`` has no global switches at all,
   and its ``unuse`` only lists modulepaths from a bare, empty word) documents
   each such gap in its own file's header instead of forcing every file to test
   the same thing.

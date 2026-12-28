@@ -276,6 +276,10 @@ Modules 5.8.0 (not yet released)
   modules are proposed along with sub-commands, and loaded modules are proposed
   with a ``-`` prefix to unload them. (fix issue #418 with contribution from
   Simon Éveillé)
+* Init: add completion for the :command:`ml` command on Fish shell. Available
+  modules are proposed along with sub-commands, and loaded modules are proposed
+  with a ``-`` prefix to unload them. (fix issue #417 with contribution from
+  Simon Éveillé)
 
 
 .. _5.7 release notes:

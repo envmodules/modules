@@ -147,9 +147,10 @@ proc completion_fish_start {} {
    completion_fish_raw {set -g fish_greeting ''}
    completion_fish_raw "function fish_prompt; echo -n '$completion_prompt'; end"
    # a real 'module' command is needed since the completion script shells
-   # out to it (module avail/spider) to list candidate module names
-   completion_fish_raw "source '$fishcompletion'"
+   # out to it (module avail/spider) to list candidate module names, and
+   # completion of 'ml' is only defined if this command exists
    completion_fish_raw "'$TCLSH' '$MODULECMD' fish autoinit | source -"
+   completion_fish_raw "source '$fishcompletion'"
 
    # neutralize any *other* 'module' completion fish can reach on this
    # machine (eg from a system package -- 'environment-modules' on Fedora
@@ -171,6 +172,8 @@ proc completion_fish_start {} {
    # attempt later in this session then only ever sees that
    completion_fish_raw {complete -C'module ' > /dev/null}
    completion_fish_raw {complete -e -c module}
+   completion_fish_raw {complete -C'ml ' > /dev/null}
+   completion_fish_raw {complete -e -c ml}
    completion_fish_raw "source '$fishcompletion'"
 }
 
