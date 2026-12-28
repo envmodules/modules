@@ -17,18 +17,35 @@ function __fish_module_alias_candidates --description 'Print sub-command aliases
    end
 end
 
+function __fish_module_is_subcmd --description 'Test if word is the name of a sub-command'
+   contains -- "$argv[1]" help add add-any load load-any try-add try-load rm remove delete unload swap switch show display lint list avail is-loaded is-saved is-used is-avail info-loaded aliases use unuse refresh reload purge source whatis apropos keyword search test save reset restore saverm saveshow savelist stash stashclear stashlist stashpop stashrm stashshow path paths append-path prepend-path remove-path clear config sh-to-mod edit state mod-to-sh cachebuild cacheclear spider update disable describe exec-cmd
+end
+
+function __fish_module_is_option --description 'Test if argument of command is an option'
+   # ml unloads the module whose name follows a single dash
+   if test "$argv[1]" = ml
+      string match -qr -- '^-(-.*|.)?$' "$argv[2]"
+   else
+      string match -q -- '-*' "$argv[2]"
+   end
+end
+
 function __fish_module_tokens --description 'Print command line tokens with sub-command name translated if it is an alias'
    set -l tokens (commandline -opc)
    # sub-command name is the first token after command name that is not an option
    set -l idx 2
    while test $idx -le (count $tokens)
-      if not string match -q -- '-*' $tokens[$idx]
+      if not __fish_module_is_option $tokens[1] $tokens[$idx]
          set -l name $tokens[$idx]
          for def in (__fish_module_subcmd_aliases)
             set -l elts (string split ' ' -- $def)
             if test "$elts[1]" = "$name"
                set tokens[$idx] $elts[2]
             end
+         end
+         # every argument is a module if first one is not a sub-command
+         if test "$tokens[1]" = ml; and not __fish_module_is_subcmd $tokens[$idx]
+            set tokens $tokens[1..$idx]
          end
          break
       end
@@ -38,8 +55,14 @@ function __fish_module_tokens --description 'Print command line tokens with sub-
 end
 
 function __fish_module_no_subcommand --description 'Test if modulecmd has yet to be given the subcommand'
-   for i in (__fish_module_tokens)
-      if contains -- $i add add-any load load-any try-add try-load rm remove delete unload swap switch show display lint list avail is-loaded is-saved is-used is-avail info-loaded aliases use unuse refresh reload purge source whatis apropos keyword search test save reset restore saverm saveshow savelist stash stashclear stashlist stashpop stashrm stashshow path paths append-path prepend-path remove-path clear config sh-to-mod edit state mod-to-sh cachebuild cacheclear spider update disable describe exec-cmd
+   set -l tokens (__fish_module_tokens)
+   set -l cmd "$tokens[1]"
+   set -e tokens[1]
+   for i in $tokens
+      # sub-commands are proposed after help, unless command is ml
+      if test $i != help; and __fish_module_is_subcmd $i
+         return 1
+      else if test "$cmd" = ml; and not __fish_module_is_option ml $i
          return 1
       end
    end
@@ -100,22 +123,60 @@ function __fish_module_use_config --description 'Test if module command should h
    return 1
 end
 
-function __fish_ml_avail --description 'Test if currently completing the first argument'
-   set cmd_args (commandline -b | string split ' ' --no-empty -- $cmd_args)
-   if test (count $cmd_args ) -le 2
-      return 0
+function __fish_module_use_ml_mods --description 'Test if ml command should have modules to load or unload as potential completion'
+   set -l tokens (__fish_module_tokens)
+   if test "$tokens[1]" != ml
+      return 1
    end
-   return 1
+   for i in $tokens
+      if __fish_module_is_subcmd $i
+         return 1
+      end
+   end
+   return 0
 end
 
-set commands module ml
+function __fish_module_ml_mods --description 'Print modules to load and those to unload, prefixed by a dash, as completion candidates'
+   set -lx MODULES_SUBCMD_ALIAS
+   set -l cur (commandline -ct)
+   set -l loaded (string split : -- "$LOADEDMODULES")
+   # skip avail call if word currently being completed starts with a dash
+   if not string match -q -- '-*' "$cur"
+      for mod in (module avail --color=never -s -t -S --no-indepth -o 'alias:indesym' $cur 2>&1)
+         if not contains -- $mod $loaded
+            printf '%s\n' $mod
+         end
+      end
+   end
+   # fish also proposes candidates that hold the typed word past their start:
+   # a module name should not be completed into the unload of this module
+   if string match -qr -- '^(-.*)?$' "$cur"
+      for mod in $loaded
+         if test -n "$mod"
+            printf '%s\tUnload module\n' "-$mod"
+         end
+      end
+   end
+end
 
-
-complete -c ml -n '__fish_ml_avail' -f -a "(module avail --color=never -s -t -S --no-indepth -o 'alias:indesym' (commandline -ct) 2>&1)"
+# script is installed under the name of each command when put in the directory
+# fish loads completions from: only define there completion of this command,
+# not to define it twice
+set -l commands module ml
+switch (status filename)
+   case '*/module.fish'
+      set commands module
+   case '*/ml.fish'
+      set commands ml
+end
+# ml command may be disabled
+if not type -q ml
+   set commands (string match -- module $commands)
+end
 
 for command in $commands
-
    complete -c $command -n '__fish_module_use_avail' -f -a "(set -lx MODULES_SUBCMD_ALIAS; module avail --color=never -s -t -S --no-indepth -o 'alias:indesym' (commandline -ct) 2>&1)"
+   complete -c $command -n '__fish_module_use_ml_mods' -f -a '(__fish_module_ml_mods)'
    complete -c $command -n '__fish_module_use_spider' -f -a "(set -lx MODULES_SUBCMD_ALIAS; module spider --color=never -s -t -S --no-indepth -o 'alias:indesym' (commandline -ct) 2>&1)"
    complete -c $command -n '__fish_module_use_list' -f -a "(set -lx MODULES_SUBCMD_ALIAS; module list --color=never -s -t -o '' 2>&1)"
    complete -c $command -n '__fish_module_use_savelist' -f -a "(set -lx MODULES_SUBCMD_ALIAS; module savelist --color=never -s -t 2>&1 | sed '\

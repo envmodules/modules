@@ -10,7 +10,7 @@
 #   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
 #
 #   Description:	Testuite testsequence
-#   Command:		avail, load, unload, use, unuse, restore
+#   Command:		avail, load, unload, ml, use, unuse, restore
 #   Sub-Command:
 #
 #   Comment:	%C{
@@ -23,11 +23,8 @@
 #			differences between init/fish_completion and its bash/
 #			zsh counterparts (see 040-fish-procs.exp's header for
 #			the differences in fish's own Tab-key behavior instead):
-#			 - init/fish_completion has no 'ml' support at all (no
-#			   'complete -c ml' of its own), so every section
-#			   mirroring 'ml' behavior in 021-bash.exp is dropped
 #			 - init/fish_completion does not gate its option flags
-#			   by sub-command at all: every 'complete -c module
+#			   by sub-command at all: every 'complete -c $command
 #			   -s/-l ...' line applies unconditionally, so
 #			   'module <sub-command> -<Tab>' always proposes the
 #			   exact same full set of flags -- both the global ones
@@ -50,7 +47,7 @@
 #			   illustrative subset of flags, same as
 #			   021-bash.exp/031-zsh.exp, so they are unaffected
 #			 - init/fish_completion also has no '-h'/'--help'
-#			   completion at all (no 'complete -c module -s h -l
+#			   completion at all (no 'complete -c $command -s h -l
 #			   help' line, unlike every other documented global
 #			   switch) -- filtered out of the fetched ground truth
 #			   before comparing against what fish actually proposes
@@ -182,6 +179,132 @@ unsetenv_loaded_module
 
 
 #
+# 'ml' mirrors 'module load' completion when no sub-command is typed, along
+# with the sub-command names, and additionally proposes a "-<name>" candidate
+# for every currently loaded module, which unloads it
+#
+
+setenv_path_var MODULEPATH $modpath
+
+completion_fish_start
+
+## unlike bash, options are only listed once '-' is typed (see this file's
+## header)
+set got [completion_fish_list {ml }]
+completion_assert_contains $got {advvers/ bar/ baz/ foo/ avail load}
+completion_assert_not_contains $got {--force --icase}
+
+## without any loaded module, no '-' candidate comes with the options
+set got [completion_fish_list {ml -}]
+completion_assert_contains $got {-D --force -f --icase}
+completion_assert_not_contains $got {-}
+
+## module names are filtered on the typed prefix, together with the names of
+## sub-commands
+set got [completion_fish_list {ml a}]
+completion_assert_contains $got {advvers/ avail add}
+completion_assert_not_contains $got {bar/ load}
+
+set got [completion_fish_inline {ml bar}]
+completion_assert_eq $got {/}
+
+set got [completion_fish_list {ml bar/}]
+completion_assert_contains $got {bar/1.0 bar/2.0}
+
+completion_fish_raw {module load bar}
+
+## with bar/2.0 loaded (the default version, no .version file pins it), a
+## "-bar/2.0" candidate must appear among the option flags
+set got [completion_fish_list {ml -}]
+completion_assert_contains $got {-bar/2.0 --force -f --icase}
+
+set got [completion_fish_list {ml }]
+completion_assert_contains $got {-bar/2.0 baz/ avail}
+
+## loaded module is not proposed for load
+set got [completion_fish_inline {ml bar/}]
+completion_assert_eq $got {1.0 }
+
+## fish falls back to the candidates holding the typed word anywhere if none
+## starts with it: "-bar/2.0" must not be proposed there, as it would turn a
+## load into an unload
+set got [completion_fish_list {ml bar/2}]
+completion_assert_eq $got {}
+
+## "-bar/2.0" is the only candidate starting with "-ba": a single Tab must
+## complete the rest of it inline, with a trailing space since it is not a
+## directory-style entry
+set got [completion_fish_inline {ml -ba}]
+completion_assert_eq $got {r/2.0 }
+
+## several modules to load or unload can be typed: arguments following a
+## module name are also modules, not sub-commands, even if one of them bears
+## the name of a sub-command
+foreach firstarg {foo/1.0 -bar/2.0 {--force foo/1.0} {foo/1.0 unload}} {
+   set got [completion_fish_list "ml $firstarg ba"]
+   completion_assert_contains $got {bar/ baz/}
+   set got [completion_fish_list "ml $firstarg a"]
+   completion_assert_contains $got {advvers/}
+   completion_assert_not_contains $got {avail add}
+   set got [completion_fish_inline "ml $firstarg -ba"]
+   completion_assert_eq $got {r/2.0 }
+}
+set got [completion_fish_list {ml foo/1.0 -}]
+completion_assert_contains $got {-bar/2.0 --auto --icase}
+
+## a sub-command can follow an option
+set got [completion_fish_list {ml --force a}]
+completion_assert_contains $got {advvers/ avail add}
+
+## a "-<name>" candidate is only for the module names typed after 'ml', not
+## for its sub-commands nor for 'module'
+set got [completion_fish_list {ml load -}]
+completion_assert_not_contains $got {-bar/2.0}
+set got [completion_fish_list {module -}]
+completion_assert_not_contains $got {-bar/2.0}
+
+## sub-commands without argument do not get modules proposed
+foreach subcmd {refresh state stashclear cacheclear} {
+   set got [completion_fish_list "ml $subcmd "]
+   completion_assert_not_contains $got {bar/ baz/ -bar/2.0 avail}
+}
+
+completion_fish_close
+
+
+#
+# when installed in the directory fish loads completions from, script is found
+# there under the name of each command and only defines the completion of this
+# command. Completion of 'ml' is not defined if this command does not exist
+#
+
+set linkdir "$env(TESTSUITEDIR)/completion-link-fixture"
+file delete -force $linkdir
+file mkdir $linkdir
+
+foreach {name mldef expected} {
+   fish_completion {function ml; end} {ml module}
+   module.fish {function ml; end} module
+   ml.fish {function ml; end} ml
+   fish_completion {} module
+   module.fish {} module
+   ml.fish {} {}
+} {
+   set link $linkdir/$name
+   if {![file exists $link]} {
+      file link -symbolic $link $fishcompletion
+   }
+   set completion_last_cmdline "source $name with '$mldef'"
+   set got [exec $fishbin --no-config -c "$mldef; source '$link'; for c in\
+      ml module; if complete -c \$c | string match -q '*alias_candidates*';\
+      echo \$c; end; end"]
+   completion_assert_eq [split $got \n] $expected
+}
+
+file delete -force $linkdir
+
+
+#
 # 'use' completes a filesystem directory path, falling through to fish's
 # own default filename completion -- there is no fish equivalent of bash's
 # 'complete -o default' registration, but 'use' is also not covered by any
@@ -303,6 +426,15 @@ set got [completion_fish_list {module -}]
 completion_assert_contains $got $fish_all_opts
 completion_assert_only_known $got {-*} $fish_all_opts
 
+## 'ml' proposes the same sub-commands, along with modules, and the same
+## switches
+set got [completion_fish_list {ml }]
+completion_assert_contains $got $help_subcmds
+
+set got [completion_fish_list {ml -}]
+completion_assert_contains $got $fish_all_opts
+completion_assert_only_known $got {-*} $fish_all_opts
+
 completion_fish_close
 
 
@@ -383,6 +515,49 @@ unsetenv_loaded_module
 
 
 #
+# same per-sub-command argument-kind ground truth, this time against 'ml'
+#
+
+setenv_path_var MODULEPATH $modpath
+setenv_loaded_module [list bar/1.0] [list $modpath/bar/1.0]
+
+completion_fish_start
+
+completion_fish_raw {module save foo}
+completion_fish_raw {module save fox}
+completion_fish_raw {module save bar1}
+
+foreach subcmd $help_subcmds {
+   if {$subcmd in {list savelist}} {
+      continue
+   }
+   if {$subcmd eq {config}} {
+      set got [completion_fish_list "ml $subcmd "]
+      completion_assert_contains $got $config_opts
+      completion_assert_only_known $got {*} [concat $config_opts\
+         $help_subcmd_opts(config)]
+      continue
+   }
+   if {![info exists help_subcmd_argtype($subcmd)]} {
+      continue
+   }
+   set argtype $help_subcmd_argtype($subcmd)
+   if {$argtype ni {module collection}} {
+      continue
+   }
+   set got [completion_fish_list "ml $subcmd "]
+   if {$argtype eq {module}} {
+      completion_assert_any $got {bar/ baz/ foo/ advvers/ flatlcompat bar/1.0}
+   } else {
+      completion_assert_any $got {foo fox bar1}
+   }
+}
+
+completion_fish_close
+unsetenv_loaded_module
+
+
+#
 # candidate words built from untrusted text cannot reach a shell expansion
 # step (see this file's header, and the security fix for the bash-completion
 # command injection this guards against a regression of)
@@ -416,6 +591,10 @@ completion_assert_no_exec $marker
 completion_assert_any $got [list "'$evilname'"\
    [regsub -all {[$()>]} $evilname {\\&}]]
 
+## same for ml, whose sub-commands are ruled out by the typed prefix
+set got [completion_fish_list {ml evil}]
+completion_assert_no_exec $marker
+
 completion_fish_close
 unsetenv_path_var MODULEPATH
 unsetenv_var INJMARKER
@@ -438,6 +617,11 @@ completion_fish_start
 set got [completion_fish_list {module unload }]
 completion_assert_no_exec $marker
 completion_assert_contains $got [list [completion_fish_strip_descriptions $evilmod]]
+
+set got [completion_fish_list {ml -}]
+completion_assert_no_exec $marker
+completion_assert_contains $got [list -gcc\
+   -[completion_fish_strip_descriptions $evilmod]]
 
 completion_fish_close
 unsetenv_loaded_module
@@ -473,6 +657,15 @@ completion_assert_contains $got {advvers/ bar/ baz/ foo/}
 ## itself aliased: modules are still fetched with the avail sub-command
 set got [completion_fish_list {module list }]
 completion_assert_contains $got {advvers/ bar/ baz/ foo/}
+
+set got [completion_fish_list {ml }]
+completion_assert_no_exec $marker
+completion_assert_contains $got {find ls avail list load advvers/}
+
+set got [completion_fish_list {ml find }]
+completion_assert_no_exec $marker
+completion_assert_contains $got {advvers/ bar/ baz/ foo/}
+completion_assert_not_contains $got {avail load}
 
 completion_fish_close
 unsetenv_var MODULES_SUBCMD_ALIAS

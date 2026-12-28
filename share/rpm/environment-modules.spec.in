@@ -259,6 +259,7 @@ fi
 %{zsh_completions_dir}/_ml
 %dir %{fish_completions_dir}
 %{fish_completions_dir}/module.fish
+%{fish_completions_dir}/ml.fish
 %dir %{_sysconfdir}/%{name}
 %config(noreplace) %{_sysconfdir}/%{name}/initrc
 %config(noreplace) %{_sysconfdir}/%{name}/modulespath
