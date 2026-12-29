@@ -1,0 +1,340 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		cookbook.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/29
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		autoinit, config, load
+#   Modulefiles:	bar, bad, qux (created in sandbox)
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Exercise the 'Share module logs with a support team'
+#			cookbook recipe
+#			(doc/source/cookbook/share-module-logs.rst): modlog
+#			and modpost scripts shipped in
+#			doc/example/share-module-logs/ and documented curl
+#			command are used as logger command, with a stand-in
+#			for the system logger and a local HTTP server
+#		}C%
+#
+##############################################################################
+
+set recipe share-module-logs
+set recipeexampledir "$cookbookexampledir/$recipe"
+
+if {![file readable $recipeexampledir/modlog]} {
+   unsupported "cookbook recipe files not found for '$recipe' (this\
+      testsuite requires a full source checkout, not a release tarball)"
+   return
+}
+
+#
+# build the sandbox fixture
+#
+
+set recipedir "$cookbooksandbox/$recipe"
+file delete -force $recipedir
+set recipemodpath "$recipedir/modulefiles"
+set logdir $recipedir/modlogs
+file mkdir $logdir
+
+cookbook_write_file $recipemodpath/qux/1.0 "#%Module\n"
+cookbook_write_file $recipemodpath/bar/1.0 "#%Module\nprereq qux/1.0\n"
+
+cookbook_write_file $recipemodpath/bad/1.0 "#%Module\nerror {broken file}\n"
+
+# stand-in recording what it receives
+cookbook_write_file $recipedir/bin/logger "#!/bin/sh
+cat >$recipedir/syslog
+echo \"\${LD_LIBRARY_PATH-unset}\" >$recipedir/libpath\n"
+
+foreach script {modlog modpost} {
+   cookbook_write_file $recipedir/$script [cookbook_read_example_file\
+      $recipeexampledir/$script [list /usr/bin/logger $recipedir/bin/logger]]
+}
+foreach script {modlog modpost bin/logger} {
+   file attributes $recipedir/$script -permissions 0755
+}
+
+set user [exec id -un]
+set host [exec uname -n]
+set logname $user.$host.log
+
+# run documented load command and check whether a logging issue is reported
+proc test_shared_log {test logger {is_warned 0} {mod bar} {expout\
+   {Loading requirement: qux/1.0}}} {
+   global env TCLSH MODULECMD
+   setenv_var MODULES_LOGGER $logger
+   catch {exec $TCLSH $MODULECMD sh load $mod 2>@1} out
+   if {[string match {*Issue occurred when logging*} $out] == $is_warned\
+      && [string first $expout $out] != -1} {
+      pass "$test (output)"
+   } else {
+      send_user "OUTPUT: '$out'\n"
+      fail "$test (output)"
+   }
+}
+
+proc check_shared_log {test is_ok} {
+   if {$is_ok} {
+      pass $test
+   } else {
+      fail $test
+   }
+}
+
+setenv_path_var MODULEPATH $recipemodpath
+setenv_var MODULES_LOGGED_EVENTS requested_cmd:requested_eval:auto_eval
+
+# log content illustrated in documentation
+set rst [cookbook_read_example_file $cookbookdocdir/$recipe.rst {}]
+set explog [join [regexp -all -inline -line {^    \d{4}-.*$} $rst] \n]
+regsub -all -line {^    } $explog {} explog
+set explogre [cookbook_re_escape $explog]
+regsub -all {\d{4}-\d\d-\d\dT[\d:]+\\\+\d{4}} $explogre\
+   {\d{4}-\d\d-\d\dT[\d:]+[-+]\d{4}} explogre
+regsub -all {\d+\\\]:} $explogre {\d+\]:} explogre
+set explogre [string map [list /path/to/modulefiles [cookbook_re_escape\
+   $recipemodpath] username [cookbook_re_escape $user] hostname\
+   [cookbook_re_escape $host]] $explogre]
+
+# run module command and check settings it defines
+proc test_shared_log_config {test logger args} {
+   global env TCLSH MODULECMD
+   catch {exec $TCLSH $MODULECMD sh {*}$args 2>@1} out
+   set out [string map {\\ {} ' {}} $out]
+   set is_ok 1
+   foreach exp $logger {
+      if {[string first $exp $out] == -1} {
+         send_user "OUTPUT: '$out'\nEXPECTED: '$exp'\n"
+         set is_ok 0
+      }
+   }
+   check_shared_log $test $is_ok
+}
+
+#
+# documented settings
+#
+
+set events requested_cmd:requested_eval:auto_eval
+set explogger "MODULES_LOGGER=/path/to/modlog /shared/modlogs;"
+set expevents "MODULES_LOGGED_EVENTS=$events;"
+unsetenv_var MODULES_LOGGED_EVENTS
+
+# lines to add to initrc
+set initrclines [regexp -all -inline -line {^    module config log.*$} $rst]
+check_shared_log {initrc lines found} [expr {[llength $initrclines] == 4}]
+cookbook_write_file $recipedir/initrc "#%Module\n[join [lrange $initrclines 0\
+   1] \n]\n"
+unsetenv_var MODULEPATH
+setenv_var MODULES_INITRC $recipedir/initrc
+test_shared_log_config {initrc} [list $explogger $expevents] autoinit
+unsetenv_var MODULES_INITRC
+
+# commands typed by users
+set nbcmd 0
+foreach line [split $rst \n] {
+   if {[regexp {^    :ps:`\$` module (config log.*)$} $line -> cmd]} {
+      # command arguments are split the same way by shell and Tcl
+      test_shared_log_config "typed: $cmd" [list [expr {[lindex $cmd 1] eq\
+         {logger} ? $explogger : $expevents}]] {*}$cmd
+      incr nbcmd
+   }
+}
+check_shared_log {typed commands found} [expr {$nbcmd == 3}]
+
+setenv_path_var MODULEPATH $recipemodpath
+setenv_var MODULES_LOGGED_EVENTS $events
+
+#
+# shared directory
+#
+
+setenv_var LD_LIBRARY_PATH $recipedir/lib
+test_shared_log {modlog} "$recipedir/modlog $logdir"
+set log [cookbook_read_example_file $logdir/$logname {}]
+check_shared_log {modlog (content)} [expr {[llength [split $explog \n]] == 3\
+   && [regexp "^$explogre\n\$" $log]}]
+check_shared_log {modlog (permissions)} [string match *640 [file attributes\
+   $logdir/$logname -permissions]]
+check_shared_log {modlog (system log)} [string match\
+   "user=\"$user\" command=\"load\" arguments=\"bar\"\n*"\
+   [cookbook_read_example_file $recipedir/syslog {}]]
+check_shared_log {modlog (library path)} [string equal unset\n\
+   [cookbook_read_example_file $recipedir/libpath {}]]
+unsetenv_var LD_LIBRARY_PATH
+
+# documented search of the users of a module
+regexp -line {^    :ps:`\$` (grep .*)$} $rst -> grepcmd
+set grepcmd [string map [list \\* * /shared/modlogs $logdir] $grepcmd]
+check_shared_log {search module users} [expr {![catch {exec sh -c $grepcmd}\
+   out] && [llength [split $out \n]] == 1 && [string match\
+   "*user=\"$user\" mode=\"load\" module=\"qux/1.0\"*" $out]}]
+
+test_shared_log {modlog again} "$recipedir/modlog $logdir"
+check_shared_log {modlog again (appended)} [regexp\
+   "^$explogre\n$explogre\n\$" [cookbook_read_example_file $logdir/$logname\
+   {}]]
+
+# a failed load is not distinguished from a successful one
+file delete $logdir/$logname
+test_shared_log {modlog on unknown module} "$recipedir/modlog $logdir" 0\
+   unknown {Unable to locate a modulefile}
+check_shared_log {modlog on unknown module (content)} [regexp "^\[^\n\]*\
+   command=\"load\" arguments=\"unknown\"\n\$" [cookbook_read_example_file\
+   $logdir/$logname {}]]
+file delete $logdir/$logname
+test_shared_log {modlog on failing module} "$recipedir/modlog $logdir" 0 bad\
+   {broken file}
+set log [cookbook_read_example_file $logdir/$logname {}]
+check_shared_log {modlog on failing module (content)} [expr {[string match\
+   {*command="load" arguments="bad"*mode="load" module="bad/1.0"*} $log] &&\
+   ![string match -nocase {*broken file*} $log]}]
+
+# directory does not exist
+test_shared_log {modlog without directory} "$recipedir/modlog\
+   $recipedir/missing" 1
+
+# link found in place of log file is not followed
+file delete $logdir/$logname
+cookbook_write_file $recipedir/target {}
+file link -symbolic $logdir/$logname $recipedir/target
+test_shared_log {modlog on link} "$recipedir/modlog $logdir" 1
+check_shared_log {modlog on link (not written)} [expr {[file size\
+   $recipedir/target] == 0}]
+
+# one directory per user
+test_shared_log {modlog -u without directory} "$recipedir/modlog -u $logdir" 1
+file mkdir $logdir/$user
+test_shared_log {modlog -u} "$recipedir/modlog -u $logdir"
+check_shared_log {modlog -u (content)} [regexp "^$explogre\n\$"\
+   [cookbook_read_example_file $logdir/$user/$logname {}]]
+
+# something else than a file found in place of log file
+file delete $logdir/$logname
+file mkdir $logdir/$logname
+test_shared_log {modlog on directory} "$recipedir/modlog $logdir" 1
+
+#
+# HTTP server
+#
+
+if {[find_bin curl] eq {}} {
+   unsupported {no curl binary found to send logs to an HTTP server}
+} else {
+   # server records body of requests and answers according to path
+   cookbook_write_file $recipedir/server.tcl {
+      proc accept {sock addr port} {
+         fconfigure $sock -translation binary -blocking 0
+         set ::req($sock) {}
+         fileevent $sock readable [list receive $sock]
+      }
+      proc receive {sock} {
+         append ::req($sock) [read $sock]
+         if {[regexp {^POST /(\S+) .*?\r\n\r\n(.*)$} $::req($sock) -> path\
+            body] && [regexp -nocase {content-length: *(\d+)} $::req($sock)\
+            -> len] && [string length $body] >= $len} {
+            fileevent $sock readable {}
+            set fid [open [file join $::dir body.tmp] w]
+            puts -nonewline $fid $body
+            close $fid
+            file rename -force [file join $::dir body.tmp] [file join $::dir\
+               body-$path]
+            if {$path ne {hang}} {
+               puts -nonewline $sock "HTTP/1.1 [expr {$path eq {error} ?\
+                  {500 Error} : {200 OK}}]\r\nContent-Length: 0\r\n\r\n"
+               close $sock
+            }
+         } elseif {[eof $sock]} {
+            close $sock
+         }
+      }
+      set dir [lindex $argv 0]
+      set srv [socket -server accept -myaddr 127.0.0.1 0]
+      set fid [open [file join $dir port.tmp] w]
+      puts -nonewline $fid [lindex [fconfigure $srv -sockname] 2]
+      close $fid
+      file rename [file join $dir port.tmp] [file join $dir port]
+      # do not outlive testsuite
+      after 60000 {set done 1}
+      vwait done
+   }
+   set srvpid [exec $TCLSH $recipedir/server.tcl $recipedir >&/dev/null &]
+   # wait for a file made by a background process
+   proc wait_shared_log_file {file} {
+      for {set i 0} {$i < 100 && ![file exists $file]} {incr i} {
+         after 50
+      }
+      return [file exists $file]
+   }
+   proc get_shared_log_body {path} {
+      set file $::recipedir/body-$path
+      return [expr {[wait_shared_log_file $file] ? [string trimright\
+         [cookbook_read_example_file $file {}] \n] : {}}]
+   }
+
+   # log lines without the prefix added by modlog
+   regsub -all -line {^.*?\\\]: } $explogre {} expbodyre
+
+   if {![wait_shared_log_file $recipedir/port]} {
+      unresolved {local HTTP server not started}
+   } else {
+      set url http://127.0.0.1:[cookbook_read_example_file $recipedir/port {}]
+
+      regexp -line {^    module config logger \{(curl .*)\}$} $rst -> curlcmd
+      foreach {path is_warned} {ok 0 error 1 hang 1} {
+         set start [clock milliseconds]
+         test_shared_log "curl $path" [string map [list\
+            https://logs.example.com/modules $url/$path] $curlcmd] $is_warned
+         set elapsed [expr {[clock milliseconds] - $start}]
+         check_shared_log "curl $path (request)" [regexp "^$expbodyre\$"\
+            [get_shared_log_body $path]]
+      }
+      # hang case waited for the documented timeout, not less nor forever
+      check_shared_log {curl hang (timeout)} [expr {$elapsed >= 500 &&\
+         $elapsed < 10000}]
+
+      foreach path {ok error hang} {
+         file delete $recipedir/body-$path
+         set start [clock milliseconds]
+         test_shared_log "modpost $path" "$recipedir/modpost $url/$path"
+         set elapsed [expr {[clock milliseconds] - $start}]
+         check_shared_log "modpost $path (request)" [regexp "^$expbodyre\$"\
+            [get_shared_log_body $path]]
+      }
+      # curl gives up after 5 seconds in this script
+      check_shared_log {modpost hang (no wait)} [expr {$elapsed < 4000}]
+
+      # nothing listens anymore
+      catch {exec kill $srvpid}
+      after 200
+      test_shared_log {curl refused} [string map [list\
+         https://logs.example.com/modules $url/refused] $curlcmd] 1
+      test_shared_log {modpost refused} "$recipedir/modpost $url/refused"
+   }
+   catch {exec kill $srvpid}
+   rename wait_shared_log_file {}
+   rename get_shared_log_body {}
+}
+
+#
+#  Cleanup
+#
+
+unsetenv_var MODULES_LOGGER
+unsetenv_var MODULES_LOGGED_EVENTS
+file delete -force $recipedir
+rename test_shared_log {}
+rename test_shared_log_config {}
+rename check_shared_log {}
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

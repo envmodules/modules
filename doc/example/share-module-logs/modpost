@@ -1,0 +1,17 @@
+#!/bin/sh
+#
+# modpost - Logger command for Modules sending events to an HTTP server
+#   without making the module command wait for the answer.
+#
+# Usage: modpost URL
+#
+# Compatibility: Modules v5.5+
+
+# not affected by the libraries of the loaded modules
+unset LD_LIBRARY_PATH LD_PRELOAD
+
+# read events first: a background command cannot read standard input
+events=$(cat)
+
+printf '%s\n' "$events" | curl -q -s --fail --connect-timeout 2 -m 5 \
+   -H 'Content-Type: text/plain' --data-binary @- "$1" >/dev/null 2>&1 &

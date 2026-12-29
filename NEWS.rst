@@ -284,6 +284,9 @@ Modules 5.8.0 (not yet released)
   :subcmd:`try-load` and :subcmd:`load-any` sub-commands to load the
   dependencies of a module without loading the module itself. (fix issue
   #715)
+* Doc: add :ref:`share-module-logs` cookbook recipe to make logged events
+  available to users or to a support team without administrator privileges.
+  (fix issue #718)
 
 
 .. _5.7 release notes:

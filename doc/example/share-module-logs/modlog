@@ -1,0 +1,39 @@
+#!/bin/sh
+#
+# modlog - Logger command for Modules writing events to the system log and to
+#   a directory shared with a support team.
+#
+# Usage: modlog [-u] DIR
+#   Events are appended to DIR/<user>.<host>.log, or with -u option to
+#   DIR/<user>/<user>.<host>.log
+#
+# Compatibility: Modules v5.5+
+
+# not affected by the libraries of the loaded modules
+unset LD_LIBRARY_PATH LD_PRELOAD
+
+# log files are readable by their owner and by the group of the directory
+umask 027
+
+user=$(id -un)
+host=$(uname -n)
+if [ "$1" = '-u' ]; then
+   dir=$2/$user
+else
+   dir=$1
+fi
+file=$dir/$user.$host.log
+prefix="$(date '+%Y-%m-%dT%H:%M:%S%z') $host modules[$$]:"
+events=$(cat)
+
+printf '%s\n' "$events" | /usr/bin/logger -t modules
+
+# anybody may create files in a shared directory: do not write to a file or a
+# link put there by someone else to read these events
+if [ -e "$file" ] || [ -h "$file" ]; then
+   owned=$(find "$file" -prune -type f -user "$(id -u)")
+   [ -n "$owned" ] || exit 1
+fi
+
+# exit status tells Modules whether events were written there
+printf '%s\n' "$events" | sed "s|^|$prefix |" >>"$file"
