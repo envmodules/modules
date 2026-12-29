@@ -70,6 +70,7 @@ table highlights features that are unique to each implementation.
        * :ref:`envml<envml(1)>` launcher
        * :ref:`Linked environment variables`
        * :ref:`Running commands provided by modules`
+       * Loading only the dependencies of a module with :option:`--only-deps`
 
 .. _Lua modulefile support: https://lmod.readthedocs.io/en/latest/050_lua_modulefiles.html
 .. _Inactive modules: https://lmod.readthedocs.io/en/latest/010_user.html#module-hierarchy
