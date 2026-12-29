@@ -495,6 +495,36 @@ script or a job:
 
    :ps:`$` envml -s purge:gcc -- gcc hello.c
 
+``load --only-deps``
+^^^^^^^^^^^^^^^^^^^^
+
+The :option:`--only-deps` option of the :subcmd:`load` sub-command loads the
+dependencies of a module without leaving the module itself loaded.
+
+This feature is useful to rebuild or develop a software for which a module
+already exists: the compiler and libraries this module relies on are
+available, but the installed version of the software does not get in the way
+of the one being built.
+
+.. parsed-literal::
+
+   :ps:`$` module load --only-deps app/1.0
+   Loading dependencies of :sgrhi:`app/1.0`
+     :sgrin:`Loading requirement`: gcc/14.2 openmpi/5.0
+   :ps:`$` module list
+   Currently Loaded Modulefiles:
+    1) gcc/14.2   2) openmpi/5.0
+
+If the module is already loaded, it is unloaded and its dependencies are kept
+loaded.
+
+Only the dependencies expressed in modulefiles are loaded. Tools that are only
+needed to build a software, like CMake, are usually not part of them.
+
+As the module is loaded then unloaded, an environment variable it sets does
+not get back its previous value. Define your own build variables, like ``CC``
+or ``CFLAGS``, after running this command.
+
 Protected environment variables
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
