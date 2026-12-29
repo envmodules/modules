@@ -1239,3 +1239,6 @@ By default, no events are logged.
 
 The logger command can be customized to integrate Modules activity with an
 existing logging or monitoring infrastructure.
+
+See :ref:`log-module-command` and :ref:`share-module-logs` cookbook recipes for
+more details.

@@ -1,0 +1,336 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		cookbook.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/30
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load
+#   Modulefiles:	bar, qux (created in sandbox)
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Exercise the 'System log routing' section of the
+#			'Share module logs with a support team' cookbook
+#			recipe (doc/source/cookbook/share-module-logs.rst):
+#			rsyslog and logrotate configuration files shipped in
+#			doc/example/share-module-logs/ are used by two nodes
+#			and a central log server run by current user
+#		}C%
+#
+##############################################################################
+
+set recipe share-module-logs
+set recipeexampledir "$cookbookexampledir/$recipe"
+
+if {![file readable $recipeexampledir/rsyslog-server.conf]} {
+   unsupported "cookbook recipe files not found for '$recipe' (this\
+      testsuite requires a full source checkout, not a release tarball)"
+   return
+}
+
+# these commands are not always in the PATH of regular users
+set orig_path $env(PATH)
+setenv_var PATH $env(PATH):/usr/sbin:/sbin
+set rsyslogdbin [find_bin rsyslogd]
+set logrotatebin [find_bin logrotate]
+setenv_var PATH $orig_path
+if {$rsyslogdbin eq {} || $logrotatebin eq {}} {
+   unsupported "no rsyslogd or logrotate binary found to drive the $recipe\
+      cookbook recipe"
+   return
+}
+
+#
+# build the sandbox fixture
+#
+
+set recipedir "$cookbooksandbox/$recipe-rsyslog"
+file delete -force $recipedir
+set recipemodpath "$recipedir/modulefiles"
+set logdir $recipedir/log/modules
+file mkdir $logdir
+cookbook_write_file $recipemodpath/qux/1.0 "#%Module\n"
+cookbook_write_file $recipemodpath/bar/1.0 "#%Module\nprereq qux/1.0\n"
+
+# security profile set by some distributions on the installed binary prevents
+# from using files of the sandbox
+file copy $rsyslogdbin $recipedir/rsyslogd
+
+# get an unused port
+set srv [socket -server unused -myaddr 127.0.0.1 0]
+set port [lindex [fconfigure $srv -sockname] 2]
+close $srv
+
+set user [exec id -un]
+set group [exec id -gn]
+set submap [list loghost.example.com 127.0.0.1 {port="514"} "port=\"$port\""\
+   /var/log $recipedir/log]
+set rst [cookbook_read_example_file $cookbookdocdir/$recipe.rst {}]
+
+proc check_shared_log {test is_ok} {
+   if {$is_ok} {
+      pass $test
+   } else {
+      fail $test
+   }
+}
+
+# file creation mask of the service depends on distribution: 0066 may make
+# files unreadable by the team, 0022 may make them readable by everyone
+proc start_rsyslogd {name {mask 0066}} {
+   global recipedir
+   exec sh -c "umask $mask; exec $recipedir/rsyslogd -n -f\
+      $recipedir/$name.conf -i $recipedir/$name.pid" >&$recipedir/$name.out &
+}
+
+proc stop_rsyslogd {name} {
+   set pidfile $::recipedir/$name.pid
+   if {[file exists $pidfile]} {
+      catch {exec kill [string trim [cookbook_read_example_file $pidfile {}]]}
+      for {set i 0} {$i < 50 && [file exists $pidfile]} {incr i} {
+         after 100
+      }
+   }
+}
+
+# configuration of a daemon receiving the logs of a host on a local socket
+proc write_rsyslogd_node_conf {name content} {
+   global recipedir sockdir
+   file mkdir $recipedir/work-$name
+   cookbook_write_file $recipedir/$name.conf "global(
+workDirectory=\"$recipedir/work-$name\" localHostname=\"$name\")
+module(load=\"imuxsock\" SysSock.Use=\"off\")
+input(type=\"imuxsock\" Socket=\"$sockdir/$name\")
+$content"
+}
+
+proc wait_file {file} {
+   for {set i 0} {$i < 50 && ![file exists $file]} {incr i} {
+      after 100
+   }
+   return [file exists $file]
+}
+
+# wait until file has expected number of lines, return its content
+proc wait_lines {file nb} {
+   set content {}
+   for {set i 0} {$i < 100} {incr i} {
+      if {[file exists $file]} {
+         set content [cookbook_read_example_file $file {}]
+         if {[llength [split $content \n]] > $nb} {
+            break
+         }
+      }
+      after 100
+   }
+   return $content
+}
+
+proc load_on_node {name {mod bar} {opts {}}} {
+   global TCLSH MODULECMD
+   setenv_var MODULES_LOGGER "logger -u $::sockdir/$name $opts\
+      -t modules"
+   catch {exec $TCLSH $MODULECMD sh load {*}$mod 2>@1} out
+   return $out
+}
+
+proc get_perm {file} {
+   return [string range [file attributes $file -permissions] end-2 end]
+}
+
+setenv_path_var MODULEPATH $recipemodpath
+setenv_var MODULES_LOGGED_EVENTS requested_cmd:requested_eval:auto_eval
+
+# path to a socket is limited to around 100 characters
+set sockdir [exec mktemp -d /tmp/modtsXXXXXX]
+
+#
+# single host
+#
+
+regexp {    if \$programname.*?\n    \}\n} $rst rule
+write_rsyslogd_node_conf single [string map $submap $rule]
+exec install -m 0640 /dev/null $recipedir/log/modules.log
+start_rsyslogd single
+if {![wait_file $sockdir/single]} {
+   send_user "OUTPUT: '[cookbook_read_example_file $recipedir/single.out\
+      {}]'\n"
+   unresolved {rsyslogd not started}
+} else {
+   exec logger -u $sockdir/single -t other {unrelated message}
+   load_on_node single
+   set log [wait_lines $recipedir/log/modules.log 3]
+   check_shared_log {single host (content)} [expr {[regexp -all -line\
+      { modules: user=} $log] == 3 && [string first unrelated $log] == -1}]
+   check_shared_log {single host (permissions)} [string equal 640 [get_perm\
+      $recipedir/log/modules.log]]
+   stop_rsyslogd single
+
+   # not readable by everyone if file has not been created beforehand
+   file delete $recipedir/log/modules.log $sockdir/single
+   start_rsyslogd single 0022
+   wait_file $sockdir/single
+   load_on_node single
+   wait_lines $recipedir/log/modules.log 3
+   check_shared_log {single host (permissions if missing)} [string equal 640\
+      [get_perm $recipedir/log/modules.log]]
+   stop_rsyslogd single
+
+   #
+   # central log server
+   #
+
+   # retry sooner than the default 30 seconds when server is unavailable
+   set nodeconf [cookbook_read_example_file\
+      $recipeexampledir/rsyslog-node.conf [concat $submap [list\
+      {action.resumeRetryCount="-1"} "action.resumeRetryCount=\"-1\"\
+      action.resumeInterval=\"1\""]]]
+   write_rsyslogd_node_conf node1 $nodeconf
+   write_rsyslogd_node_conf node2 $nodeconf
+   file mkdir $recipedir/work-server
+   cookbook_write_file $recipedir/server.conf "global(
+workDirectory=\"$recipedir/work-server\")
+[cookbook_read_example_file $recipeexampledir/rsyslog-server.conf $submap]"
+   set logfile $logdir/modules.log
+   exec install -m 0640 /dev/null $logfile
+
+   start_rsyslogd server 0022
+   wait_file $recipedir/server.pid
+   start_rsyslogd node1
+   start_rsyslogd node2
+   wait_file $sockdir/node1
+   wait_file $sockdir/node2
+
+   exec logger -u $sockdir/node1 -t other {unrelated message}
+   load_on_node node1
+   load_on_node node2
+   set log [wait_lines $logfile 6]
+   foreach node {node1 node2} {
+      check_shared_log "central server ($node)" [expr {[regexp -all -line\
+         "^\\S+ $node modules: user=\"[cookbook_re_escape $user]\" " $log]\
+         == 3}]
+   }
+   check_shared_log {central server (only module events)} [expr {[string\
+      first unrelated $log] == -1}]
+   check_shared_log {central server (all logs for admin)} [string match\
+      {*unrelated message*} [wait_lines $recipedir/log/nodes.log 7]]
+   check_shared_log {central server (permissions)} [string equal 640\
+      [get_perm $logfile]]
+   check_shared_log {central server (admin log private)} [string equal 600\
+      [get_perm $recipedir/log/nodes.log]]
+
+   # long event is only kept whole with documented logger option
+   for {set i 0} {$i < 200} {incr i} {
+      lappend longlist longmodule$i
+   }
+   regexp {``/usr/bin/logger (-S \S+) -t modules``} $rst -> sizeopt
+   load_on_node node1 $longlist
+   set nb [llength [split [string trimright [wait_lines $logfile 9]] \n]]
+   check_shared_log {long event (split by default)} [expr {$nb > 7}]
+   load_on_node node1 $longlist $sizeopt
+   set log [wait_lines $logfile [incr nb]]
+   check_shared_log {long event (with size option)} [string match\
+      "*command=\"load\" arguments=\"[join $longlist]\"\n" $log]
+
+   #
+   # split by date
+   #
+
+   # config file should not be writable by others to be accepted
+   set confmap [list /var/log $recipedir/log {root support} "$user $group"\
+      {/usr/bin/systemctl kill -s HUP rsyslog.service} "kill -HUP `cat\
+      $recipedir/server.pid`"]
+   set rotateconf [cookbook_read_example_file\
+      $recipeexampledir/logrotate.conf $confmap]
+   cookbook_write_file $recipedir/daily $rotateconf
+   cookbook_write_file $recipedir/weekly [string map [list "    daily\n"\
+      "    weekly\n" "rotate 180\n" "rotate 26\n"] $rotateconf]
+   set today [clock format [clock seconds] -format %Y%m%d]
+   # months and days are not zero-padded in this file
+   set past [clock format [clock add [clock seconds] -10 days -gmt 1] -format\
+      {%Y %m %d} -gmt 1]
+   scan $past {%d %d %d} year month day
+
+   foreach period {daily weekly} {
+      file attributes $recipedir/$period -permissions 0644
+      foreach file [glob -nocomplain $logfile-*] {
+         file delete $file
+      }
+      set cmd [list $logrotatebin -s $recipedir/state $recipedir/$period]
+
+      # already handled in the period
+      file delete $recipedir/state
+      catch {exec {*}$cmd} out
+      catch {exec {*}$cmd} out
+      check_shared_log "$period (same period)" [expr {$out eq {} && [glob\
+         -nocomplain $logfile-*] eq {}}]
+
+      # period is over
+      cookbook_write_file $recipedir/state "logrotate state -- version 2
+\"$logfile\" $year-$month-$day-1:0:0\n"
+      set before [cookbook_read_example_file $logfile {}]
+      catch {exec {*}$cmd} out
+      check_shared_log "$period (split)" [expr {$out eq {} && [file exists\
+         $logfile-$today] && [cookbook_read_example_file $logfile-$today {}]\
+         eq $before}]
+      check_shared_log "$period (permissions)" [expr {[get_perm\
+         $logfile-$today] eq {640} && [get_perm $logfile] eq {640}}]
+      # let server reopen its file
+      after 500
+      load_on_node node2
+      check_shared_log "$period (new events)" [expr {[regexp -all -line\
+         { node2 modules: user=} [wait_lines $logfile 3]] == 3 &&\
+         [cookbook_read_example_file $logfile-$today {}] eq $before}]
+   }
+
+   # documented search in the compressed files
+   file rename $logfile-$today $logfile-20200101
+   exec gzip $logfile-20200101
+   regexp -line {^    :ps:`\$` (zgrep .*)$} $rst -> zgrepcmd
+   catch {exec sh -c [string map [list \\* * /var/log $recipedir/log]\
+      $zgrepcmd]} out
+   check_shared_log {search in compressed files} [expr {[llength [split $out\
+      \n]] == 1 && [string match {*module="qux/1.0"*} $out]}]
+
+   #
+   # server unavailable
+   #
+
+   set nb [llength [split [string trimright [cookbook_read_example_file\
+      $logfile {}]] \n]]
+   stop_rsyslogd server
+   set start [clock milliseconds]
+   set out [load_on_node node1]
+   check_shared_log {server down (module not delayed)} [expr {[string first\
+      WARNING $out] == -1 && [clock milliseconds] - $start < 3000}]
+   check_shared_log {server down (not received)} [expr {$nb == [llength\
+      [split [string trimright [cookbook_read_example_file $logfile {}]]\
+      \n]]}]
+   start_rsyslogd server
+   check_shared_log {server back (events received)} [expr {[regexp -all -line\
+      { node1 modules: user=} [wait_lines $logfile [expr {$nb + 3}]]] == 3}]
+}
+
+#
+#  Cleanup
+#
+
+foreach name {single node1 node2 server} {
+   stop_rsyslogd $name
+}
+unsetenv_var MODULES_LOGGER
+unsetenv_var MODULES_LOGGED_EVENTS
+file delete -force $recipedir $sockdir
+foreach name {check_shared_log start_rsyslogd stop_rsyslogd wait_file\
+   write_rsyslogd_node_conf wait_lines load_on_node get_perm} {
+   rename $name {}
+}
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

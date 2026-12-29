@@ -99,6 +99,9 @@ Log entries can then be retrieved from system log files:
     Apr 29 07:48:17 hostname modules[3777914]: some message sent to log
     Apr 29 07:48:17 hostname modules[3777914]: user="username" mode="unload" module="foo/1.0" specified="foo/1.0" modulefile="/path/to/modulefiles/foo/1.0" requested="1"
 
+See :ref:`share-module-logs` recipe to make these events available to users or
+to a support team without administrator privileges.
+
 Implementation on older versions
 --------------------------------
 
