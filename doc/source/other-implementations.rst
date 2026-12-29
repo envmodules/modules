@@ -309,4 +309,4 @@ If you're aware of a ``module``-related project missing from this list, feel
 free to :ref:`contact us<Community>` so we can add it.
 
 .. |modules_version| replace:: Modules 5.8.0 (not yet released)
-.. |lmod_version| replace:: Lmod 9.4.5
+.. |lmod_version| replace:: Lmod 9.5.2
