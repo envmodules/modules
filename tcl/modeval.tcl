@@ -654,6 +654,28 @@ proc flushEnvSettings {} {
    }
 }
 
+# Consider the modules directly required by loaded module mod as asked by
+# user. tag_list holds the tags user has set with --tag option on mod: as it
+# does not stay loaded, they are transferred to these modules.
+proc setDirectRequirementAsUserAsked {mod tag_list} {
+   foreach prereq [getLoadedPrereq $mod] {
+      set modulepath_list [getLoadedPrereqPath $mod $prereq]
+      # only one module of the list is needed to satisfy requirement. module
+      # itself is part of the list if requirement is optional
+      foreach req_spec $prereq {
+         set req_mod [getLoadedMatchingName $req_spec returnfirst 0 {}\
+            $modulepath_list]
+         if {$req_mod ni [list {} $mod]} {
+            # loaded tag supersedes auto-loaded. extra tags already set are
+            # kept
+            cmdModuleTag 1 1 [list loaded {*}[getExtraTagList $req_mod]\
+               {*}$tag_list] $req_mod
+            break
+         }
+      }
+   }
+}
+
 # load modules passed as args designated as requirement
 proc loadRequirementModuleList {tryload optional tag_list modulepath_list\
    args} {

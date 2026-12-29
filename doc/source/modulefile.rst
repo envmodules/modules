@@ -544,7 +544,7 @@ the *modulefile* is being loaded.
 
  Command line switches :option:`--auto`, :option:`--no-auto` and
  :option:`--force` are ignored when passed to a :mfcmd:`module` command set in
- a *modulefile*.
+ a *modulefile*. An error is raised for the :option:`--only-deps` switch.
 
  Not all the *sub-commands* described in the :ref:`Module Sub-Commands`
  section of the :ref:`module(1)` man page are available when :mfcmd:`module`

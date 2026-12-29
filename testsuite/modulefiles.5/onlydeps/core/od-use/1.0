@@ -1,0 +1,3 @@
+#%Module
+module use [file dirname $ModulesCurrentModulefile]/../../extra
+prereq od-extra

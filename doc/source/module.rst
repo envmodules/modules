@@ -607,6 +607,36 @@ switches are accepted:
 
     .. versionadded:: 5.1
 
+.. option:: --only-deps
+
+ On :subcmd:`load`, :subcmd:`load-any` and :subcmd:`try-load` sub-commands,
+ load the dependencies of *modulefile* without loading *modulefile* itself.
+
+ *modulefile* is loaded with its dependencies like on a regular load, then it
+ is unloaded and its dependencies are kept loaded. If *modulefile* is already
+ loaded, it is just unloaded this way.
+
+ As a consequence, what the unload of *modulefile* does not restore is lost:
+ for instance the value an environment variable had before *modulefile* sets it
+ with :mfcmd:`setenv`. Set such variable again afterward if needed.
+
+ Modules directly required by *modulefile* are considered asked by user: they
+ get the ``loaded`` tag rather than the ``auto-loaded`` tag. As a result they
+ are not automatically unloaded when another module requiring them is
+ unloaded. Tags specified with the :option:`--tag` option are applied to these
+ modules.
+
+ When :mconfig:`auto_handling` configuration option is disabled, an error is
+ obtained if a module required by *modulefile* with a :mfcmd:`prereq` command
+ is not already loaded.
+
+ This option is not supported on the :mfcmd:`module` command when used in a
+ modulefile.
+
+ .. only:: html or latex
+
+    .. versionadded:: 5.8
+
 .. _--output:
 
 .. option:: --output=LIST, -o LIST
@@ -2529,6 +2559,7 @@ Module Sub-Commands
 
  * ``--auto|--no-auto``
  * ``-f|--force``
+ * ``--only-deps``
  * ``--tag=taglist``
 
  Once loaded, the ``loaded`` module tag is associated to the loaded module. If
@@ -2548,6 +2579,9 @@ Module Sub-Commands
  :mconfig:`abort_on_error` configuration option and :option:`--force` option
  is not set.
 
+ When the :option:`--only-deps` option is set, the modules *modulefile*
+ depends on are loaded but not *modulefile* itself.
+
  The :option:`--tag` option accepts a list of module tags to apply to
  *modulefile* once loaded. If module is already loaded, tags from *taglist*
  are added to the list of tags already applied to this module.
@@ -2564,6 +2598,9 @@ Module Sub-Commands
     .. versionchanged:: 5.4
        Support for :mconfig:`abort_on_error` configuration option added
 
+    .. versionchanged:: 5.8
+       Option :option:`--only-deps` added
+
 .. subcmd:: load-any [options] modulefile...
 
  Load into the shell environment one of the *modulefile* specified. Try to
@@ -2576,6 +2613,7 @@ Module Sub-Commands
 
  * ``--auto|--no-auto``
  * ``-f|--force``
+ * ``--only-deps``
  * ``--tag=taglist``
 
  Once loaded, the ``loaded`` module tag is associated to the loaded module. If
@@ -2586,6 +2624,9 @@ Module Sub-Commands
  modulefile alias. It may also leverage a specific syntax to finely select
  module version (see `Advanced module version specifiers`_ section below).
 
+ When the :option:`--only-deps` option is set, the modules *modulefile*
+ depends on are loaded but not *modulefile* itself.
+
  The :option:`--tag` option accepts a list of module tags to apply to
  *modulefile* once loaded. If module is already loaded, tags from *taglist*
  are added to the list of tags already applied to this module.
@@ -2593,6 +2634,9 @@ Module Sub-Commands
  .. only:: html or latex
 
     .. versionadded:: 5.1
+
+    .. versionchanged:: 5.8
+       Option :option:`--only-deps` added
 
 .. subcmd:: mod-to-sh [options] shell modulefile...
 
@@ -3392,6 +3436,7 @@ Module Sub-Commands
 
  * ``--auto|--no-auto``
  * ``-f|--force``
+ * ``--only-deps``
  * ``--tag=taglist``
 
  Once loaded, the ``loaded`` module tag is associated to the loaded module. If
@@ -3401,6 +3446,9 @@ Module Sub-Commands
  The parameter *modulefile* may also be a symbolic modulefile name or a
  modulefile alias. It may also leverage a specific syntax to finely select
  module version (see `Advanced module version specifiers`_ section below).
+
+ When the :option:`--only-deps` option is set, the modules *modulefile*
+ depends on are loaded but not *modulefile* itself.
 
  The :option:`--tag` option accepts a list of module tags to apply to
  *modulefile* once loaded. If module is already loaded, tags from *taglist*
@@ -3424,6 +3472,9 @@ Module Sub-Commands
 
     .. versionchanged:: 5.4
        Support for :mconfig:`abort_on_error` configuration option added
+
+    .. versionchanged:: 5.8
+       Option :option:`--only-deps` added
 
 .. subcmd:: unload [--auto|--no-auto] [-f] modulefile...
 

@@ -16,8 +16,8 @@ _module_global_opts = '@comp_opts@'.split()
 # option candidates of sub-commands
 _module_cmd_opts = {}
 for _cmds, _opts in (
-      ('add add-any load load-any try-add try-load switch swap',
-         '@comp_load_opts@'),
+      ('add add-any load load-any try-add try-load', '@comp_load_opts@'),
+      ('switch swap', '@comp_switch_opts@'),
       ('rm delete remove unload', '@comp_unload_opts@'),
       ('avail spider', '@comp_avail_opts@'),
       ('aliases', '@comp_aliases_opts@'),

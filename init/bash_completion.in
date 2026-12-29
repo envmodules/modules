@@ -153,7 +153,7 @@ _module() {
                     _module_comgen_words "$(_module_savelist)" "$cur";;
     rm|delete|remove|unload)
                     _module_comgen_words "@comp_unload_opts@ ${LOADEDMODULES//:/ }" "$cur";;
-    switch|swap)    _module_comgen_words "@comp_load_opts@ ${LOADEDMODULES//:/ }" "$cur";;
+    switch|swap)    _module_comgen_words "@comp_switch_opts@ ${LOADEDMODULES//:/ }" "$cur";;
     unuse|is-used)  _module_comgen_words "${MODULEPATH//:/ }" "$cur";;
     use)    case "$cur" in
                 -*) _module_comgen_words "@comp_use_opts@" "$cur";;
@@ -235,7 +235,7 @@ if type -t ml >/dev/null; then
                         _module_comgen_words "$(_module_savelist)" "$cur";;
         rm|delete|remove|unload)
                         _module_comgen_words "@comp_unload_opts@ ${LOADEDMODULES//:/ }" "$cur";;
-        switch|swap)    _module_comgen_words "@comp_load_opts@ ${LOADEDMODULES//:/ }" "$cur";;
+        switch|swap)    _module_comgen_words "@comp_switch_opts@ ${LOADEDMODULES//:/ }" "$cur";;
         unuse|is-used)  _module_comgen_words "${MODULEPATH//:/ }" "$cur";;
         use)    case "$cur" in
                     -*) _module_comgen_words "@comp_use_opts@" "$cur";;

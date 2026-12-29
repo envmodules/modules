@@ -1,0 +1,7 @@
+#%Module
+depends-on od-low
+set-alias odalias odcmd
+set-function odfunc odcmd
+chdir /
+puts stdout {echo odstdout;}
+system {echo odsystem}

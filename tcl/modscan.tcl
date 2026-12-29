@@ -363,7 +363,7 @@ proc module-sc {command args} {
       # parse options to distinguish them from module version spec
       lassign [parseModuleCommandArgs 0 $command 0 0 {*}$args]\
          show_oneperline show_mtime show_filter search_filter search_match\
-         dump_state addpath_pos not_req tag_list args
+         dump_state addpath_pos not_req only_deps tag_list args
       set modspeclist [parseModuleSpecification 0 0 0 0 {*}$args]
 
       # no require/incompat extra specifier alias if --not-req option is set

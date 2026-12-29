@@ -2089,11 +2089,14 @@ proc reportUsage {} {
    report {Usage: module [options] [command] [args ...]
 
 Loading / Unloading commands:
-  add | load [-f] [-i] [--auto|--no-auto] [--tag=LIST] modulefile [...]
+  add | load [-f] [-i] [--auto|--no-auto] [--only-deps] [--tag=LIST]
+       modulefile [...]
                                     Load modulefile(s)
-  try-add | try-load [-f] [-i] [--auto|--no-auto] [--tag=LIST] modfile [...]
+  try-add | try-load [-f] [-i] [--auto|--no-auto] [--only-deps] [--tag=LIST]
+       modfile [...]
                                     Load modfile(s), no complain if not found
-  add-any | load-any [-f] [-i] [--auto|--no-auto] [--tag=LIST] modfile [...]
+  add-any | load-any [-f] [-i] [--auto|--no-auto] [--only-deps] [--tag=LIST]
+       modfile [...]
                                     Load first available modulefile in list
   rm | remove | delete | unload [-f] [-i] [--auto|--no-auto] modulefile [...]
                                     Remove modulefile(s)
@@ -2197,6 +2200,8 @@ Switches:
   --no-auto       Disable automated module handling mode
   -f | --force    By-pass dependency consistency, abort on error or
                   confirmation dialog
+  --only-deps     Load dependencies of module but not module itself on 'load',
+                  'try-load' or 'load-any' sub-commands
   --tag=LIST      Apply tag to loading module on 'load', 'try-load', 'load-any'
                   or 'switch' sub-commands (LIST is made of tag names
                   separated by ':')

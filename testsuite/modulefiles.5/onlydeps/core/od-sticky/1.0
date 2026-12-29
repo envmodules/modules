@@ -1,0 +1,3 @@
+#%Module
+module-tag sticky od-sticky
+depends-on od-low

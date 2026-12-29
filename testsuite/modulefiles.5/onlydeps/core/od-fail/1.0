@@ -1,0 +1,4 @@
+#%Module
+setenv OD_ROOT /fail
+depends-on od-lib/1.0
+depends-on od-missing

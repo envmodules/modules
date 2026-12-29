@@ -892,7 +892,7 @@ The following command line switches appeared on Modules 5.
 | 5.7        | :option:`-p`, :option:`-P`,                                     |
 |            | :option:`--no-modulepath-ignore`                                |
 +------------+-----------------------------------------------------------------+
-| 5.8        | :option:`--ignore`                                              |
+| 5.8        | :option:`--ignore`, :option:`--only-deps`                       |
 +------------+-----------------------------------------------------------------+
 
 :option:`--output`

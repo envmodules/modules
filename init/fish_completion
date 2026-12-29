@@ -259,6 +259,7 @@ for command in $commands
    complete -c $command -s j -l json --description 'Display output in JSON format'
    complete -c $command -s o -l output --description 'Define elements to output in addition to module names'
    complete -c $command -l output= --description 'Define elements to output in addition to module names'
+   complete -c $command -l only-deps --description 'Load dependencies of module but not module itself'
    complete -c $command -l tag --description 'Apply tag to loading module'
    complete -c $command -l tag= --description 'Apply tag to loading module'
    complete -c $command -s a -l all --description 'Include hidden modules in search'

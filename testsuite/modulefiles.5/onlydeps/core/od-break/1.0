@@ -1,0 +1,4 @@
+#%Module
+depends-on od-lib/1.0
+setenv OD_ROOT /break
+break

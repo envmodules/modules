@@ -1,0 +1,5 @@
+#%Module
+conflict od-app
+setenv OD_USER app
+prepend-path OD_PATH /app
+depends-on od-lib/1.0 od-mid

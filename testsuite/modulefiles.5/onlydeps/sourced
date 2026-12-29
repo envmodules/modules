@@ -1,0 +1,2 @@
+#%Module
+module load --only-deps od-other

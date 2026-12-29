@@ -18,8 +18,8 @@ var global-opts = [(split-words '@comp_opts@')]
 # option candidates of sub-commands
 var cmd-opts = [&]
 for def [
-   ['add add-any load load-any try-add try-load switch swap'
-      '@comp_load_opts@']
+   ['add add-any load load-any try-add try-load' '@comp_load_opts@']
+   ['switch swap' '@comp_switch_opts@']
    ['rm delete remove unload' '@comp_unload_opts@']
    ['avail spider' '@comp_avail_opts@']
    ['aliases' '@comp_aliases_opts@']

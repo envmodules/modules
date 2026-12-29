@@ -44,10 +44,10 @@ complete module 'C,/*,f,' 'C,.*,f,' 'C,~/*,f,' \
         'n/delete/`_module_loaded; echo "@comp_unload_opts@"`/' \
         'n/remove/`_module_loaded; echo "@comp_unload_opts@"`/' \
         'n/unload/`_module_loaded; echo "@comp_unload_opts@"`/' \
-        'n/swap/`_module_loaded; echo "@comp_load_opts@"`/' \
-        'N/swap/`_module_not_yet_loaded; echo "@comp_load_opts@"`/' \
-        'n/switch/`_module_loaded; echo "@comp_load_opts@"`/' \
-        'N/switch/`_module_not_yet_loaded; echo "@comp_load_opts@"`/' \
+        'n/swap/`_module_loaded; echo "@comp_switch_opts@"`/' \
+        'N/swap/`_module_not_yet_loaded; echo "@comp_switch_opts@"`/' \
+        'n/switch/`_module_loaded; echo "@comp_switch_opts@"`/' \
+        'N/switch/`_module_not_yet_loaded; echo "@comp_switch_opts@"`/' \
         'n/show/`_module_avail; echo "@comp_mfile_opts@"`/' \
         'n/display/`_module_avail; echo "@comp_mfile_opts@"`/' \
         'n/test/`_module_avail; echo "@comp_mfile_opts@"`/' \

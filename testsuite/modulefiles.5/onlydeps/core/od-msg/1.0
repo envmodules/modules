@@ -1,0 +1,4 @@
+#%Module
+conflict od-other
+depends-on od-lib/1.0 od-mid
+reportWarning "message on [module-info mode]"

@@ -280,6 +280,10 @@ Modules 5.8.0 (not yet released)
   modules are proposed along with sub-commands, and loaded modules are proposed
   with a ``-`` prefix to unload them. (fix issue #417 with contribution from
   Simon Éveillé)
+* Add the :option:`--only-deps` command line switch on :subcmd:`load`,
+  :subcmd:`try-load` and :subcmd:`load-any` sub-commands to load the
+  dependencies of a module without loading the module itself. (fix issue
+  #715)
 
 
 .. _5.7 release notes:

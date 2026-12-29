@@ -1,0 +1,3 @@
+#%Module
+prepend-path MODULEPATH [file dirname $ModulesCurrentModulefile]/../../extra
+prereq od-extra
