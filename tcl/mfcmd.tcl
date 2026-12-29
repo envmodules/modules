@@ -2742,7 +2742,7 @@ proc runModuleCommandFromModulefile {command args} {
    # module sub-command (exclude them from arg list)
    lassign [parseModuleCommandArgs 0 $command 0 0 {*}$args] show_oneperline\
       show_mtime show_filter search_filter search_match dump_state\
-      addpath_pos not_req tag_list parsed_args
+      addpath_pos not_req only_deps tag_list parsed_args
 
    # some commands can only be called from top level, not within modulefile
    switch -- $command {
@@ -2769,9 +2769,9 @@ proc runModuleCommandFromModulefile {command args} {
 
    checkModuleCommandNbArgs 0 $command [llength $parsed_args]
 
-   {*}[formatModuleCommand 0 $command [currentState mode] $tag_list\
-      $addpath_pos $show_oneperline $show_mtime $show_filter $search_filter\
-      $search_match $dump_state $parsed_args]
+   {*}[formatModuleCommand 0 $command [currentState mode] $only_deps\
+      $tag_list $addpath_pos $show_oneperline $show_mtime $show_filter\
+      $search_filter $search_match $dump_state $parsed_args]
 
    if {$inhibit_req} {
       lpopState inhibit_req_record

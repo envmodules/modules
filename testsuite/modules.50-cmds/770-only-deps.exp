@@ -1,0 +1,682 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		modules.50-cmds/%M%
+#   File:		modules.50-cmds/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/28
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, try-load, load-any, ml, source, unload
+#   Modulefiles:    onlydeps/core/*, onlydeps/extra/*
+#   Sub-Command:
+#
+#   Comment:	%C{
+#           Test --only-deps option of load sub-commands
+#		}C%
+#
+##############################################################################
+
+skip_if_quick_mode
+
+set mp $modpath.5/onlydeps/core
+set mpextra $modpath.5/onlydeps/extra
+setenv_path_var MODULEPATH $mp
+setenv_var MODULES_AUTO_HANDLING 1
+setenv_var MODULES_CONFLICT_UNLOAD 0
+setenv_var MODULES_IMPLICIT_REQUIREMENT 1
+setenv_var MODULES_ADVANCED_VERSION_SPEC 1
+setenv_var MODULES_IMPLICIT_DEFAULT 1
+setenv_var MODULES_HIDE_AUTO_LOADED 0
+setenv_var MODULES_REQUIRE_VIA 0
+setenv_var MODULES_ABORT_ON_ERROR {}
+
+proc msg_onlydeps {mod args} {
+    return "Loading dependencies of $mod[eval msg_block_content $args]"
+}
+
+# error on load or unload is also reported on the main message block
+proc msg_onlydeps_err {mod action args} {
+    if {$action eq {Load}} {
+        set msg [eval msg_load $mod $args]
+    } else {
+        set msg [eval msg_unload "{$mod}" $args]
+    }
+    set mod [lindex $mod 0]
+    return "$msg\n\n[msg_onlydeps $mod "$::error_msgs: $action of $mod failed"]"
+}
+
+proc lmfiles {args} {
+    set ret [list]
+    foreach mod $args {
+        lappend ret $::mp/$mod
+    }
+    return [join $ret :]
+}
+
+proc altnames {args} {
+    set ret [list]
+    foreach mod $args {
+        set name [file dirname $mod]
+        lappend ret $mod&as|$name/default&as|$name/latest
+    }
+    return [join $ret :]
+}
+
+proc set_loaded {mod_list auto_list prereq_list path_list} {
+    set file_list [list]
+    foreach mod $mod_list {
+        lappend file_list $::mp/$mod
+    }
+    setenv_loaded_module $mod_list $file_list $auto_list
+    eval setenv_path_var __MODULES_LMPREREQ $prereq_list
+    if {[llength $path_list]} {
+        eval setenv_path_var OD_PATH $path_list
+    }
+}
+
+proc unset_loaded {} {
+    unsetenv_loaded_module
+    unsetenv_path_var __MODULES_LMPREREQ
+    unsetenv_path_var __MODULES_LMTAG
+    unsetenv_path_var __MODULES_LMCONFLICT
+    unsetenv_var OD_USER
+    unsetenv_path_var OD_PATH
+}
+
+
+#
+# only dependencies are left loaded
+#
+
+set ans_app [list]
+lappend ans_app [list unset __MODULES_LMCONFLICT]
+lappend ans_app [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans_app [list unset OD_USER]
+lappend ans_app [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans_app [list set _LMFILES_ [lmfiles od-lib/1.0 od-low/1.0 od-mid/1.0]]
+lappend ans_app [list set LOADEDMODULES od-lib/1.0:od-low/1.0:od-mid/1.0]
+# directly required modules are not tagged auto-loaded
+lappend ans_app [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans_app [list set OD_PATH /mid:/low:/lib1]
+set tserr_app [msg_onlydeps od-app/1.0 {Loading requirement: od-lib/1.0 od-low/1.0 od-mid/1.0}]
+
+testouterr_cmd sh {load --only-deps od-app/1.0} $ans_app $tserr_app
+testouterr_cmd sh {load od-app/1.0 --only-deps} $ans_app $tserr_app
+testouterr_cmd sh {--only-deps load od-app/1.0} $ans_app $tserr_app
+testouterr_cmd sh {add --only-deps od-app/1.0} $ans_app $tserr_app
+testouterr_cmd sh {try-load --only-deps od-app/1.0} $ans_app $tserr_app
+testouterr_cmd sh {load-any --only-deps od-missing od-app/1.0 od-other} $ans_app $tserr_app
+testouterr_cmd sh {ml --only-deps od-app/1.0} $ans_app $tserr_app
+testouterr_cmd sh {ml od-app/1.0 --only-deps} $ans_app $tserr_app
+testouterr_cmd sh {ml load --only-deps od-app/1.0} $ans_app $tserr_app
+
+# module without dependency
+set ans [list]
+lappend ans [list unset __MODULES_LMALTNAME]
+lappend ans [list unset _LMFILES_]
+lappend ans [list unset LOADEDMODULES]
+lappend ans [list unset OD_NONE]
+testouterr_cmd sh {load --only-deps od-none} $ans {}
+
+# variant is used to select a dependency. changes made by module are seen by the
+# dependencies loaded afterward and variables it changes lose their value
+setenv_var OD_ROOT user
+setenv_var OD_UNSET user
+set ans [list]
+lappend ans [list unset __MODULES_LMVARIANT]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0 od-lib/2.0]]
+lappend ans [list unset OD_UNSET]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0 od-lib/2.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0:od-lib/2.0]
+lappend ans [list unset OD_ROOT]
+lappend ans [list set OD_LEAK 1]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /lib2:/mid:/low]
+set tserr [msg_onlydeps "od-own/1.0{ver=2.0}" {Loading requirement: od-low/1.0 od-mid/1.0 od-lib/2.0}]
+testouterr_cmd sh {load --only-deps od-own ver=2.0} $ans $tserr
+unsetenv_var OD_ROOT
+unsetenv_var OD_UNSET
+
+# modulepath enabled by module is only used to find its dependencies
+set ans [list]
+lappend ans [list unset __MODULES_LMUSE]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-extra/1.0]]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list set _LMFILES_ $mpextra/od-extra/1.0]
+lappend ans [list set LOADEDMODULES od-extra/1.0]
+lappend ans [list set OD_EXTRA 1]
+lappend ans [list unset __MODULES_LMTAG]
+lappend ans [list set MODULEPATH $mp]
+testouterr_cmd sh {load --only-deps od-use} $ans [msg_onlydeps od-use/1.0 {Loading requirement: od-extra/1.0}]
+testouterr_cmd sh {load --only-deps od-path} $ans [msg_onlydeps od-path/1.0 {Loading requirement: od-extra/1.0}]
+
+
+#
+# requirement kinds
+#
+
+# first loaded module of the list becomes asked by user, but not the module
+# loaded without recording a requirement
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-lib/2.0 od-low/1.0]]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/2.0 od-low/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/2.0:od-low/1.0]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /low:/lib2]
+testouterr_cmd sh {load --only-deps od-any} $ans [msg_onlydeps od-any/1.0 {Loading requirement: od-lib/2.0 od-low/1.0}]
+
+# dependency is kept even if not recorded as requirement
+setenv_var MODULES_IMPLICIT_REQUIREMENT 0
+set ans [list]
+lappend ans [list unset __MODULES_LMALTNAME]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/1.0]
+lappend ans [list set __MODULES_LMTAG od-lib/1.0&auto-loaded]
+lappend ans [list set OD_PATH /lib1]
+testouterr_cmd sh {load --only-deps od-ml} $ans [msg_onlydeps od-ml/1.0 {Loading requirement: od-lib/1.0}]
+setenv_var MODULES_IMPLICIT_REQUIREMENT 1
+
+# automated module handling disabled
+setenv_var MODULES_AUTO_HANDLING 0
+testouterr_cmd sh {load --only-deps od-app/1.0} ERR [msg_onlydeps_err od-app/1.0 Load [err_prereq od-lib/1.0]]
+setenv_var MODULES_AUTO_HANDLING 1
+
+
+#
+# --tag option applies to directly required modules
+#
+
+set ans [list]
+lappend ans [list unset __MODULES_LMCONFLICT]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans [list unset OD_USER]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/1.0 od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/1.0:od-low/1.0:od-mid/1.0]
+lappend ans [list set __MODULES_LMEXTRATAG od-lib/1.0&foo:od-mid/1.0&foo]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded:od-lib/1.0&foo&keep-loaded:od-mid/1.0&foo&keep-loaded]
+lappend ans [list set OD_PATH /mid:/low:/lib1]
+testouterr_cmd sh {load --only-deps --tag=foo:keep-loaded od-app/1.0} $ans $tserr_app
+
+
+#
+# only transitive dependencies are hidden when hiding auto loaded modules
+#
+
+setenv_var MODULES_HIDE_AUTO_LOADED 1
+set ans [list]
+lappend ans [list unset __MODULES_LMCONFLICT]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans [list unset OD_USER]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/1.0 od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/1.0:od-low/1.0:od-mid/1.0]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded&hidden-loaded]
+lappend ans [list set OD_PATH /mid:/low:/lib1]
+testouterr_cmd sh {load --only-deps od-app/1.0} $ans {}
+setenv_var MODULES_HIDE_AUTO_LOADED 0
+
+
+#
+# failed evaluation: nothing is retained
+#
+
+testouterr_cmd sh {load --only-deps od-break} ERR [msg_onlydeps_err od-break/1.0 Load $err_evalabort]
+testouterr_cmd sh {load --only-deps od-fail} ERR [msg_onlydeps_err od-fail/1.0 Load [err_unablelocate od-missing] [err_reqlo od-missing]]
+# same failing module specified twice
+set tserr [msg_onlydeps_err od-break/1.0 Load $err_evalabort]
+testouterr_cmd sh {load --only-deps od-break od-break} ERR "$tserr\n\n$tserr"
+
+# other verbosity levels
+setenv_var MODULES_VERBOSITY concise
+testouterr_cmd sh {load --only-deps od-app/1.0} $ans_app {}
+testouterr_cmd sh {load --only-deps od-failun} ERR [msg_onlydeps od-failun/1.0 "$error_msgs: Unload of od-failun/1.0 failed"]
+setenv_var MODULES_VERBOSITY verbose
+testouterr_cmd sh {load --only-deps od-app/1.0} $ans_app "[msg_load {od-lib/1.0 <aL>}]\n[msg_load {od-low/1.0 <aL>}]\n[msg_load {od-mid/1.0 <aL>}]\n[msg_load od-app/1.0]\n[msg_tag od-lib/1.0]\n[msg_tag od-mid/1.0]\n[msg_unload od-app/1.0]\n\n$tserr_app"
+testouterr_cmd sh {load --only-deps od-break} ERR "[msg_load {od-lib/1.0 <aL>}]\n\n$tserr"
+# nothing reported on module not found
+testouterr_cmd sh {try-load --only-deps od-missing} OK {}
+testouterr_cmd sh {load-any --only-deps od-missing od-missing2} ERR $err_nomodloaded
+unsetenv_var MODULES_VERBOSITY
+
+# any mode: go on after a failure, stop at first module processed
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /mid:/low]
+lappend ans [list ERR]
+testouterr_cmd sh {load-any --only-deps od-break od-other od-app} $ans "$tserr\n\n[msg_onlydeps od-other/1.0 {Loading requirement: od-low/1.0 od-mid/1.0}]"
+
+# failure of module unload
+testouterr_cmd sh {load --only-deps od-failun} ERR [msg_onlydeps_err od-failun/1.0 Unload $err_evalabort]
+testouterr_cmd sh {load --only-deps od-missing} ERR [err_unablelocate od-missing]
+testouterr_cmd sh {try-load --only-deps od-missing} OK {}
+
+
+#
+# already loaded dependency
+#
+
+setenv_loaded_module [list od-low/1.0 od-mid/1.0 od-other/1.0] [list $mp/od-low/1.0 $mp/od-mid/1.0 $mp/od-other/1.0] [list od-low/1.0 od-mid/1.0]
+setenv_path_var __MODULES_LMPREREQ od-mid/1.0&od-low od-other/1.0&od-mid
+setenv_path_var OD_PATH /mid /low
+
+# becomes asked by user
+set ans [list]
+lappend ans [list unset __MODULES_LMVARIANT]
+lappend ans [list unset __MODULES_LMALTNAME]
+lappend ans [list unset OD_UNSET]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low:od-other/1.0&od-mid]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0 od-other/1.0 od-lib/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0:od-other/1.0:od-lib/1.0]
+lappend ans [list unset OD_ROOT]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /lib1:/mid:/low]
+testouterr_cmd sh {load --only-deps od-own ver=1.0} $ans [msg_onlydeps "od-own/1.0{ver=1.0}" {Loading requirement: od-lib/1.0}]
+
+# tags already applied to dependency are kept
+setenv_path_var __MODULES_LMTAG od-low/1.0&auto-loaded od-mid/1.0&auto-loaded&foo
+setenv_path_var __MODULES_LMEXTRATAG od-mid/1.0&foo
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+lappend ans [list set __MODULES_LMEXTRATAG od-mid/1.0&foo]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded:od-mid/1.0&foo]
+testouterr_cmd sh {load --only-deps od-other} $ans {}
+# or updated
+set ans [lreplace $ans 3 4 [list set __MODULES_LMEXTRATAG od-mid/1.0&foo&bar] [list set __MODULES_LMTAG od-low/1.0&auto-loaded:od-mid/1.0&foo&bar]]
+testouterr_cmd sh {load --only-deps --tag=bar od-other} $ans {}
+unsetenv_path_var __MODULES_LMEXTRATAG
+
+# so it stays loaded when a module that also requires it is unloaded
+setenv_path_var __MODULES_LMTAG od-low/1.0&auto-loaded
+set ans [list]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+testouterr_cmd sh {unload od-other} $ans {}
+unset_loaded
+
+
+# several modules, sequence is stopped at first error on abort behavior
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /mid:/low]
+setenv_var MODULES_ABORT_ON_ERROR load
+testouterr_cmd sh {load --only-deps od-other od-break od-app} ERR "[msg_onlydeps od-other/1.0 {Loading requirement: od-low/1.0 od-mid/1.0}]\n\n[msg_onlydeps_err od-break/1.0 Load $err_evalabort]"
+testouterr_cmd sh {load --only-deps od-missing od-app} ERR [err_unablelocate od-missing]
+setenv_var MODULES_ABORT_ON_ERROR {}
+
+#
+# module itself is already loaded
+#
+
+# along with a module that depends on it
+setenv_loaded_module [list od-lib/1.0 od-low/1.0 od-mid/1.0 od-app/1.0 od-dep/1.0] [list $mp/od-lib/1.0 $mp/od-low/1.0 $mp/od-mid/1.0 $mp/od-app/1.0 $mp/od-dep/1.0] [list od-lib/1.0 od-low/1.0 od-mid/1.0 od-app/1.0]
+setenv_path_var __MODULES_LMPREREQ od-mid/1.0&od-low od-app/1.0&od-lib/1.0&od-mid od-dep/1.0&od-app/1.0
+setenv_path_var __MODULES_LMCONFLICT od-app/1.0&od-app
+setenv_var OD_USER app
+setenv_path_var OD_PATH /mid /low /lib1 /app
+
+set ans [list]
+lappend ans [list unset __MODULES_LMCONFLICT]
+lappend ans [list unset OD_USER]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/1.0 od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/1.0:od-low/1.0:od-mid/1.0]
+lappend ans [list set OD_PATH /mid:/low:/lib1]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+testouterr_cmd sh {load --only-deps od-app/1.0} $ans [msg_onlydeps od-app/1.0 {Unloading dependent: od-dep/1.0}]
+
+# another version of module is loaded: same behavior as a regular load
+set tserr [msg_onlydeps_err od-app/2.0 Load [err_conflict od-app/1.0]]
+testouterr_cmd sh {load --only-deps od-app/2.0} ERR $tserr
+setenv_var MODULES_CONFLICT_UNLOAD 1
+set ans [list]
+lappend ans [list unset __MODULES_LMALTNAME]
+lappend ans [list unset __MODULES_LMCONFLICT]
+lappend ans [list unset OD_USER]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/1.0 od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/1.0:od-low/1.0:od-mid/1.0]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /mid:/low:/lib1]
+testouterr_cmd sh {load --only-deps od-app/2.0} $ans [msg_onlydeps od-app/2.0 {Unloading dependent: od-dep/1.0} {Unloading conflict: od-app/1.0}]
+setenv_var MODULES_CONFLICT_UNLOAD 0
+unset_loaded
+
+# sticky module is only protected if it was loaded beforehand
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0]]
+lappend ans [list unset __MODULES_LMSTICKYRULE]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0]
+lappend ans [list unset __MODULES_LMTAG]
+lappend ans [list set OD_PATH /low]
+testouterr_cmd sh {load --only-deps od-sticky} $ans [msg_onlydeps od-sticky/1.0 {Loading requirement: od-low/1.0}]
+setenv_loaded_module [list od-low/1.0 od-sticky/1.0] [list $mp/od-low/1.0 $mp/od-sticky/1.0] [list od-low/1.0]
+setenv_path_var __MODULES_LMPREREQ od-sticky/1.0&od-low
+setenv_path_var __MODULES_LMTAG od-low/1.0&auto-loaded od-sticky/1.0&sticky
+testouterr_cmd sh {load --only-deps od-sticky} ERR [msg_onlydeps_err {od-sticky/1.0 <S>} Unload $err_stickyunload]
+unset_loaded
+
+
+#
+# messages of the evaluations made to load dependencies: module emits a warning,
+# conflicts with a loaded module and one of its dependencies is already loaded
+#
+
+setenv_var MODULES_CONFLICT_UNLOAD 1
+setenv_loaded_module [list od-low/1.0 od-mid/1.0 od-other/1.0] [list $mp/od-low/1.0 $mp/od-mid/1.0 $mp/od-other/1.0] [list od-low/1.0 od-mid/1.0]
+setenv_path_var __MODULES_LMPREREQ od-mid/1.0&od-low od-other/1.0&od-mid
+setenv_path_var OD_PATH /mid /low
+
+set ans [list]
+lappend ans [list unset __MODULES_LMALTNAME]
+lappend ans [list unset __MODULES_LMCONFLICT]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0 od-lib/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0:od-lib/1.0]
+lappend ans [list set __MODULES_LMEXTRATAG od-lib/1.0&foo:od-mid/1.0&foo]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded:od-lib/1.0&foo:od-mid/1.0&foo]
+lappend ans [list set OD_PATH /lib1:/mid:/low]
+
+set msg_msgload [msg_load od-msg/1.0 "$warn_msgs: message on load"]
+set msg_msgunload [msg_unload od-msg/1.0 "$warn_msgs: message on unload"]
+set msg_sumup [msg_onlydeps od-msg/1.0 {Unloading conflict: od-other/1.0} {Loading requirement: od-lib/1.0}]
+
+testouterr_cmd sh {load --only-deps --tag=foo od-msg} $ans "$msg_msgload\n\n$msg_msgunload\n\n$msg_sumup"
+
+# each evaluation is reported on verbose mode
+setenv_var MODULES_VERBOSITY verbose
+set tserr "[msg_unload od-other/1.0]
+[msg_load {od-lib/1.0 <aL>}]
+
+$msg_msgload
+
+[msg_tag {od-lib/1.0 <foo>}]
+[msg_tag {od-mid/1.0 <foo>}]
+
+$msg_msgunload
+
+$msg_sumup"
+testouterr_cmd sh {load --only-deps --tag=foo od-msg} $ans $tserr
+unsetenv_var MODULES_VERBOSITY
+setenv_var MODULES_CONFLICT_UNLOAD 0
+unset_loaded
+
+
+#
+# module specification kinds
+#
+
+testouterr_cmd sh {load --only-deps od-app@1.0:1.5} $ans_app $tserr_app
+
+set ans_other [list]
+lappend ans_other [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans_other [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans_other [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans_other [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+lappend ans_other [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans_other [list set OD_PATH /mid:/low]
+testouterr_cmd sh "load --only-deps $mp/od-other/1.0" $ans_other [msg_onlydeps $mp/od-other/1.0 {Loading requirement: od-low/1.0 od-mid/1.0}]
+
+# loaded module which is not in an enabled modulepath
+set_loaded {od-low/1.0 od-mid/1.0 od-other/1.0} {od-low/1.0 od-mid/1.0} {od-mid/1.0&od-low od-other/1.0&od-mid} {/mid /low}
+setenv_path_var MODULEPATH $mpextra
+set ans_unl [list]
+lappend ans_unl [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans_unl [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans_unl [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+lappend ans_unl [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+testouterr_cmd sh {load --only-deps od-other/1.0} $ans_unl {}
+setenv_path_var MODULEPATH $mp
+
+# mix of module to unload and module whose dependencies are to load
+testouterr_cmd sh {ml -od-other --only-deps od-app/1.0} $ans_app "[msg_unload od-other/1.0 {Unloading useless requirement: od-mid/1.0 od-low/1.0}]\n\n$tserr_app"
+unset_loaded
+
+# modules are processed in sequence: module loaded as a dependency of the first
+# one is unloaded as it is specified afterward
+testouterr_cmd sh {load --only-deps od-dep od-app/1.0} $ans_app [msg_onlydeps od-dep/1.0 {Loading requirement: od-lib/1.0 od-low/1.0 od-mid/1.0 od-app/1.0}]
+
+# forbidden module
+setenv_var MODULERCFILE $modpath.5/onlydeps/forbidrc
+testouterr_cmd sh {load --only-deps od-other} ERR [err_accessdenied od-other/1.0]
+testouterr_cmd sh {try-load --only-deps od-other} OK {}
+unsetenv_var MODULERCFILE
+
+
+#
+# another variant of module is loaded
+#
+
+set_loaded {od-lib/1.0 od-own/1.0} {od-lib/1.0} od-own/1.0&od-lib/1.0 /lib1
+setenv_path_var __MODULES_LMVARIANT od-own/1.0&ver|1.0|0|0
+testouterr_cmd sh {load --only-deps od-own ver=2.0} ERR [msg_onlydeps_err od-own/1.0{ver=2.0} Load "$error_msgs: Variant {ver=1.0} is already loaded"]
+setenv_var MODULES_CONFLICT_UNLOAD 1
+set ans [list]
+lappend ans [list unset __MODULES_LMVARIANT]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0 od-lib/2.0]]
+lappend ans [list unset OD_UNSET]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0 od-lib/2.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0:od-lib/2.0]
+lappend ans [list unset OD_ROOT]
+lappend ans [list set OD_LEAK 1]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /lib2:/mid:/low]
+testouterr_cmd sh {load --only-deps od-own ver=2.0} $ans [msg_onlydeps od-own/1.0{ver=2.0} {Unloading conflict: od-own/1.0{ver=1.0}} {Loading requirement: od-low/1.0 od-mid/1.0 od-lib/2.0} {Unloading useless requirement: od-lib/1.0}]
+setenv_var MODULES_CONFLICT_UNLOAD 0
+unsetenv_path_var __MODULES_LMVARIANT
+unset_loaded
+
+
+#
+# loaded module depends on module
+#
+
+# not unloaded if automated module handling is disabled
+set_loaded {od-lib/1.0 od-low/1.0 od-mid/1.0 od-app/1.0 od-dep/1.0} {od-lib/1.0 od-low/1.0 od-mid/1.0 od-app/1.0} {od-mid/1.0&od-low od-app/1.0&od-lib/1.0&od-mid od-dep/1.0&od-app/1.0} {/mid /low /lib1 /app}
+setenv_var MODULES_AUTO_HANDLING 0
+testouterr_cmd sh {load --only-deps od-app/1.0} ERR [msg_onlydeps_err {od-app/1.0 <aL>} Unload [err_prerequn od-dep/1.0]]
+setenv_var MODULES_AUTO_HANDLING 1
+unset_loaded
+
+# unloaded even if its requirement was not satisfied beforehand
+set_loaded od-dep/1.0 {} od-dep/1.0&od-app/1.0 {}
+testouterr_cmd sh {load --only-deps od-app/1.0} $ans_app [msg_onlydeps od-app/1.0 {Unloading dependent: od-dep/1.0 od-dep/1.0} {Loading requirement: od-lib/1.0 od-low/1.0 od-mid/1.0} {Reloading dependent: od-dep/1.0}]
+unset_loaded
+
+
+#
+# only the first loaded alternative of a requirement becomes asked by user
+#
+
+set_loaded {od-lib/1.0 od-lib/2.0 od-low/1.0 od-other/1.0} {od-lib/1.0 od-lib/2.0 od-low/1.0} od-other/1.0&od-lib/1.0&od-lib/2.0&od-low {/low /lib2 /lib1}
+set ans [list]
+lappend ans [list unset __MODULES_LMALTNAME]
+lappend ans [list set __MODULES_LMPREREQ od-other/1.0&od-lib/1.0&od-lib/2.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/1.0 od-lib/2.0 od-low/1.0 od-other/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/1.0:od-lib/2.0:od-low/1.0:od-other/1.0]
+lappend ans [list set __MODULES_LMTAG od-lib/1.0&auto-loaded:od-low/1.0&auto-loaded]
+testouterr_cmd sh {load --only-deps od-any} $ans {}
+unset_loaded
+
+
+#
+# force option
+#
+
+set tserr [msg_load od-fail/1.0 [err_unablelocate od-missing] [err_reqlof od-missing]]
+append tserr "\n\n[msg_onlydeps od-fail/1.0 {Loading requirement: od-lib/1.0}]"
+set ans [list]
+lappend ans [list unset __MODULES_LMALTNAME]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list set _LMFILES_ [lmfiles od-lib/1.0]]
+lappend ans [list set LOADEDMODULES od-lib/1.0]
+lappend ans [list unset OD_ROOT]
+lappend ans [list unset __MODULES_LMTAG]
+lappend ans [list set OD_PATH /lib1]
+lappend ans [list ERR]
+testouterr_cmd sh {load --force --only-deps od-fail} $ans $tserr
+
+set_loaded {od-low/1.0 od-sticky/1.0} od-low/1.0 od-sticky/1.0&od-low /low
+setenv_path_var __MODULES_LMTAG od-low/1.0&auto-loaded od-sticky/1.0&sticky
+set ans [list]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0]
+lappend ans [list unset __MODULES_LMTAG]
+testouterr_cmd sh {load --force --only-deps od-sticky} $ans [msg_unload {od-sticky/1.0 <S>} $err_stickyunloadf]
+unset_loaded
+
+# super-sticky module can only be unloaded if it was not loaded beforehand
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0]]
+lappend ans [list unset __MODULES_LMSTICKYRULE]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0]
+lappend ans [list unset __MODULES_LMTAG]
+lappend ans [list set OD_PATH /low]
+testouterr_cmd sh {load --only-deps od-supsticky} $ans [msg_onlydeps od-supsticky/1.0 {Loading requirement: od-low/1.0}]
+set_loaded {od-low/1.0 od-supsticky/1.0} od-low/1.0 od-supsticky/1.0&od-low /low
+setenv_path_var __MODULES_LMTAG od-low/1.0&auto-loaded od-supsticky/1.0&super-sticky
+set tserr [msg_onlydeps_err {od-supsticky/1.0 <sS>} Unload $err_superstickyunload]
+testouterr_cmd sh {load --only-deps od-supsticky} ERR $tserr
+testouterr_cmd sh {load --force --only-deps od-supsticky} ERR $tserr
+unset_loaded
+
+
+#
+# failed unload among several modules
+#
+
+set tserr "[msg_onlydeps od-other/1.0 {Loading requirement: od-low/1.0 od-mid/1.0}]\n\n[msg_onlydeps_err od-failun/1.0 Unload $err_evalabort]"
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set OD_PATH /mid:/low]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list ERR]
+testouterr_cmd sh {load --only-deps od-other od-failun} $ans $tserr
+# dependencies loaded beforehand are withdrawn on abort behavior
+setenv_var MODULES_ABORT_ON_ERROR load
+testouterr_cmd sh {load --only-deps od-other od-failun od-app} ERR $tserr
+setenv_var MODULES_ABORT_ON_ERROR {}
+
+
+#
+# hidden-loaded tag set by user on dependencies
+#
+
+proc test_reload_hidden {tag extratag ans} {
+    set_loaded {od-low/1.0 od-mid/1.0} od-low/1.0 od-mid/1.0&od-low {/mid /low}
+    eval setenv_path_var __MODULES_LMTAG $tag
+    if {$extratag ne {}} {
+        setenv_path_var __MODULES_LMEXTRATAG $extratag
+    }
+    testouterr_cmd sh reload $ans {}
+    unsetenv_path_var __MODULES_LMEXTRATAG
+    unset_loaded
+}
+
+# recorded as an extra tag, thus kept when module is reloaded
+set ans [lrange $ans_other 0 3]
+lappend ans [list set __MODULES_LMEXTRATAG od-mid/1.0&hidden-loaded]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded:od-mid/1.0&hidden-loaded]
+lappend ans [list set OD_PATH /mid:/low]
+testouterr_cmd sh {load --only-deps --tag=hidden-loaded od-other} $ans [msg_onlydeps od-other/1.0 {Loading requirement: od-low/1.0 od-mid/1.0}]
+test_reload_hidden {od-low/1.0&auto-loaded od-mid/1.0&hidden-loaded} od-mid/1.0&hidden-loaded $ans
+
+# known limitation: when auto loaded modules are hidden, dependency already has
+# this tag so it is not recorded as an extra tag. dependency is hidden but the
+# tag is lost when module is reloaded
+setenv_var MODULES_HIDE_AUTO_LOADED 1
+set ans [lreplace $ans_other 4 4 [list set __MODULES_LMTAG od-low/1.0&auto-loaded&hidden-loaded:od-mid/1.0&hidden-loaded]]
+testouterr_cmd sh {load --only-deps --tag=hidden-loaded od-other} $ans {}
+set ans [lreplace $ans_other 4 4 [list set __MODULES_LMTAG od-low/1.0&auto-loaded&hidden-loaded]]
+test_reload_hidden {od-low/1.0&auto-loaded&hidden-loaded od-mid/1.0&hidden-loaded} {} $ans
+setenv_var MODULES_HIDE_AUTO_LOADED 0
+
+
+#
+# changes made by module that are not restored when it is unloaded
+#
+
+# alias and function are unset, working directory is changed, code sent to
+# stdout and commands are executed on each evaluation
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0]]
+lappend ans [list unset __MODULES_LMREFRESH]
+lappend ans [list unset __MODULES_LMPREREQ]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0]
+lappend ans [list unset __MODULES_LMTAG]
+lappend ans [list set OD_PATH /low]
+lappend ans [list unalias odalias]
+lappend ans [list out {unset -f odfunc 2>/dev/null || true;}]
+lappend ans [list chdir /]
+lappend ans [list out {echo odstdout;}]
+lappend ans [list out {echo odstdout;}]
+testouterr_cmd sh {load --only-deps od-side} $ans "odsystem\nodsystem\n[msg_onlydeps od-side/1.0 {Loading requirement: od-low/1.0}]"
+
+
+#
+# contexts where option is not supported
+#
+
+testouterr_cmd sh {avail --only-deps od-app} ERR [err_unsupportedopt --only-deps avail]
+testouterr_cmd sh {switch --only-deps od-app} ERR [err_unsupportedopt --only-deps switch]
+testouterr_cmd sh {unload --only-deps od-app} ERR [err_unsupportedopt --only-deps unload]
+testouterr_cmd sh {ml --only-deps} ERR [err_unsupportedopt --only-deps list]
+
+set tserr [msg_load od-mod/1.0 [msg_moderr {Unsupported option '--only-deps' on load sub-command} {module load --only-deps od-app} $mp/od-mod/1.0 2]]
+testouterr_cmd sh {load od-mod} ERR $tserr
+
+# but script sourced by user may use it
+set ans [list]
+lappend ans [list set __MODULES_LMALTNAME [altnames od-low/1.0 od-mid/1.0]]
+lappend ans [list set __MODULES_LMPREREQ od-mid/1.0&od-low]
+lappend ans [list set _LMFILES_ [lmfiles od-low/1.0 od-mid/1.0]]
+lappend ans [list set LOADEDMODULES od-low/1.0:od-mid/1.0]
+lappend ans [list set __MODULES_LMTAG od-low/1.0&auto-loaded]
+lappend ans [list set OD_PATH /mid:/low]
+testouterr_cmd sh "source $modpath.5/onlydeps/sourced" $ans [msg_onlydeps od-other/1.0 {Loading requirement: od-low/1.0 od-mid/1.0}]
+
+
+#
+#  Cleanup
+#
+
+unset mp mpextra ans ans_app tserr tserr_app
+unset msg_msgload msg_msgunload msg_sumup
+unset ans_other ans_unl
+rename msg_onlydeps {}
+rename msg_onlydeps_err {}
+rename lmfiles {}
+rename altnames {}
+rename set_loaded {}
+rename test_reload_hidden {}
+rename unset_loaded {}
+
+reset_test_env

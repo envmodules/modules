@@ -1,0 +1,6 @@
+#%Module
+depends-on od-low
+if {[info exists env(OD_ROOT)]} {
+   setenv OD_LEAK 1
+}
+prepend-path OD_PATH /mid

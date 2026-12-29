@@ -1,0 +1,8 @@
+#%Module
+variant ver 1.0 2.0
+setenv OD_ROOT /own
+unsetenv OD_UNSET
+depends-on od-mid
+if {[is-loaded od-mid]} {
+   depends-on od-lib/[getvariant ver]
+}

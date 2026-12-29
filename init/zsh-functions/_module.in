@@ -148,6 +148,14 @@ _@ZSHCOMPCMD@() {
       '--no-auto[Disable automated module handling mode]'
       '(-f --force)'{-f,--force}'[By-pass dependency consistency]'
       '(-i --icase)'{-i,--icase}'[Case insensitive match]'
+      '--only-deps[Load dependencies of module but not module itself]'
+      '--tag=[Apply tag to loading module]'
+   )
+   local -a switch_opts; switch_opts=(
+      '--auto[Enable automated module handling mode]'
+      '--no-auto[Disable automated module handling mode]'
+      '(-f --force)'{-f,--force}'[By-pass dependency consistency]'
+      '(-i --icase)'{-i,--icase}'[Case insensitive match]'
       '--tag=[Apply tag to loading module]'
    )
    local -a ml_opts
@@ -410,7 +418,7 @@ _@ZSHCOMPCMD@() {
                ;;
             (switch|swap)
                _arguments \
-                  $load_opts \
+                  $switch_opts \
                   '1:loaded modulefile:_module_loaded_mods' \
                   "2:modulefile:{_module_notloaded_mods $cur}" && ret=0
                ;;

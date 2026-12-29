@@ -1,0 +1,5 @@
+#%Module
+depends-on od-lib/1.0
+if {[module-info mode unload]} {
+   break
+}

@@ -217,7 +217,7 @@ def _envmodule_complete [buffer: string] {
          (do $opts '@comp_unload_opts@') ++ (_envmodule_loaded)
       }
       'switch' | 'swap' => {
-         [(do $opts '@comp_load_opts@') (_envmodule_loaded)
+         [(do $opts '@comp_switch_opts@') (_envmodule_loaded)
             (_envmodule_not_yet_loaded $cur)] | flatten
       }
       'unuse' | 'is-used' => {

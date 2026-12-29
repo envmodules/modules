@@ -146,6 +146,7 @@ proc parseModuleCommandArgs {topcall cmd ignerr ml_spec args} {
    set dump_state 0
    set addpath_pos prepend
    set not_req 0
+   set only_deps 0
    set tag_list {}
    set otherargs {}
 
@@ -288,6 +289,16 @@ proc parseModuleCommandArgs {topcall cmd ignerr ml_spec args} {
                   knerror "Unsupported option '$arg' on $cmd sub-command"
                }
             }
+            --only-deps {
+               # not supported within modulefile: only a command from user or
+               # from a script user sources may ask for it
+               if {$cmd in [list load try-load load-any] && ($topcall ||\
+                  [isTopEvaluation])} {
+                  set only_deps 1
+               } elseif {!$ignerr} {
+                  knerror "Unsupported option '$arg' on $cmd sub-command"
+               }
+            }
             --output {
                knerror "Missing value for '$arg' option"
             }
@@ -363,10 +374,11 @@ proc parseModuleCommandArgs {topcall cmd ignerr ml_spec args} {
    reportDebug "(show_oneperline=$show_oneperline, show_mtime=$show_mtime,\
       show_filter=$show_filter, search_filter=$search_filter,\
       search_match=$search_match, dump_state=$dump_state,\
-      addpath_pos=$addpath_pos, not_req=$not_req, tag_list=$tag_list,\
-      otherargs=$otherargs)"
+      addpath_pos=$addpath_pos, not_req=$not_req, only_deps=$only_deps,\
+      tag_list=$tag_list, otherargs=$otherargs)"
    return [list $show_oneperline $show_mtime $show_filter $search_filter\
-      $search_match $dump_state $addpath_pos $not_req $tag_list $otherargs]
+      $search_match $dump_state $addpath_pos $not_req $only_deps $tag_list\
+      $otherargs]
 }
 
 proc checkModuleCommandNbArgs {topcall command nb_args} {
@@ -408,9 +420,9 @@ proc checkModuleCommandNbArgs {topcall command nb_args} {
 }
 
 # define module sub-command procedure to launch and its associated options
-proc formatModuleCommand {topcall command mode tag_list addpath_pos\
-   show_oneperline show_mtime show_filter search_filter search_match\
-   dump_state parsed_args} {
+proc formatModuleCommand {topcall command mode only_deps tag_list\
+   addpath_pos show_oneperline show_mtime show_filter search_filter\
+   search_match dump_state parsed_args} {
    set cmd_proc_name cmdModule[switch -- $command {
       load - try-load - load-any {
          return -level 0 IntLoad
@@ -448,7 +460,7 @@ proc formatModuleCommand {topcall command mode tag_list addpath_pos\
 
    set cmd_opts [switch -- $command {
       load - try-load - load-any {
-         list $topcall $command $mode $tag_list
+         list $topcall $command $mode $only_deps $tag_list
       }
       unload {
          list $mode
@@ -543,7 +555,7 @@ proc moduleTop {command args} {
    # module sub-command (exclude them from arg list)
    lassign [parseModuleCommandArgs 1 $command 0 0 {*}$args] show_oneperline\
       show_mtime show_filter search_filter search_match dump_state\
-      addpath_pos not_req tag_list parsed_args
+      addpath_pos not_req only_deps tag_list parsed_args
 
    checkModuleCommandNbArgs 1 $command [llength $parsed_args]
 
@@ -551,9 +563,9 @@ proc moduleTop {command args} {
    # Find and execute any global rc file found
    runModulerc
 
-   {*}[formatModuleCommand 1 $command load $tag_list $addpath_pos\
-      $show_oneperline $show_mtime $show_filter $search_filter $search_match\
-      $dump_state $parsed_args]
+   {*}[formatModuleCommand 1 $command load $only_deps $tag_list\
+      $addpath_pos $show_oneperline $show_mtime $show_filter $search_filter\
+      $search_match $dump_state $parsed_args]
 
    lpopState commandname
    lpopState always_read_full_file
@@ -575,7 +587,7 @@ proc ml {args} {
    # without them in the way
    lassign [parseModuleCommandArgs 1 ml 1 0 {*}$args] show_oneperline\
       show_mtime show_filter search_filter search_match dump_state\
-      addpath_pos not_req tag_list fargs
+      addpath_pos not_req only_deps tag_list fargs
 
    # determine if first argument is a known module sub-command
    lassign [parseModuleCommandName [resolveSubcmdAlias [lindex $fargs 0]]\
@@ -610,7 +622,7 @@ proc ml {args} {
       # parsing to raise error if some arg are not allowed on unload/load cmd
       lassign [parseModuleCommandArgs 1 load 0 1 {*}$args] show_oneperline\
          show_mtime show_filter search_filter search_match dump_state\
-         addpath_pos not_req tag_list fargs
+         addpath_pos not_req only_deps tag_list fargs
 
       # split result to get list of mods to unload and mods to load
       lassign $fargs modunlist modlolist
@@ -629,7 +641,11 @@ proc ml {args} {
       }
       # then load other modules unless unload phase failed and abort mode
       if {(!$ret || ![commandAbortOnError]) && [llength $modlolist]} {
-         set ret [cmdModuleLoad load 1 0 0 $tag_list {} {*}$modlolist]
+         if {$only_deps} {
+            set ret [cmdModuleLoadOnlyDeps 0 0 $tag_list {*}$modlolist]
+         } else {
+            set ret [cmdModuleLoad load 1 0 0 $tag_list {} {*}$modlolist]
+         }
       }
 
       # rollback changes if abort mode and any load or unload failed
@@ -845,7 +861,8 @@ if {[catch {
                set term_width_arg -w
             }
             -t - --terse - -l - --long - --default - -L - --latest - -S -\
-            --starts-with - -C - --contains - -j - --json - --output=* {
+            --starts-with - -C - --contains - -j - --json - --output=* -\
+            --only-deps {
                # command-specific switches that can for compatibility be
                # passed before the command name, so add them to a specific
                # arg list to ensure command name as first position argument

@@ -998,7 +998,7 @@ proc cmdModuleSource {mode args} {
 # Intermediate procedure between module and cmdModuleLoad/prereq
 # Adapt options and arguments depending on context to call cmdModuleLoad or
 # one of the prereq procedures
-proc cmdModuleIntLoad {topcall command mode tag_list args} {
+proc cmdModuleIntLoad {topcall command mode only_deps tag_list args} {
    # ignore flag used in collection to track non-user asked state
    lrem args --notuasked
    # no error raised on empty argument list to cope with initadd command that
@@ -1014,7 +1014,12 @@ proc cmdModuleIntLoad {topcall command mode tag_list args} {
       # is eval a regular attempt or a try (silence not found error)
       set tryload [expr {$command in {try-load load-any}}]
       set loadany [expr {$command eq {load-any}}]
-      set ret [cmdModuleLoad load 1 $tryload $loadany $tag_list {} {*}$args]
+      if {$only_deps} {
+         set ret [cmdModuleLoadOnlyDeps $tryload $loadany $tag_list {*}$args]
+      } else {
+         set ret [cmdModuleLoad load 1 $tryload $loadany $tag_list {}\
+            {*}$args]
+      }
    } elseif {$mode eq {load}} {
       # auto load is inhibited if currently in DepRe context only register
       # requirement
@@ -1052,10 +1057,12 @@ proc cmdModuleIntLoad {topcall command mode tag_list args} {
       }
    # mods unload is handled via UReqUn mechanism when auto enabled (unless if
    # implicit_requirement has been inhibited) also unloads are triggered by
-   # ongoing reload, purge, restore, reset, stash or stashpop cmds
+   # ongoing reload, purge, restore, reset, stash or stashpop cmds. mods are
+   # kept when only loading dependencies
    } elseif {(![getConf auto_handling] || [getState inhibit_req_record] eq\
       [currentState evalid]) && [aboveCommandName] ni [list purge reload\
-      restore reset stash stashpop]} {
+      restore reset stash stashpop] && ![isStateDefined\
+      unloading_only_deps]} {
       # on unload mode, unload mods in reverse order, if loaded prior this
       # mod, if not user asked and not required by other loaded mods
       set modlist [getEnvLoadedModulePropertyParsedList name]
@@ -1416,6 +1423,100 @@ proc cmdModuleLoad {context uasked tryload loadany tag_list modulepath_list\
    # raise error if no module has been loaded or has produced an error during
    # its load attempt in case of top-level load-any sub-command
    if {!$ret && !$one_mod_loaded && $context eq {load} && $loadany} {
+      knerror "No module has been loaded"
+   }
+
+   return $ret
+}
+
+# Load the dependencies of modules but not modules themselves: each module is
+# loaded, then unloaded once the modules it directly requires are considered
+# asked by user in order to keep them loaded.
+proc cmdModuleLoadOnlyDeps {tryload loadany tag_list args} {
+   set ret 0
+   set one_mod_done 0
+
+   foreach mod $args {
+      # resolve module like done when loading it
+      set modfile {}
+      if {[getCmpSpecFromVersSpec $mod] eq {eq}} {
+         lassign [getPathToModule $mod {} 0 exact] modfile modname modnamevr
+      }
+      if {$modfile eq {}} {
+         lassign [getPathToModule $mod {} 0] modfile modname modnamevr
+      }
+      # let load attempt report that module is not found, if it has to
+      if {$modfile eq {}} {
+         if {[cmdModuleLoad load 1 $tryload 0 {} {} $mod]} {
+            set ret 1
+            if {[commandAbortOnError]} {
+               break
+            }
+         }
+         continue
+      }
+      set already_loaded [expr {[getLoadedMatchingName $modnamevr] ne {}}]
+
+      # record sumup messages from underlying load/unload actions under the
+      # same message record id. this id is specific to each module argument as
+      # a failed evaluation is not attempted again under the same id
+      set msgrecid onlydeps-[incr mod_idx]-$mod-[depthState modulename]
+      pushMsgRecordId $msgrecid
+      registerModuleDesignation $msgrecid $modname [getVariantList\
+         $modnamevr 7 0 1] {}
+      pushSettings
+
+      set mod_ret [cmdModuleLoad load 1 $tryload 0 {} {} $mod]
+      if {$mod_ret} {
+         reportError "Load of [getModuleDesignation $msgrecid] failed"
+      } else {
+         set loadedmod [getLoadedMatchingName $modnamevr]
+         registerModuleDesignation $msgrecid $loadedmod [getVariantList\
+            $loadedmod 7] {}
+         setDirectRequirementAsUserAsked $loadedmod $tag_list
+
+         # stickiness only protects a module that was loaded beforehand
+         if {!$already_loaded} {
+            lappendState reloading_sticky $loadedmod
+            lappendState reloading_supersticky $loadedmod
+         }
+         setState unloading_only_deps 1
+         set mod_ret [cmdModuleUnload unload match 1 s 0 $loadedmod]
+         unsetState unloading_only_deps
+         if {!$already_loaded} {
+            lpopState reloading_sticky
+            lpopState reloading_supersticky
+         }
+
+         if {$mod_ret} {
+            reportError "Unload of [getModuleDesignation $msgrecid] failed"
+            restoreSettings
+            if {[commandAbortOnError]} {
+               flushEnvSettings
+            }
+         } else {
+            set one_mod_done 1
+            reportModuleEval
+         }
+      }
+
+      popSettings
+      reportMsgRecord "Loading dependencies of [getModuleDesignation\
+         $msgrecid {} 2]"
+      popMsgRecordId
+
+      if {$mod_ret} {
+         set ret 1
+         if {[commandAbortOnError]} {
+            break
+         }
+      }
+      if {$loadany && $one_mod_done} {
+         break
+      }
+   }
+
+   if {!$ret && !$one_mod_done && $loadany} {
       knerror "No module has been loaded"
    }
 
@@ -2778,12 +2879,17 @@ proc cmdModuleTag {unset_extra uasked tag_list args} {
 
          # ensure auto-loaded tag is not preserved if not part of target tags
          if {$unset_extra && {auto-loaded} ni $tag_list} {
+            # module was hidden for being auto-loaded if option is enabled
+            if {[getConf hide_auto_loaded] && {hidden-loaded} ni $tag_list\
+               && [isModuleTagged $modname auto-loaded 1]} {
+               unsetModuleAndVariantsTag $modname $modnamevr hidden-loaded
+            }
             unsetModuleAndVariantsTag $modname $modnamevr auto-loaded
          }
 
          # record new tags as extra tag excluding tags relative to the way
-         # module is loaded (auto, keep)
-         lassign [getDiffBetweenList $diff_list [list auto-loaded\
+         # module is loaded (loaded, auto, keep)
+         lassign [getDiffBetweenList $diff_list [list loaded auto-loaded\
             keep-loaded]] extradiff_list
          setModuleAndVariantsTag $modname $modnamevr {*}$diff_list
          if {[llength $extradiff_list]} {

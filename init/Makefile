@@ -137,7 +137,8 @@ endif
 comp_cmds := add add-any apropos aliases avail append-path cachebuild cacheclear clear config delete describe disable display edit exec-cmd help is-loaded is-saved is-used is-avail info-loaded keyword lint list load load-any mod-to-sh path paths purge prepend-path refresh reload reset restore rm remove remove-path save savelist saveshow saverm search show sh-to-mod source spider stash stashclear stashlist stashpop stashrm stashshow state swap switch test try-add try-load unload unuse update use whatis
 comp_long_opts := --debug --dumpname --help --silent --trace --verbose --version --paginate --no-pager --color --color= --width --width= --ignore-cache --ignore-user-rc --no-modulepath-ignore --timer --redirect --no-redirect
 comp_opts := -D -h -s -T -v -V -p -P -w $(comp_long_opts)
-comp_load_opts := --auto --no-auto --force -f --icase -i --tag --tag=
+comp_load_opts := --auto --no-auto --force -f --icase -i --only-deps --tag --tag=
+comp_switch_opts := --auto --no-auto --force -f --icase -i --tag --tag=
 comp_unload_opts := --auto --no-auto --force -f --icase -i
 comp_list_opts := -a -C -j -l -o -S -t --all --contains --json --long --output --output= --starts-with --terse
 comp_savelist_opts := -a -C -j -l -S -t --all --contains --json --long --starts-with --terse
@@ -178,6 +179,7 @@ sed -e 's|@prefix@|$(prefix)|g' \
 	-e 's|@comp_long_opts@|$(comp_long_opts)|g' \
 	-e 's|@comp_opts@|$(comp_opts)|g' \
 	-e 's|@comp_load_opts@|$(comp_load_opts)|g' \
+	-e 's|@comp_switch_opts@|$(comp_switch_opts)|g' \
 	-e 's|@comp_unload_opts@|$(comp_unload_opts)|g' \
 	-e 's|@comp_list_opts@|$(comp_list_opts)|g' \
 	-e 's|@comp_savelist_opts@|$(comp_savelist_opts)|g' \
