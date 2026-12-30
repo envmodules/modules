@@ -105,6 +105,7 @@ switch -- $os_name {
         regsub -all {;} $u_version {\\\;} u_version
     }
 }
+regsub -all { } $u_sysname {\\\ } u_sysname
 regsub -all { } $u_version {\\\ } u_version
 regsub -all {\(} $u_version {\\\\\(} u_version
 regsub -all {\)} $u_version {\\\\\)} u_version

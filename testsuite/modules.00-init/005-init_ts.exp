@@ -45,8 +45,14 @@ if {[file type /bin/sh] eq {link}} {
    set sh_kind sh
 }
 
-# extract and format os name
-set os_name [string tolower [lindex [split $tcl_platform(os) _] 0]]
+# extract and format os name, Tcl 9.1 states a Windows NT system on MSYS2
+# whereas it is built there as a Unix program
+if {$tcl_platform(os) eq {Windows NT} && $tcl_platform(platform) eq {unix}} {
+   set os_name [exec uname -s]
+} else {
+   set os_name $tcl_platform(os)
+}
+set os_name [string tolower [lindex [split $os_name _] 0]]
 
 # get current terminal width
 proc getTtyCols {} {
