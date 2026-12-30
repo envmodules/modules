@@ -1183,6 +1183,12 @@ if {$verbose} {
 unset env(TESTSUITE_ENABLE_SITECONFIG_SOLARIS_STTY)
 unset env(TESTSUITE_ENABLE_SITECONFIG_WINDOWS_MODE)
 
+# simulate MSYS2, where Tcl may report a Windows OS but width of terminal is
+# still obtained with stty
+setenv_var TESTSUITE_ENABLE_SITECONFIG_MSYS2_OS 1
+testouterr_cmd "sh" "avail" "OK" "$ts_sh_small\n\n$ts_key_small"
+unsetenv_var TESTSUITE_ENABLE_SITECONFIG_MSYS2_OS
+
 } elseif {$verbose} {
    send_user "\tSkip some tests as excepted siteconfig file not installed\n"
 }
