@@ -582,7 +582,13 @@ proc initStateTermColumns {} {
    if {$cols == 0} {
       # determine col number from tty capabilities
       # tty info query depends on running OS
-      switch -- $::tcl_platform(os) {
+      set os $::tcl_platform(os)
+      # Tcl may report a Windows NT system on MSYS2, but it is a Unix program
+      # there that requires the regular Unix query
+      if {$os eq {Windows NT} && ![getState is_win]} {
+         set os MSYS2
+      }
+      switch -- $os {
          SunOS {
             catch {regexp {columns = (\d+);} [exec stty] match cols} errMsg
          }

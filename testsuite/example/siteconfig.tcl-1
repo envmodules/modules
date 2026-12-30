@@ -69,7 +69,14 @@ if {[info exists env(TESTSUITE_ENABLE_SITECONFIG_SOLARIS_STTY)]} {
 # fake Windows mode if following environment variable is set
 if {[info exists env(TESTSUITE_ENABLE_SITECONFIG_WINDOWS_MODE)]} {
    set tcl_platform(os) "Windows NT"
+   set tcl_platform(platform) "windows"
    set env(PATH) "$env(TESTSUITEDIR):$env(PATH)"
+}
+
+# fake what Tcl 9.1 reports on MSYS2 if following environment variable is set
+if {[info exists env(TESTSUITE_ENABLE_SITECONFIG_MSYS2_OS)]} {
+   set tcl_platform(os) "Windows NT"
+   set tcl_platform(platform) "unix"
 }
 
 # fake Windows platform if following environment variable is set

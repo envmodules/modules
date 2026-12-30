@@ -287,6 +287,8 @@ Modules 5.8.0 (not yet released)
 * Doc: add :ref:`share-module-logs` cookbook recipe to make logged events
   available to users or to a support team without administrator privileges.
   (fix issue #718)
+* Fix detection of terminal width on MSYS2 with Tcl 9.1, which reports there a
+  *Windows NT* operating system.
 
 
 .. _5.7 release notes:
