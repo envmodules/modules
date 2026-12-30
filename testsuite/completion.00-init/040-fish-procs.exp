@@ -207,12 +207,16 @@ proc completion_fish_read_quiet {{idle_ms 1000}} {
 
    set spawn_id $completion_fish_spawn_id
    set old_timeout $::timeout
-   set ::timeout [expr {$idle_ms / 1000.0}]
+   # fish may take more than 'idle_ms' to start answering on a loaded machine
+   set ::timeout 10
    set buf {}
    set iterations 0
    while {[incr iterations] <= 200} {
       expect {*}[completion_fish_query_responder] \
-         -re {(?s).+} { append buf $expect_out(buffer) } \
+         -re {(?s).+} {
+            append buf $expect_out(buffer)
+            set ::timeout [expr {$idle_ms / 1000.0}]
+         } \
          timeout { break }
    }
    set ::timeout $old_timeout
