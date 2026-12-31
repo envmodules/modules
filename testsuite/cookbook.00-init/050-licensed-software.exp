@@ -1,0 +1,369 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		cookbook.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/31
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, unload, reload, help
+#   Modulefiles:	foo, bar, licenses
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Exercise the 'Integrate licensed software with license
+#			servers and Slurm' cookbook recipe
+#			(doc/source/cookbook/licensed-software.rst): files
+#			shipped in doc/example/licensed-software/ are used
+#			with stand-ins for lmutil and scontrol commands and
+#			for the environment set by Slurm in jobs
+#		}C%
+#
+##############################################################################
+
+set recipe licensed-software
+set recipeexampledir "$cookbookexampledir/$recipe"
+
+if {![file readable $recipeexampledir/licenses.tcl]} {
+   unsupported "cookbook recipe files not found for '$recipe' (this\
+      testsuite requires a full source checkout, not a release tarball)"
+   return
+}
+
+#
+# build the sandbox fixture
+#
+
+set recipedir "$cookbooksandbox/$recipe"
+file delete -force $recipedir
+set recipemodpath $recipedir/modulefiles
+set group [exec id -gn]
+
+# install recipe files, with some of their content changed
+proc install_licensed_files {{submap {}}} {
+   global recipeexampledir recipedir
+   lappend submap /path/to/licenses $recipedir
+   foreach file {licenses.tcl use-license.tcl siteconfig.tcl\
+      check-slurm-licenses modulefiles/foo/1.0 modulefiles/foo/2.0\
+      modulefiles/bar/1.0 modulefiles/licenses} {
+      cookbook_write_file $recipedir/$file [cookbook_read_example_file\
+         $recipeexampledir/$file $submap]
+   }
+}
+
+exec $env(TESTSUITEDIR)/bin/cookbook_setup_licenses $recipedir/bin
+setenv_var COOKBOOK_STUB_LOG $recipedir/lmutil.args
+cookbook_write_file $recipedir/bin/failing {#!/bin/sh
+echo 'Cannot connect to license server'
+exit 1
+}
+cookbook_write_file $recipedir/bin/scontrol {#!/bin/sh
+[ -z "$TS_DECLARE_NONE" ] || exit 0
+printf 'LicenseName=foo\n    Total=10 Used=0 Free=10 Reserved=0 Remote=no\n'
+[ -z "$TS_DECLARE_BAR" ] || printf 'LicenseName=bar@flexdb\n    Total=1\n'
+}
+foreach cmd {failing scontrol} {
+   file attributes $recipedir/bin/$cmd -permissions 0755
+}
+
+# run module command and check that output has or has not the given strings
+proc test_licensed {test modcmd exp {notexp {}}} {
+   global TCLSH MODULECMD
+   catch {exec $TCLSH $MODULECMD sh {*}$modcmd 2>@1} out
+   set is_ok 1
+   foreach str $exp {
+      if {[string first $str $out] == -1} {
+         send_user "MISSING: '$str'\n"
+         set is_ok 0
+      }
+   }
+   foreach str $notexp {
+      if {[string first $str $out] != -1} {
+         send_user "UNEXPECTED: '$str'\n"
+         set is_ok 0
+      }
+   }
+   if {$is_ok} {
+      pass $test
+   } else {
+      send_user "OUTPUT: '$out'\n"
+      fail $test
+   }
+}
+
+# output illustrated in documentation for the given command
+set steps [cookbook_parse_transcript $cookbookdocdir/$recipe.rst\
+   {Usage example}]
+proc get_licensed_doc_output {cmd {skip 0}} {
+   foreach step $::steps {
+      if {[lindex $step 0] eq $cmd && [incr skip -1] < 0} {
+         return [string map [list {\@} @ /path/to/modulefiles\
+            $::recipemodpath] [lindex $step 1]]
+      }
+   }
+   error "command '$cmd' not found in documentation"
+}
+
+setenv_path_var MODULEPATH $recipemodpath
+setenv_var PATH $recipedir/bin:$env(PATH)
+set missfoo {This job did not request the 'foo' Slurm license}
+set missbar {This job did not request the 'bar@flexdb' Slurm license}
+set loadedfoo {LOADEDMODULES='licenses:foo/1.0'}
+set usage {Users of FOO_SOLVER:  (Total of 10 licenses issued;}
+
+# procedures sourced by modulefiles, then provided by siteconfig
+foreach mode {source siteconfig} {
+   install_licensed_files
+   if {$mode eq {siteconfig}} {
+      setenv_var MODULES_SITECONFIG $recipedir/siteconfig.tcl
+      # ensure procedures do not come from there
+      cookbook_write_file $recipedir/use-license.tcl [string map [list\
+         "source $recipedir/licenses.tcl" {error {should not be sourced}}]\
+         [cookbook_read_example_file $recipedir/use-license.tcl {}]]
+   }
+
+   # versions
+   foreach mod {foo/1.0 foo/2.0 bar/1.0} {
+      test_licensed "$mode: load $mod" [list load $mod] [list\
+         "PATH='/path/to/$mod/bin:" "LOADEDMODULES='licenses:$mod'"] {ERROR}
+   }
+
+   # login node
+   file delete $recipedir/lmutil.args
+   test_licensed "$mode: load" {load foo/1.0 bar} [list\
+      {FOO_LICENSE_FILE='27000@lic.example.com'}\
+      {BAR_LICENSE='5053@lic.example.com'}\
+      "SITE_SLURM_LICENSES='[get_licensed_doc_output {echo\
+      $SITE_SLURM_LICENSES}]'" [get_licensed_doc_output {module load foo/1.0\
+      bar}] {alias sbatch-licenses=sbatch\ --licenses=\$SITE_SLURM_LICENSES}\
+      {alias srun-licenses=srun\ --licenses=\$SITE_SLURM_LICENSES}]\
+      [list ERROR WARNING $usage]
+   if {[file exists $recipedir/lmutil.args]} {
+      fail "$mode: load (no query)"
+   } else {
+      pass "$mode: load (no query)"
+   }
+
+   test_licensed "$mode: help" {help foo/1.0} [list [get_licensed_doc_output\
+      {module help foo/1.0}]] {ERROR Copyright}
+   if {[string trim [cookbook_read_example_file $recipedir/lmutil.args {}]]\
+      eq {lmutil lmstat -c 27000@lic.example.com -f FOO_SOLVER}} {
+      pass "$mode: help (query)"
+   } else {
+      fail "$mode: help (query)"
+   }
+   file delete $recipedir/lmutil.args
+
+   # shell started by salloc is not in the job
+   setenv_var SLURM_JOB_ID 1
+   test_licensed "$mode: load in salloc shell" {load foo/1.0} [list\
+      $loadedfoo] {ERROR}
+
+   # job
+   setenv_var SLURMD_NODENAME node1
+   test_licensed "$mode: load without request" {load foo/1.0} [list\
+      [get_licensed_doc_output {module load foo/1.0}]] {LOADEDMODULES=\
+      LICENSE_FILE=}
+   test_licensed "$mode: load without request (product policy)" {load bar}\
+      [list "WARNING: $missbar" LOADEDMODULES='licenses:bar/1.0'] {ERROR}
+   foreach {licenses is_found} {foo 1 foo:2 1 bar:1,foo:2 1 foo|bar 1\
+      foobar 0 bar,xfoo:1 0 foo@srv 0} {
+      setenv_var SLURM_JOB_LICENSES $licenses
+      if {$is_found} {
+         test_licensed "$mode: load with $licenses" {load foo/1.0} [list\
+            $loadedfoo] {ERROR}
+      } else {
+         test_licensed "$mode: load with $licenses" {load foo/1.0} [list\
+            $missfoo "option: --licenses=$licenses,foo\n"] {LOADEDMODULES=}
+      }
+   }
+   setenv_var SLURM_JOB_LICENSES bar@flexdb:3
+   test_licensed "$mode: load with remote license" {load bar}\
+      LOADEDMODULES='licenses:bar/1.0' {WARNING}
+   unsetenv_var SLURM_JOB_LICENSES
+
+   # module already loaded when job was submitted
+   setenv_loaded_module [list licenses foo/1.0 bar/1.0] [list\
+      $recipemodpath/licenses $recipemodpath/foo/1.0 $recipemodpath/bar/1.0]\
+      [list licenses]
+   setenv_var FOO_LICENSE_FILE 27000@lic.example.com
+   setenv_var SITE_SLURM_LICENSES foo,bar@flexdb
+   test_licensed "$mode: load when loaded" {load foo/1.0} {} {ERROR}
+   test_licensed "$mode: purge" {purge} {} {ERROR}
+   test_licensed "$mode: unload" {unload foo/1.0} {{unset FOO_LICENSE_FILE}\
+      SITE_SLURM_LICENSES='bar@flexdb'} {ERROR}
+   unsetenv_loaded_module
+   unsetenv_var FOO_LICENSE_FILE
+   unsetenv_var SITE_SLURM_LICENSES
+
+   # policies
+   install_licensed_files {{site_slurm_check fail} {site_slurm_check warn}}
+   test_licensed "$mode: warn policy" {load foo/1.0} [list\
+      "WARNING: $missfoo" $loadedfoo] {ERROR}
+   install_licensed_files {{site_slurm_check fail} {site_slurm_check off}}
+   test_licensed "$mode: off policy" {load foo/1.0} [list $loadedfoo]\
+      {ERROR WARNING}
+   install_licensed_files {{      slurm foo} {}}
+   test_licensed "$mode: no slurm license" {load foo/1.0} [list $loadedfoo]\
+      {ERROR WARNING SITE_SLURM_LICENSES=}
+   unsetenv_var SLURMD_NODENAME
+   unsetenv_var SLURM_JOB_ID
+
+   # license server queries
+   install_licensed_files
+   test_licensed "$mode: query on load" {load licenses +query_on_load\
+      foo/1.0} [list [get_licensed_doc_output {module load foo/1.0} 1]\
+      $loadedfoo] {ERROR WARNING}
+   setenv_var COOKBOOK_STUB_USED 10
+   test_licensed "$mode: query on load (no token)" {load licenses\
+      +query_on_load foo/1.0} [list "WARNING: No 'foo' license left" $usage\
+      $loadedfoo] {ERROR}
+   unsetenv_var COOKBOOK_STUB_USED
+   setenv_var SITE_LICENSE_QUERY_ON_HELP 0
+   test_licensed "$mode: no query on help" {help foo/1.0} {{Submit jobs\
+      with option: --licenses=foo}} [list ERROR $usage]
+   unsetenv_var SITE_LICENSE_QUERY_ON_HELP
+
+   # both kinds of license server at once
+   test_licensed "$mode: query on load (rlm)" {load licenses +query_on_load\
+      foo/1.0 bar} [list $usage {bar v1.000 available: 7}] {ERROR WARNING}
+   setenv_var COOKBOOK_STUB_USED 10
+   test_licensed "$mode: query on load (rlm, no token)" {load licenses\
+      +query_on_load bar} {{WARNING: No 'bar' license left}\
+      {bar v1.000 available: 0}} {ERROR}
+   setenv_var COOKBOOK_STUB_USED 1
+   test_licensed "$mode: query on load (one token used)" {load licenses\
+      +query_on_load foo/1.0} {{Total of 1 license in use}} {ERROR WARNING}
+   unsetenv_var COOKBOOK_STUB_USED
+   test_licensed "$mode: help (rlm)" {help bar} {{License server:\
+      5053@lic.example.com} {bar v1.000 available: 7}} {ERROR}
+   test_licensed "$mode: variables of variants" {load licenses\
+      -query_on_help} {SITE_LICENSE_QUERY_ON_HELP='0'\
+      SITE_LICENSE_QUERY_ON_LOAD='0'} {ERROR}
+   test_licensed "$mode: help of licenses module" {help licenses} {{\
+      sbatch-licenses  submit} {  srun-licenses    run}\
+      Aliases: Variants: {  query_on_load    report}\
+      {  query_on_help    report}} [list ERROR $usage]
+   install_licensed_files {{{load 0 help 1}} {{load 1 help 0}}}
+   test_licensed "$mode: site query default (load)" {load foo/1.0} [list\
+      $usage {licenses{-query_on_help:+query_on_load}}] {ERROR}
+   test_licensed "$mode: site query default (help)" {help foo/1.0}\
+      {{Submit jobs with}} [list ERROR $usage]
+   install_licensed_files
+
+   # pools
+   install_licensed_files [list {chem } "$group "]
+   test_licensed "$mode: server of group" {load foo/1.0}\
+      {FOO_LICENSE_FILE='27000@lic-chem.example.com'} {ERROR}
+   install_licensed_files [list {default 27000} {nosuchgroup 27000}]
+   set nolicense {No 'foo' license is available for your groups}
+   test_licensed "$mode: no server for user" {load foo/1.0} [list\
+      "ERROR: $nolicense"] {LOADEDMODULES=}
+   test_licensed "$mode: no server for user (help)" {help foo/1.0} [list\
+      $nolicense] {ERROR {License server}}
+
+   # settings
+   install_licensed_files {{      slurm foo
+} {}}
+   test_licensed "$mode: no slurm license (help)" {help foo/1.0} [list\
+      $usage] {ERROR {Submit jobs with}}
+   cookbook_write_file $recipedir/modulefiles/unknown "#%Module
+set product unknown
+source $recipedir/use-license.tcl"
+   test_licensed "$mode: unknown product" {load unknown} {{Product 'unknown'\
+      is not defined in licenses.tcl}} {LOADEDMODULES=}
+   file delete $recipedir/modulefiles/unknown
+   test_licensed "$mode: whatis" {whatis licenses} {{Settings shared by\
+      licensed software}} {ERROR}
+
+   # license server not answering
+   install_licensed_files {{lmutil lmstat} failing}
+   test_licensed "$mode: failed query" {help foo/1.0} {{License server cannot\
+      be queried} {Cannot connect to license server} {Submit jobs with}}\
+      {ERROR}
+   test_licensed "$mode: failed query on load" {load licenses +query_on_load\
+      foo/1.0} [list {License server cannot be queried} $loadedfoo]\
+      {ERROR WARNING}
+   # output that is not recognized
+   install_licensed_files {{timeout 5 lmutil lmstat} {echo some status}}
+   test_licensed "$mode: unknown output" {help foo/1.0}\
+      {{some status -c 27000@lic.example.com}} {ERROR {cannot be queried}}
+   # nothing to report
+   install_licensed_files {{timeout 5 lmutil lmstat} true}
+   test_licensed "$mode: empty output" {load licenses +query_on_load foo/1.0}\
+      [list $loadedfoo] {ERROR WARNING report}
+   # several pools, one of them having tokens left
+   install_licensed_files {{timeout 5 rlmutil rlmstat -avail -c %s -p %f}\
+      {printf "x available: 0\\nx available: 2\\n"}}
+   test_licensed "$mode: several pools" {load licenses +query_on_load bar}\
+      {{x available: 0} {x available: 2}} {ERROR WARNING}
+   install_licensed_files {{      manager flexlm
+} {}}
+   test_licensed "$mode: no license manager" {help foo/1.0} {{License server:\
+      27000@lic.example.com} {Submit jobs with option}} [list ERROR $usage]
+   test_licensed "$mode: no license manager (load)" {load licenses\
+      +query_on_load foo/1.0} [list $loadedfoo] [list ERROR WARNING $usage]
+   install_licensed_files {{manager flexlm} {manager other}}
+   test_licensed "$mode: unknown license manager" {help foo/1.0} {{License\
+      manager 'other' is not defined in licenses.tcl}}
+}
+unsetenv_var MODULES_SITECONFIG
+
+# consistency with the licenses declared in Slurm
+install_licensed_files
+set rst [cookbook_read_example_file $cookbookdocdir/$recipe.rst {}]
+regexp -line {^    (bar: license .*)$} $rst -> expmsg
+set expmsg [string map {{\@} @} $expmsg]
+set code [catch {exec $TCLSH $recipedir/check-slurm-licenses} out]
+if {$code == 1 && [string match "$expmsg*" $out]} {
+   pass {check-slurm-licenses (missing)}
+} else {
+   send_user "OUTPUT: '$out'\n"
+   fail {check-slurm-licenses (missing)}
+}
+setenv_var TS_DECLARE_NONE 1
+catch {exec $TCLSH $recipedir/check-slurm-licenses} out
+if {[string match "foo: license 'foo' is not declared in Slurm\n$expmsg*"\
+   $out]} {
+   pass {check-slurm-licenses (none declared)}
+} else {
+   send_user "OUTPUT: '$out'\n"
+   fail {check-slurm-licenses (none declared)}
+}
+unsetenv_var TS_DECLARE_NONE
+# product without Slurm license is not checked
+install_licensed_files [list "      slurm bar@flexdb\n" {}]
+set code [catch {exec $TCLSH $recipedir/check-slurm-licenses} out]
+if {$code == 0 && $out eq {}} {
+   pass {check-slurm-licenses (no slurm license)}
+} else {
+   send_user "OUTPUT: '$out'\n"
+   fail {check-slurm-licenses (no slurm license)}
+}
+install_licensed_files
+setenv_var TS_DECLARE_BAR 1
+set code [catch {exec $TCLSH $recipedir/check-slurm-licenses} out]
+if {$code == 0 && $out eq {}} {
+   pass {check-slurm-licenses (all declared)}
+} else {
+   send_user "OUTPUT: '$out'\n"
+   fail {check-slurm-licenses (all declared)}
+}
+
+#
+#  Cleanup
+#
+
+unsetenv_var TS_DECLARE_BAR
+unsetenv_var COOKBOOK_STUB_LOG
+file delete -force $recipedir
+rename install_licensed_files {}
+rename test_licensed {}
+rename get_licensed_doc_output {}
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

@@ -1,0 +1,5 @@
+#%Module
+set product foo
+source /path/to/licenses/use-license.tcl
+
+prepend-path PATH /path/to/foo/1.0/bin

@@ -1,0 +1,237 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		cookbook.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2026/12/31
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, purge, help
+#   Modulefiles:	foo, bar, licenses
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Exercise the 'Integrate licensed software with license
+#			servers and Slurm' cookbook recipe
+#			(doc/source/cookbook/licensed-software.rst) with real
+#			tools, each of them being optional:
+#			* Slurm, if it runs the cluster set up by
+#			  testsuite/bin/cookbook_setup_slurm. No job is ever
+#			  submitted to another cluster.
+#			* lmutil (FlexLM) and rlmutil (RLM), or the stubs
+#			  installed by testsuite/bin/cookbook_setup_licenses.
+#			  Real tools only query an unreachable server unless
+#			  COOKBOOK_FLEXLM_SERVER and COOKBOOK_FLEXLM_FEATURE or
+#			  COOKBOOK_RLM_SERVER and COOKBOOK_RLM_FEATURE are set.
+#		}C%
+#
+##############################################################################
+
+set recipe licensed-software
+set recipeexampledir "$cookbookexampledir/$recipe"
+
+if {![file readable $recipeexampledir/licenses.tcl]} {
+   unsupported "cookbook recipe files not found for '$recipe' (this\
+      testsuite requires a full source checkout, not a release tarball)"
+   return
+}
+
+set recipedir "$cookbooksandbox/$recipe-tools"
+file delete -force $recipedir
+setenv_path_var MODULEPATH $recipedir/modulefiles
+
+proc install_licensed_files {{submap {}}} {
+   global recipeexampledir recipedir
+   lappend submap /path/to/licenses $recipedir
+   foreach file {licenses.tcl use-license.tcl check-slurm-licenses\
+      modulefiles/licenses modulefiles/foo/1.0 modulefiles/bar/1.0} {
+      cookbook_write_file $recipedir/$file [cookbook_read_example_file\
+         $recipeexampledir/$file $submap]
+   }
+}
+
+proc check_licensed {test out exp {notexp {}}} {
+   set is_ok 1
+   foreach str $exp {
+      if {[string first $str $out] == -1} {
+         send_user "MISSING: '$str'\n"
+         set is_ok 0
+      }
+   }
+   foreach str $notexp {
+      if {[string first $str $out] != -1} {
+         send_user "UNEXPECTED: '$str'\n"
+         set is_ok 0
+      }
+   }
+   if {$is_ok} {
+      pass $test
+   } else {
+      send_user "OUTPUT: '$out'\n"
+      fail $test
+   }
+}
+
+#
+# Slurm
+#
+
+set slurmconf {}
+if {[find_bin sbatch] ne {} && [find_bin timeout] ne {}} {
+   catch {exec timeout 5 scontrol show config 2>@1} slurmconf
+}
+if {![regexp -line {^ClusterName\s*=\s*modulests$} $slurmconf]} {
+   unsupported "Slurm test cluster not found for the $recipe cookbook recipe\
+      (see testsuite/bin/cookbook_setup_slurm)"
+} else {
+   # remote licenses require an accounting database
+   install_licensed_files {bar@flexdb bar}
+
+   set modcmd "$TCLSH '[file normalize $MODULECMD]' bash"
+   # what users have in their shell or job script
+   cookbook_write_file $recipedir/init.sh "shopt -s expand_aliases
+module() { eval \"\$($modcmd \"\$@\")\"; }
+"
+   cookbook_write_file $recipedir/job.sh "#!/bin/bash
+. '$recipedir/init.sh'
+module purge
+echo \"requested=\[\$SLURM_JOB_LICENSES\]\"
+module load foo/1.0 && echo \"loaded=\[\$LOADEDMODULES\]\"
+echo end
+"
+   cookbook_write_file $recipedir/directive.sh "#!/bin/bash
+#SBATCH --licenses=bar
+. '$recipedir/job.sh'
+"
+   # shell of a user submitting jobs
+   proc run_slurm_shell {code} {
+      global recipedir
+      cookbook_write_file $recipedir/run.sh ". '$recipedir/init.sh'\n$code\n"
+      catch {exec timeout 30 bash $recipedir/run.sh 2>@1} out
+      return $out
+   }
+   proc wait_slurm_job {name} {
+      set file $::recipedir/$name.out
+      set out {}
+      for {set i 0} {$i < 600} {incr i} {
+         if {[file exists $file]} {
+            set out [cookbook_read_example_file $file {}]
+            if {[regexp -line {^end$} $out]} {
+               break
+            }
+         }
+         after 50
+      }
+      return $out
+   }
+
+   # submit jobs all at once, to wait less for them
+   set out [run_slurm_shell "cd '$recipedir'
+sbatch --output=none.out job.sh
+sbatch --licenses=bar:2 --output=other.out job.sh
+sbatch --licenses=bar --licenses=foo --output=last.out job.sh
+module load foo/1.0 bar
+sbatch-licenses --output=alias.out job.sh
+sbatch-licenses --output=directive.out directive.sh"]
+   check_licensed {slurm: submit} $out {{Submitted batch job}} {error}
+
+   set missing {This job did not request the 'foo' Slurm license}
+   set loaded {loaded=[licenses:foo/1.0]}
+   check_licensed {slurm: job without request} [wait_slurm_job none]\
+      [list {requested=[]} "ERROR: $missing" "option: --licenses=foo\n"]\
+      loaded=
+   check_licensed {slurm: job with other license} [wait_slurm_job other]\
+      [list {requested=[bar:2]} "ERROR: $missing"\
+      "option: --licenses=bar:2,foo\n"]\
+      loaded=
+   check_licensed {slurm: last option prevails} [wait_slurm_job last]\
+      [list {requested=[foo]} $loaded] ERROR
+   check_licensed {slurm: job submitted with alias} [wait_slurm_job alias]\
+      [list {requested=[foo,bar]} $loaded] ERROR
+   check_licensed {slurm: alias supersedes directive} [wait_slurm_job\
+      directive] [list {requested=[foo,bar]} $loaded] ERROR
+
+   check_licensed {slurm: srun alias} [run_slurm_shell "module load foo/1.0
+srun-licenses bash '$recipedir/job.sh'"]\
+      [list {requested=[foo]} $loaded] {ERROR}
+   # only commands run in the job are checked, not the shell on login node
+   check_licensed {slurm: salloc} [run_slurm_shell "salloc --quiet bash -c\
+      \". '$recipedir/init.sh'; module load foo/1.0;\
+      echo shell\\\$LOADEDMODULES; srun bash '$recipedir/job.sh'\""]\
+      [list shelllicenses:foo/1.0 "ERROR: $missing"] {loaded=}
+
+   catch {exec $TCLSH $recipedir/check-slurm-licenses 2>@1} out
+   check_licensed {slurm: check-slurm-licenses} "<$out>" <>
+   install_licensed_files
+   catch {exec $TCLSH $recipedir/check-slurm-licenses 2>@1} out
+   check_licensed {slurm: check-slurm-licenses (missing)} $out\
+      {{bar: license 'bar@flexdb' is not declared in Slurm}} foo
+
+   rename run_slurm_shell {}
+   rename wait_slurm_job {}
+}
+
+#
+# License servers
+#
+
+foreach {name tool product usage} {FLEXLM lmutil foo {Users of } RLM rlmutil\
+   bar {available: }} {
+   set toolbin [find_bin $tool]
+   if {$toolbin eq {}} {
+      unsupported "no $tool binary found for the $recipe cookbook recipe (see\
+         testsuite/bin/cookbook_setup_licenses)"
+      continue
+   }
+   # nothing listens on this port
+   set cases [list unreachable 1@localhost nofeature]
+   if {[info exists env(COOKBOOK_${name}_SERVER)] && [info exists\
+      env(COOKBOOK_${name}_FEATURE)]} {
+      lappend cases server $env(COOKBOOK_${name}_SERVER)\
+         $env(COOKBOOK_${name}_FEATURE)
+   } elseif {[string match {*installed by cookbook_setup_licenses*}\
+      [cookbook_read_example_file $toolbin {}]]} {
+      lappend cases stub 5000@localhost stubfeature
+   }
+   foreach {case server feature} $cases {
+      set test "[string tolower $name] $case"
+      if {$case eq {unreachable}} {
+         set exp {}
+         set notexp [list $usage]
+      } else {
+         set exp [list $usage $feature]
+         set notexp {{cannot be queried}}
+      }
+      install_licensed_files [list 27000@lic.example.com $server\
+         5053@lic.example.com $server FOO_SOLVER $feature {manager rlm}\
+         "manager rlm\n      feature $feature"]
+      catch {exec $TCLSH $MODULECMD sh help $product 2>@1} out
+      check_licensed "$test: help" $out [list "License server: $server"\
+         {Submit jobs with option: --licenses=} {*}$exp] [list ERROR\
+         {*}$notexp]
+      # something is reported by the tool, even when server is unreachable
+      set report {}
+      regexp {License server: [^\n]*\n(.*)Submit jobs with} $out -> report
+      send_user "REPORT: '$report'\n"
+      if {[string trim $report] ne {}} {
+         pass "$test: report"
+      } else {
+         fail "$test: report"
+      }
+   }
+}
+
+#
+#  Cleanup
+#
+
+file delete -force $recipedir
+rename install_licensed_files {}
+rename check_licensed {}
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

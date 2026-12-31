@@ -1,0 +1,22 @@
+#!/usr/bin/env tclsh
+# check that license names used by modulefiles are declared in Slurm
+
+##nagelfar variable ::site_licenses
+##nagelfar syntax licenseInfo x x x?
+source [file join [file dirname [info script]] licenses.tcl]
+
+set declared {}
+foreach {match name} [regexp -all -inline {LicenseName=(\S+)} [exec scontrol\
+   show licenses]] {
+   lappend declared $name
+}
+
+set status 0
+dict for {product properties} $::site_licenses {
+   set name [licenseInfo $product slurm]
+   if {$name ne {} && $name ni $declared} {
+      puts "$product: license '$name' is not declared in Slurm"
+      set status 1
+   }
+}
+exit $status

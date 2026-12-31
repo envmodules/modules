@@ -268,6 +268,9 @@ are used.
    Do not forget to protect the access to the directory where the software is
    installed to really ensure that only the authorized users can use it.
 
+See :ref:`licensed-software` recipe to set the license server depending on user
+groups and to check that jobs have requested their Slurm license.
+
 Software life cycle
 ^^^^^^^^^^^^^^^^^^^
 

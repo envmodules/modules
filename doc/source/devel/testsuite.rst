@@ -274,6 +274,21 @@ helper that is specific to this tool:
   (``setenv_loaded_module``/``setenv_path_var``), since every
   ``modulecmd.tcl`` invocation here is an independent process.
 
+Some checks need tools that are seldom installed on a development machine and
+are reported as unsupported without them. For ``051-licensed-software-tools.exp``:
+
+- Slurm jobs are only submitted to the single-node cluster started by
+  :file:`testsuite/bin/cookbook_setup_slurm`, never to another one. Run this
+  script as root on a disposable machine where the Slurm daemons and the PMIx
+  library are installed but not configured. This is done by the ``tcl91`` CI
+  job.
+- :command:`lmutil` (FlexLM) and :command:`rlmutil` (RLM) are proprietary, so
+  they are not installed on CI. Stubs mimicking them are installed instead by
+  :file:`testsuite/bin/cookbook_setup_licenses`. If the real tools are found in
+  ``PATH``, they query an unreachable server. To query a real one, set ``COOKBOOK_FLEXLM_SERVER`` and
+  ``COOKBOOK_FLEXLM_FEATURE``, or ``COOKBOOK_RLM_SERVER`` and
+  ``COOKBOOK_RLM_FEATURE``.
+
 Adding a new recipe means adding its own ``0NN-<recipe-name>.exp`` file;
 nothing in ``005-init_ts.exp`` needs to change unless the new recipe needs a
 kind of substitution or transcript shape the existing helpers do not cover

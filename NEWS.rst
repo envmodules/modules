@@ -289,6 +289,8 @@ Modules 5.8.0 (not yet released)
   (fix issue #718)
 * Fix detection of terminal width on MSYS2 with Tcl 9.1, which reports there a
   *Windows NT* operating system.
+* Doc: add :ref:`licensed-software` cookbook recipe to integrate licensed
+  software with license servers and Slurm license management. (fix issue #716)
 
 
 .. _5.7 release notes:
