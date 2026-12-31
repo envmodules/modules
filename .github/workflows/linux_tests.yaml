@@ -461,7 +461,7 @@ jobs:
           curl -fsSL https://apt.fury.io/nushell/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/fury-nushell.gpg
           echo "deb [signed-by=/etc/apt/keyrings/fury-nushell.gpg] https://apt.fury.io/nushell/ /" | sudo tee /etc/apt/sources.list.d/fury-nushell.list
           sudo apt-get -y update
-          sudo apt-get install -y expect-dev dejagnu python3-sphinx gzip bash tcsh ksh zsh fish perl python3 ruby cmake r-base-core powershell nushell xonsh elvish rc groovy rsync
+          sudo apt-get install -y expect-dev dejagnu python3-sphinx gzip bash tcsh ksh zsh fish perl python3 ruby cmake r-base-core powershell nushell xonsh elvish rc groovy
           # libtclenvmodules build requirements
           sudo apt-get install -y gcc autoconf
           # manually install tcl9.1
@@ -484,6 +484,15 @@ jobs:
           make test-deps
           script/mt -j "$(nproc)"
           eval $EXTRA_SCRIPT_POSTTEST
+      - name: Install cookbook test prerequisites
+        working-directory: modules-1.2.3+branch_name-91-g6dd3db49
+        run: |
+          sudo apt-get install -y curl groovy logrotate rsync rsyslog
+          # Slurm with a test cluster. PMIx library is needed to run batch jobs
+          sudo apt-get install -y slurmctld slurmd slurm-client libpmix2t64
+          sudo testsuite/bin/cookbook_setup_slurm
+          # stubs of FlexLM and RLM commands
+          sudo testsuite/bin/cookbook_setup_licenses
       - name: Test cookbook recipes
         working-directory: modules-1.2.3+branch_name-91-g6dd3db49
         run: |
