@@ -1,0 +1,24 @@
+#%Module
+# loaded as a dependency of the modules of licensed products
+
+if {[info commands licenseInfo] eq {}} {
+   source /path/to/licenses/licenses.tcl
+}
+
+module-whatis {Settings shared by licensed software}
+module-help {Aliases:
+  sbatch-licenses  submit a job with the licenses of loaded modules
+  srun-licenses    run a command in a job with these licenses
+
+Variants:
+  query_on_load    report license usage when a licensed module is loaded
+  query_on_help    report license usage in the help of licensed modules}
+
+variant --boolean --default [isLicenseQueried load] query_on_load
+variant --boolean --default [isLicenseQueried help] query_on_help
+setenv SITE_LICENSE_QUERY_ON_LOAD [getvariant query_on_load]
+setenv SITE_LICENSE_QUERY_ON_HELP [getvariant query_on_help]
+
+# variable is expanded when aliases are used
+set-alias sbatch-licenses "sbatch --licenses=\$SITE_SLURM_LICENSES"
+set-alias srun-licenses "srun --licenses=\$SITE_SLURM_LICENSES"

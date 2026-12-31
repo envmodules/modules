@@ -1,0 +1,113 @@
+#!/bin/sh
+#
+# COOKBOOK_SETUP_SLURM, start a Slurm test cluster for cookbook test suite
+# Copyright (C) Modules Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+##########################################################################
+
+# Start a single-node Slurm cluster for the cookbook tests that submit jobs.
+#
+# Has to be run as root on a disposable machine (container, CI runner) where
+# Slurm daemons are installed but not configured. Tests only submit jobs to
+# the cluster named "modulests", so a production cluster is never used.
+
+set -e
+
+cluster=modulests
+confdir=/etc/slurm
+statedir=/var/lib/$cluster-slurm
+node=$(uname -n | cut -d. -f1)
+
+if [ -e $confdir/slurm.conf ] && ! grep -q "^ClusterName=$cluster\$" \
+   $confdir/slurm.conf; then
+   echo "ERROR: Slurm is already configured on this machine" >&2
+   exit 1
+fi
+
+if [ -e $confdir/slurm.conf ] && timeout 5 sinfo >/dev/null 2>&1; then
+   echo "Slurm cluster '$cluster' is already running"
+   exit 0
+fi
+
+# do not recover jobs and nodes from a previous run
+rm -rf $statedir
+mkdir -p $confdir $statedir/state $statedir/spool
+if [ ! -s $confdir/slurm.key ]; then
+   (umask 077; head -c 1024 /dev/urandom >$confdir/slurm.key)
+fi
+# job containment is not needed and cgroups may not be writable in a
+# container. "disabled" is not known before 24.05, but v1 plugin does nothing
+# there unless another plugin relies on it
+case $(slurmd -V) in
+   *\ 2[0-3].*) cgroup=cgroup/v1 ;;
+   *) cgroup=disabled ;;
+esac
+echo "CgroupPlugin=$cgroup" >$confdir/cgroup.conf
+# without accounting database, batch jobs stay pending with "InvalidAccount"
+# reason if this file is missing or if PMIx library is not installed:
+# slurmctld mistakes the error of these lookups for a database error (seen on
+# 23.11 and 24.05)
+: >$confdir/mpi.conf
+cat >$confdir/slurm.conf <<EOF
+ClusterName=$cluster
+SlurmctldHost=$node(127.0.0.1)
+SlurmUser=root
+AuthType=auth/slurm
+CredType=cred/slurm
+SlurmctldPidFile=/run/$cluster-slurmctld.pid
+SlurmdPidFile=/run/$cluster-slurmd.pid
+SlurmctldLogFile=$statedir/slurmctld.log
+SlurmdLogFile=$statedir/slurmd.log
+StateSaveLocation=$statedir/state
+SlurmdSpoolDir=$statedir/spool
+ProctrackType=proctrack/linuxproc
+TaskPlugin=task/none
+MpiDefault=none
+ReturnToService=2
+SchedulerParameters=sched_interval=1,batch_sched_delay=0
+Licenses=foo:10,bar:5
+NodeName=$node NodeAddr=127.0.0.1 CPUs=1
+PartitionName=test Nodes=$node Default=YES
+EOF
+
+# services started at package installation, without configuration
+if [ -d /run/systemd/system ]; then
+   systemctl stop slurmctld slurmd
+fi
+# authentication requests are not answered on 23.11 if slurmd daemonizes
+for daemon in slurmctld slurmd; do
+   setsid $daemon -D </dev/null >$statedir/$daemon.out 2>&1 &
+done
+
+i=0
+until sinfo --noheader --format=%t 2>/dev/null | grep -q '^idle$'; do
+   i=$((i + 1))
+   if [ $i -gt 30 ]; then
+      echo 'ERROR: Slurm node is not available' >&2
+      tail -n 20 $statedir/slurmctld.log $statedir/slurmd.log >&2
+      exit 1
+   fi
+   sleep 1
+done
+
+# ensure batch jobs are run
+if ! timeout 20 sbatch --quiet --wait --output=/dev/null --wrap=true; then
+   echo 'ERROR: Slurm does not run batch jobs' >&2
+   squeue >&2
+   tail -n 20 $statedir/slurmctld.log $statedir/slurmd.log >&2
+   exit 1
+fi
+echo "Slurm cluster '$cluster' is ready"

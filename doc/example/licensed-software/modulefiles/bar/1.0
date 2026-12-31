@@ -1,0 +1,5 @@
+#%Module
+set product bar
+source /path/to/licenses/use-license.tcl
+
+prepend-path PATH /path/to/bar/1.0/bin

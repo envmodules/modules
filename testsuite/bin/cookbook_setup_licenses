@@ -1,0 +1,151 @@
+#!/bin/sh
+#
+# COOKBOOK_SETUP_LICENSES, install license tool stubs for cookbook test suite
+# Copyright (C) Modules Contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+##########################################################################
+
+# Install scripts mimicking the FlexLM (lmutil) and RLM (rlmutil) commands
+# that query license servers, for the cookbook tests. These tools are
+# proprietary and servers require a license, so they cannot be installed on CI.
+#
+#     cookbook_setup_licenses [DIR]        (default: /usr/local/bin)
+#
+# Installed commands describe a server with 10 tokens for any feature. Servers
+# on port 1 are unreachable. Following variables change their behavior:
+#   COOKBOOK_STUB_USED  number of tokens in use (default: 3)
+#   COOKBOOK_STUB_LOG   file where arguments of each call are written
+#
+# Outputs follow the samples found in the RLM administration manual and in the
+# test data of the flexlm_exporter and license-manager projects. Exit code of
+# the real tools for an unreachable server is not documented: lmutil succeeds
+# and rlmutil fails here to have both cases tested.
+
+set -e
+
+dir=${1:-/usr/local/bin}
+marker='installed by cookbook_setup_licenses'
+
+for tool in lmutil rlmutil; do
+   if [ -e "$dir/$tool" ] && ! grep -q "$marker" "$dir/$tool"; then
+      echo "ERROR: '$dir/$tool' already exists" >&2
+      exit 1
+   fi
+done
+mkdir -p "$dir"
+
+cat >"$dir/lmutil" <<EOF
+#!/bin/sh
+# FlexLM stub $marker
+EOF
+cat >>"$dir/lmutil" <<'EOF'
+[ -z "$COOKBOOK_STUB_LOG" ] || echo "lmutil $*" >>"$COOKBOOK_STUB_LOG"
+usage() {
+   echo 'usage: lmutil lmstat -c port@host [-a | -f feature]' >&2
+   exit 1
+}
+[ "$1" = lmstat ] || usage
+shift
+server='' feature=''
+while [ $# -gt 0 ]; do
+   case $1 in
+      -a) feature=feature1 ;;
+      -c) server=$2; shift ;;
+      -f) feature=$2; shift ;;
+      *) usage ;;
+   esac
+   shift
+done
+
+echo 'lmutil - Copyright (c) 1989-2023 Flexera. All Rights Reserved.'
+echo "Flexible License Manager status on $(date '+%a %-m/%-d/%Y %H:%M')"
+echo
+case $server in
+   1@*)
+      echo 'Error getting status: Cannot connect to license server system.' \
+         '(-15,570:115 "Operation now in progress")'
+      exit 0
+      ;;
+   *?@?*) ;;
+   *) usage ;;
+esac
+host=${server#*@}
+echo "License server status: $server"
+echo "    License file(s) on $host: /opt/flexlm/license.dat:"
+echo
+echo "$host: license server UP (MASTER) v11.19.5"
+echo
+if [ -n "$feature" ]; then
+   used=${COOKBOOK_STUB_USED:-3}
+   [ "$used" -eq 1 ] && s='' || s=s
+   echo 'Feature usage info:'
+   echo
+   echo "Users of $feature:  (Total of 10 licenses issued; " \
+      "Total of $used license$s in use)"
+fi
+EOF
+
+cat >"$dir/rlmutil" <<EOF
+#!/bin/sh
+# RLM stub $marker
+EOF
+cat >>"$dir/rlmutil" <<'EOF'
+[ -z "$COOKBOOK_STUB_LOG" ] || echo "rlmutil $*" >>"$COOKBOOK_STUB_LOG"
+usage() {
+   echo 'usage: rlmutil rlmstat -c port@host [-a | -avail] [-p product]' >&2
+   exit 1
+}
+[ "$1" = rlmstat ] || usage
+shift
+server='' product=product1 mode=''
+while [ $# -gt 0 ]; do
+   case $1 in
+      -a | -avail) mode=$1 ;;
+      -c) server=$2; shift ;;
+      -p) product=$2; shift ;;
+      *) usage ;;
+   esac
+   shift
+done
+
+case $server in
+   1@*)
+      echo 'Error connecting to "rlm" server'
+      echo
+      echo "Connection attempted to host: \"${server#*@}\" on port 1"
+      echo
+      echo 'No error'
+      exit 1
+      ;;
+   *?@?*) ;;
+   *) usage ;;
+esac
+used=${COOKBOOK_STUB_USED:-3}
+case $mode in
+   -avail)
+      echo "$product v1.000 available: $((10 - used))"
+      ;;
+   -a)
+      echo "	demo license pool status on ${server#*@} (port 62503)"
+      echo
+      echo "	$product v1.0"
+      echo "		count: 10, # reservations: 0, inuse: $used, exp: permanent"
+      echo "		obsolete: 0, min_remove: 120, total checkouts: $used"
+      ;;
+esac
+EOF
+chmod 0755 "$dir/lmutil" "$dir/rlmutil"
+echo "FlexLM and RLM stubs are installed in '$dir'"
