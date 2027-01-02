@@ -1,0 +1,2 @@
+#%Module
+setenv QUX_ROOT $approot

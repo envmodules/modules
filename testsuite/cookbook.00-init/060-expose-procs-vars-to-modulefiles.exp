@@ -1,0 +1,139 @@
+##############################################################################
+#   Modules Revision 3.0
+#   Providing a flexible user environment
+#
+#   File:		cookbook.00-init/%M%
+#   Revision:		%I%
+#   First Edition:	2027/01/02
+#   Last Mod.:		%U%, %G%
+#
+#   Authors:		Xavier Delaruelle, xavier.delaruelle@cea.fr
+#
+#   Description:	Testuite testsequence
+#   Command:		load, unload, display
+#   Modulefiles:	foo, bar, baz, qux
+#   Sub-Command:
+#
+#   Comment:	%C{
+#			Exercise the 'Expose procedures and variables to
+#			modulefiles' cookbook recipe
+#			(doc/source/cookbook/
+#			expose-procs-vars-to-modulefiles.rst): the commands
+#			of its usage example are run in a single shell with
+#			the files shipped in
+#			doc/example/expose-procs-vars-to-modulefiles/
+#		}C%
+#
+##############################################################################
+
+set recipe expose-procs-vars-to-modulefiles
+set recipeexampledir "$cookbookexampledir/$recipe"
+
+if {![file readable $recipeexampledir/siteconfig.tcl]} {
+   unsupported "cookbook recipe files not found for '$recipe' (this\
+      testsuite requires a full source checkout, not a release tarball)"
+   return
+}
+
+#
+# build the sandbox fixture
+#
+
+set recipedir "$cookbooksandbox/$recipe"
+set recipemodpath $recipedir/modulefiles
+file delete -force $recipedir
+foreach file {foo/1 bar/1 bar/.modulerc baz/1 qux/1} {
+   cookbook_write_file $recipemodpath/$file [cookbook_read_example_file\
+      $recipeexampledir/modulefiles/$file {}]
+}
+
+# run commands in a single shell, where module evaluates changes, and return
+# their output with each sequence of blank characters made a single space
+proc run_expose_script {script} {
+   set func "module() { eval \"\$('$::TCLSH' '$::MODULECMD' sh \"\$@\")\"; }"
+   catch {exec sh -c "$func\n$script" 2>@1} out
+   return [string trim [regsub -all {\s+} $out { }]]
+}
+
+proc test_expose {test script exp} {
+   set out [run_expose_script $script]
+   set exp [string trim [regsub -all {\s+} $exp { }]]
+   if {[regexp "^$exp\$" $out]} {
+      pass $test
+   } else {
+      send_user "EXPECTED: '$exp'\nOUTPUT: '$out'\n"
+      fail $test
+   }
+}
+
+#
+# commands documented in usage example
+#
+
+cookbook_write_file $recipedir/siteconfig.tcl [cookbook_read_example_file\
+   $recipeexampledir/siteconfig.tcl {}][cookbook_read_example_file\
+   $recipeexampledir/siteconfig-hook.tcl {}]
+setenv_var MODULES_SITECONFIG $recipedir/siteconfig.tcl
+
+set submap [list example/$recipe/modulefiles $recipemodpath]
+set script {}
+set nbstep 0
+foreach step [cookbook_parse_transcript $cookbookdocdir/$recipe.rst\
+   {Usage example}] {
+   lassign $step cmd output
+   # previous commands are run again silently to get their environment changes
+   test_expose "$recipe: $cmd" "{ :\n$script } >/dev/null 2>&1\n[string map\
+      $submap $cmd]" [cookbook_output_re $output [list\
+      /path/to/modulefiles [cookbook_re_escape $recipemodpath]]]
+   append script [string map $submap $cmd]\n
+   incr nbstep
+}
+if {$nbstep > 0} {
+   pass "$recipe: usage example found"
+} else {
+   fail "$recipe: usage example found"
+}
+
+setenv_path_var MODULEPATH $recipemodpath
+
+test_expose "$recipe: display command run by procedure" {module show baz}\
+   "-+ [cookbook_re_escape $recipemodpath/baz/1]: setenv SITE_BAZ value -+"
+test_expose "$recipe: variable specific to each module"\
+   {module show qux foo} ".*QUX_ROOT /path/to/apps/qux/1 .*FOO2 sitevarvalue\
+   -+"
+
+#
+# script without hook
+#
+
+cookbook_write_file $recipedir/siteconfig.tcl [cookbook_read_example_file\
+   $recipeexampledir/siteconfig.tcl {}]
+test_expose "$recipe: without hook"\
+   {module load foo bar/sitevarvalue baz; echo $FOO1 $BAR2 $SITE_BAZ}\
+   {sitevalue sitevarvalue value}
+
+#
+# script for older versions
+#
+
+cookbook_write_file $recipedir/siteconfig.tcl [cookbook_read_example_file\
+   $recipeexampledir/siteconfig.tcl-4.2 {}]
+file delete $recipemodpath/bar/.modulerc
+foreach file {foo/1 bar/1} {
+   cookbook_write_file $recipemodpath/$file [cookbook_read_example_file\
+      $recipeexampledir/modulefiles/$file {{$mysitevar} {$env(mysitevar)}}]
+}
+test_expose "$recipe: script for older versions"\
+   {module load foo bar; echo $FOO1 $FOO2 $BAR1 $BAR2 ${mysitevar-unset}}\
+   {sitevalue sitevarvalue sitevalue sitevarvalue unset}
+
+#
+#  Cleanup
+#
+
+file delete -force $recipedir
+rename run_expose_script {}
+rename test_expose {}
+reset_test_env
+
+# vim:set tabstop=3 shiftwidth=3 expandtab autoindent:

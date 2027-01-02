@@ -291,6 +291,8 @@ Modules 5.8.0 (not yet released)
   *Windows NT* operating system.
 * Doc: add :ref:`licensed-software` cookbook recipe to integrate licensed
   software with license servers and Slurm license management. (fix issue #716)
+* Doc: update :ref:`expose-procs-to-modulefiles` cookbook recipe with siteconfig
+  hook variables introduced in version 5.2 and hooks introduced in version 5.7.
 
 
 .. _5.7 release notes:

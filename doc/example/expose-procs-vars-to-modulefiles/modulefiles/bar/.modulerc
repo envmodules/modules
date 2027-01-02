@@ -1,0 +1,2 @@
+#%Module
+module-version bar/1 [mysiteproc] $mysitevar
